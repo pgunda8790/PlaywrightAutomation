@@ -22,6 +22,7 @@ export async function addSessions(page: Page, registerData: any) {
       if (await addButton.isEnabled()) {
         await addButton.click();
         console.log("Added : " + sessionText);
+        page.waitForTimeout(1000);
       }
     }
   }
