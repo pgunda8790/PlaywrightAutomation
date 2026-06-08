@@ -44,7 +44,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
     if (attempt < retries) await sleep(interval);
   }
 
-  console.log(`No eligible student found for email: ${email} after ${retries} attempts`);
+  console.log(`No eligible student found for email: ${email}`);
   return false;
 }
 
