@@ -13,7 +13,6 @@ if (!envConfig) {
   throw new Error(`Unknown env: "${TARGET_ENV}". Valid: ${Object.keys(environments).join(', ')}`);
 }
 
-process.env.sfConnectionURL = envConfig.sfConnectionURL;
 process.env.LoginURL        = envConfig.LoginURL;
 process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;

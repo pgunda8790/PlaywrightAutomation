@@ -22,7 +22,6 @@ export class EventRegistrationPage {
   reviewSession:Locator;
   allsessions:Locator;
   spotsRemaining:Locator;
-  addSessionButton:Locator;
   userNameInSummary:Locator;
   congratulationsLogo:Locator;
   cancelRegistration:Locator;
@@ -82,7 +81,6 @@ export class EventRegistrationPage {
     this.readAndUnderstandInfo=frame.locator("//div[contains(normalize-space(),'read and understand')]/ancestor::label/child::mat-form-field");
     this.sessionsScreen=frame.locator("//strong[normalize-space()='Summary']");
     this.allsessions=frame.locator("//*[contains(@class,'session-name')]");
-    this.addSessionButton=frame.locator("//button[contains(@id,'add-button')]");
     this.reviewSession=frame.locator("(//span[normalize-space()='Review Sessions'])[last()]");
     this.spotsRemaining=frame.locator("//span[contains(normalize-space(),'SPOTS REMAINING')]");
     this.congratulationsLogo=frame.locator("//img[@alt='Success']");

@@ -8,21 +8,32 @@ import { getSFAccessToken } from '../sfJwtAuth';
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function addSessions(page: Page, registerData: any) {
-  const register = new EventRegistrationPage(page, registerData);
-  const sessionNames: string[] = registerData.sessionsToAdd;
-  console.log("Sessionnames :" + sessionNames);
-  const allSessions = register.allsessions;
-  const totalCount = await allSessions.count();
-  console.log("Total count " + totalCount);
+  // ✅ Split pipe-separated string into array
+  const sessionNames: string[] = registerData.sessionsToAdd
+    .split('|')
+    .map((s: string) => s.trim()); // ✅ remove any extra spaces
 
-  for (let i = 0; i < totalCount; i++) {
-    const sessionText = (await allSessions.nth(i).innerText()).trim();
-    if (sessionNames.includes(sessionText)) {
-      const addButton = register.addSessionButton.nth(i);
+  console.log("Sessions to add: ", sessionNames);
+
+  const frame = page.frameLocator('iframe[src*="blackthorn.io"]');
+
+  for (const sessionName of sessionNames) {
+    try {
+      const addButton = frame.locator(
+        `//div[contains(@class,'event-row')][.//div[contains(@class,'session-name') and contains(normalize-space(),'${sessionName}')]]//button[contains(@id,'add-button')]`
+      ).first();
+
+      await addButton.waitFor({ state: 'visible', timeout: 10000 });
+
       if (await addButton.isEnabled()) {
         await addButton.click();
-        console.log("Added : " + sessionText);
+        console.log("Added: " + sessionName);
+        await page.waitForTimeout(500);
+      } else {
+        console.log("Button not enabled, skipping: " + sessionName);
       }
+    } catch (e) {
+      console.log("Session not found or not clickable, skipping: " + sessionName);
     }
   }
 }
