@@ -20,7 +20,7 @@ test.describe('Admin Orientation Event Flow', () => {
 
   // ─── TEST 1 — no dependencies ─────────────────────────────────────────────
   test('Register attendee from Event ticket', async ({ page }) => {
-    test.setTimeout(300000);
+    test.setTimeout(180000);
 
     flow.resetState();
 
@@ -29,7 +29,7 @@ test.describe('Admin Orientation Event Flow', () => {
     await test.step('Login to SalesForce', async () => {
       await loginSF(page);
       await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(2000);
+      await page.waitForTimeout(5000);
     });
 
     await test.step('Check student orientation eligibility', async () => {
@@ -40,9 +40,10 @@ test.describe('Admin Orientation Event Flow', () => {
 
     await test.step('Navigate to the required event', async () => {
       await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
-      await event.EventsTab.click({ force: true });
-      await event.EventsTab.click({ force: true });
+      await 
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(5000);
+      await event.EventsTab.click();
       await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
       await page.waitForTimeout(1000);
       await event.recentView.click({ force: true });
@@ -72,7 +73,7 @@ test.describe('Admin Orientation Event Flow', () => {
     flow.markPassed('test1');
   });
 
-  // ─── TEST 2 — needs test 1 ────────────────────────────────────────────────
+  // ─── TEST 2 --------
   test('Verify attendee record and eligibility update in backend', async ({ page }) => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
     test.setTimeout(180000);
@@ -93,7 +94,7 @@ test.describe('Admin Orientation Event Flow', () => {
     flow.markPassed('test2');
   });
 
-  // ─── TEST 3 — needs test 1 + test 2 ──────────────────────────────────────
+  // ─── TEST 3 —──────────────────────────────────────
   test('Student can view attendeeLink after Staff Registration', async ({ page, context }) => {
     test.skip(!flow.hasPassed('test1', 'test2'), 'Skipping: Test 1 or 2 did not pass');
 
@@ -120,7 +121,7 @@ test.describe('Admin Orientation Event Flow', () => {
   });
 
   // ─── TEST 4 — needs test 1 only ───────────────────────────────────────────
-  test('Attendee is set to No Show Cancelled @test', async ({ page }) => {
+  test('Attendee is set to No Show Cancelled', async ({ page }) => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
     test.setTimeout(180000);
 
@@ -133,9 +134,8 @@ test.describe('Admin Orientation Event Flow', () => {
 
     await test.step('Navigate to the required event', async () => {
       await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
-      await event.EventsTab.click({ force: true });
-      await event.EventsTab.click({ force: true });
-      await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(5000);
+      await event.EventsTab.click();
       await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
       await page.waitForTimeout(1000);
       await event.recentView.click({ force: true });
@@ -147,7 +147,12 @@ test.describe('Admin Orientation Event Flow', () => {
     });
 
     await test.step('Open attendee record and edit registration status', async () => {
-      await event.attendeeLink.click();
+    await event.attendeeLink.click();
+    while (!(await event.getRegisteredAttendeeByUsername.isVisible().catch(() => false))) {
+     await page.keyboard.press('PageDown');
+     await page.waitForTimeout(500);
+       }
+      await event.getRegisteredAttendeeByUsername.waitFor({ state: 'visible', timeout: 10000 });
       await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
       await event.getRegisteredAttendeeByUsername.click();
       await event.editRegistrationStatus.click();

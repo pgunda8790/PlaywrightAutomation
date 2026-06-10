@@ -33,7 +33,7 @@ export class EventGroupPage {
     this.UIExperience=page.locator("//button[@aria-label='UI Experience']");
     this.checkBox=page.locator("//input[contains(@id,'checkbox')]");
     this.defaultTrue = page.locator("//lightning-icon[@title='True']");
-    this.recentView=page.locator("//lst-list-view-picker//span[normalize-space()='Recently Viewed']");
+    this.recentView=page.locator("//button[contains(@title,'Select a List View: Event Groups')]");
     this.all=page.locator("//span[@title='All']");
     this.editDefault=page.locator("//button[@title='Edit Default']");
     this.defaultCheckbox =page.locator("//input[@name='conference360__Default__c']");

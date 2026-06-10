@@ -11,10 +11,14 @@ test('Create Orientation Event Group if not exists', async ({ page }) => {
 
   await test.step('Login to SalesForce', async () => {
     await loginSF(page);
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForTimeout(5000);
   });
 
   await test.step('Navigate to Event Groups Tab', async () => {
+    await page.waitForURL('**/Account**', { timeout: 5000 }).catch(() => {});
     await eventPage.more.click();
+    await page.waitForTimeout(1000);
     await eventPage.EventGroupsTab.first().waitFor({ state: 'visible' });
     await eventPage.EventGroupsTab.click();
     await eventPage.recentView.waitFor({ state: 'visible', timeout: 10000 });
