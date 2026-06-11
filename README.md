@@ -1,14 +1,15 @@
-# BU Orientation Events — Playwright Automation Suite
+# BU Test Automation
 
-End-to-end test automation for Boston University's Orientation Events registration system built on Salesforce. Covers admin registration workflows, student-facing registration, event group management, and backend validation via SOQL.
+End-to-end Playwright test automation suite for **Boston University's Orientation Events** registration system, built on Salesforce and the Blackthorn event management platform.
 
 ---
 
 ## Table of Contents
 
-- [C1: System Context](#c1-system-context)
-- [C2: Container Diagram](#c2-container-diagram)
-- [C3: Component Diagrams](#c3-component-diagrams)
+- [C4 Architecture](#c4-architecture)
+  - [C1 – System Context](#c1--system-context)
+  - [C2 – Container Diagram](#c2--container-diagram)
+  - [C3 – Component Diagrams](#c3--component-diagrams)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Prerequisites](#prerequisites)
@@ -16,226 +17,195 @@ End-to-end test automation for Boston University's Orientation Events registrati
 - [Environment Configuration](#environment-configuration)
 - [Running Tests](#running-tests)
 - [Test Reports](#test-reports)
-- [CI/CD](#cicd)
+- [CI/CD Pipeline](#cicd-pipeline)
+- [Required Secrets](#required-secrets)
 
 ---
 
-## C1: System Context
+## C4 Architecture
 
-> Who interacts with the system and what external systems does it depend on?
+### C1 – System Context
+
+This diagram shows how the automation suite interacts with external systems.
 
 ```mermaid
 C4Context
-    title System Context — BU Orientation Automation
+    title System Context – BU Orientation Events Test Automation
 
-    Person(qa, "QA Engineer", "Runs tests locally or triggers them via GitHub Actions UI")
+    Person(tester, "QA Engineer", "Runs automated orientation event tests via CI or locally")
 
-    System(automation, "BU Orientation Playwright Suite", "E2E automation suite — validates orientation event creation, admin registration, and student registration flows")
+    System(automation, "BU Test Automation Suite", "Playwright + TypeScript. Validates orientation event registration flows end-to-end.")
 
-    System_Ext(sf, "Salesforce Sandbox", "Boston University CRM and event management platform. Hosts Contacts, Events, Tickets, Sessions. Available sandboxes: sptest / ueptest.")
-    System_Ext(portal, "BU Student Portal", "Salesforce Experience Cloud site. Student-facing registration interface backed by Salesforce data.")
-    System_Ext(blackthorn, "Blackthorn Events", "Third-party event registration platform embedded via iframe inside the BU Student Portal.")
-    System_Ext(github, "GitHub Actions", "CI/CD platform. Runs the suite on a weekly Monday schedule or on manual workflow_dispatch trigger.")
+    System_Ext(sfOrg, "Salesforce Org", "Hosts orientation event records, attendee data, event groups, and SOQL REST API.")
+    System_Ext(myBU, "My BU Student Portal", "BU-branded portal where students register for orientation events via Blackthorn iFrame.")
+    System_Ext(blackthorn, "Blackthorn Events Platform", "Third-party event registration embedded as an iFrame inside My BU Portal.")
+    System_Ext(github, "GitHub Actions", "Executes the test suite on a weekly schedule and on manual dispatch.")
 
-    Rel(qa, automation, "Triggers tests via npm scripts or GitHub UI")
-    Rel(automation, sf, "JWT OAuth login + SOQL REST API validation", "HTTPS")
-    Rel(automation, portal, "Browser automation via Playwright", "HTTPS")
-    Rel(portal, blackthorn, "Embeds registration UI", "iframe / HTTPS")
-    Rel(github, automation, "Executes on schedule or manual dispatch")
+    Rel(tester, automation, "Triggers tests", "CLI / GitHub Actions")
+    Rel(automation, sfOrg, "JWT auth + SOQL queries", "HTTPS / REST API")
+    Rel(automation, myBU, "UI automation", "Playwright browser")
+    Rel(myBU, blackthorn, "Embeds registration UI", "iFrame")
+    Rel(automation, blackthorn, "Interacts with iFrame", "Playwright frame locators")
+    Rel(github, automation, "Scheduled + manual runs", "workflow_dispatch / cron")
 ```
 
 ---
 
-## C2: Container Diagram
+### C2 – Container Diagram
 
-> What are the major deployable/runnable units inside the suite and how do they interact?
+This diagram shows the major containers (applications and data stores) within the automation suite.
 
 ```mermaid
 C4Container
-    title Container Diagram — BU Orientation Playwright Suite
+    title Container Diagram – BU Orientation Test Automation
 
-    Person(qa, "QA Engineer")
+    Container(specs, "Test Specs", "TypeScript / Playwright", "orientationAdmin, orientationEvent, orientationRegistration — 11 tests total, serial execution")
+    Container(pom, "Page Object Model", "TypeScript classes", "Encapsulates all UI selectors for Login, EventAdmin, EventGroup, EventRegistration, and AttendeeLink pages")
+    Container(helpers, "Domain Helpers", "TypeScript modules", "High-level workflow functions for admin registration, event group management, student registration, and SOQL validation")
+    Container(utils, "Utility Layer", "TypeScript modules", "auth, sfJwtAuth, BuLogin, apiHelper, excelReader, dataExtracter, flowStateManager")
+    ContainerDb(excelData, "Excel Test Data", "XLSX files", "orientation_test_data.xlsx — rows filtered by execute=yes column")
+    ContainerDb(jsonData, "JSON Runtime Data", "JSON files", "extractedData.json, adminFlowState.json, studentFlowState.json")
+    ContainerDb(reports, "Test Reports", "Allure + HTML", "Timestamped HTML and Allure reports with screenshots, videos, and traces")
 
-    System_Boundary(suite, "Playwright Automation Suite") {
-        Container(runner, "Test Runner", "Playwright + TypeScript", "Discovers and executes E2E specs. Enforces serial ordering, retry logic, and timeout management.")
-        Container(pages, "Page Objects (POM)", "TypeScript classes", "Encapsulates all UI selectors and screen interactions. Tests call named methods, never raw locators.")
-        Container(utils, "Test Utilities", "TypeScript modules", "Authentication flows, SOQL queries, cross-test state tracking, runtime data persistence, and Excel reading.")
-        Container(helpers, "Domain Helpers", "TypeScript modules", "Orientation-specific workflow helpers: eligibility checks, session validation, admin form filling.")
-        Container(data, "Test Data Store", "JSON + XLSX files", "Static config (registration.json), Excel-driven rows (orientation_test_data.xlsx), runtime values (extractedData.json).")
-        Container(config, "Environment Config", "environments.json + .env", "Sandbox URLs per environment. TEST_ENV variable switches between sptest and ueptest without code changes.")
-        Container(ci, "CI Pipeline", "GitHub Actions", "Weekly schedule (Monday 9:30 AM IST) and manual dispatch. Uploads Allure and HTML reports as 30-day artifacts.")
-        Container(reporting, "Reporting", "Allure + Playwright HTML", "Generates rich reports with per-test screenshots, video recordings, and step traces on failure.")
-    }
-
-    System_Ext(sf, "Salesforce Sandbox", "BU CRM — REST API + OAuth endpoint")
-    System_Ext(portal, "BU Student Portal", "Salesforce Experience + Blackthorn iframe")
-
-    Rel(qa, runner, "npm test / npx playwright test")
-    Rel(qa, ci, "Manual trigger via GitHub Actions UI")
-    Rel(ci, runner, "npx playwright test (headless or xvfb)")
-    Rel(runner, pages, "UI interactions")
-    Rel(runner, utils, "Auth, validation, state, data")
-    Rel(runner, helpers, "Domain workflow steps")
-    Rel(runner, data, "Reads test inputs / writes runtime values")
-    Rel(runner, config, "Resolves sandbox URLs and credentials")
-    Rel(runner, reporting, "Emits Allure results and HTML report")
-    Rel(utils, sf, "JWT OAuth + SOQL REST API", "HTTPS")
-    Rel(pages, portal, "Playwright browser automation", "HTTPS")
+    Rel(specs, pom, "Uses selectors from")
+    Rel(specs, helpers, "Delegates workflows to")
+    Rel(helpers, utils, "Calls auth, API, and data utilities")
+    Rel(utils, excelData, "Reads test data from")
+    Rel(utils, jsonData, "Reads/writes runtime state to")
+    Rel(specs, jsonData, "Checks flow state (pass/fail guards)")
+    Rel(specs, reports, "Produces")
 ```
 
 ---
 
-## C3: Component Diagrams
+### C3 – Component Diagrams
 
-> What are the key components inside each container?
-
-### Test Utilities
+#### C3a – Utility Layer
 
 ```mermaid
 C4Component
-    title Components — Test Utilities
+    title Component Diagram – Utility Layer (utils/)
 
-    Container_Boundary(utils, "Test Utilities") {
-        Component(sfJwtAuth, "sfJwtAuth.ts", "JWT Token Exchange", "Signs an RS256 JWT with server.key and exchanges it for a Salesforce access token via the OAuth token endpoint.")
-        Component(auth, "auth.ts", "Salesforce Session Login", "Uses the access token to open a Salesforce session via frontdoor.jsp — no interactive login, fully CI-compatible.")
-        Component(buLogin, "BuLogin.ts", "BU Portal Login", "Fills BU portal username and password, submits the MFA passcode bypass, and marks the browser as trusted.")
-        Component(apiHelper, "apiHelper.ts", "SOQL REST Client", "Runs SOQL SELECT queries against the Salesforce REST API via axios to confirm UI actions persisted in the database.")
-        Component(flowState, "flowStateManager.ts", "Flow State Manager", "Reads and writes adminFlowState.json / studentFlowState.json so later serial tests can skip when an upstream step fails.")
-        Component(dataEx, "dataExtracter.ts", "Runtime Data Store", "Saves and retrieves dynamic values (event names, record IDs) via extractedData.json to pass data between test steps.")
-        Component(excelReader, "excelReader.ts", "Excel Reader", "Reads rows from XLSX data files and returns only rows where the execute column equals 'yes'.")
-    }
+    Component(auth, "auth.ts", "TypeScript", "loginSF(page): opens Salesforce via frontdoor.jsp using JWT access token")
+    Component(sfJwt, "sfJwtAuth.ts", "TypeScript", "getSFAccessToken(): signs RS256 JWT with server.key, POSTs to SF OAuth token endpoint")
+    Component(buLogin, "BuLogin.ts", "TypeScript", "userLoginByPassMFA(page, username): BU portal login with MFA bypass via BUPasscode env var")
+    Component(api, "apiHelper.ts", "TypeScript", "getAccessToken(): extracts 'sid' cookie; runSOQL(query, token): POSTs to /services/data/v59.0/query")
+    Component(excel, "excelReader.ts", "TypeScript", "readExcelData(fileName, sheetName): reads XLSX rows where execute='yes'")
+    Component(extractor, "dataExtracter.ts", "TypeScript", "saveToJson(fields): persists locator values to extractedData.json; getFromJson(key): retrieves them across test steps")
+    Component(flow, "flowStateManager.ts", "TypeScript", "createFlowState(file): markPassed/markFailed/hasPassed — guards downstream tests from running if upstream tests failed")
 
-    Container_Ext(runner, "Test Runner")
-    System_Ext(sfApi, "Salesforce REST API")
-
-    Rel(runner, sfJwtAuth, "Obtain access token at test start")
-    Rel(runner, auth, "Login to Salesforce org")
-    Rel(runner, buLogin, "Login to BU Student Portal")
-    Rel(runner, apiHelper, "Validate backend records via SOQL")
-    Rel(runner, flowState, "Track pass/fail state across test steps")
-    Rel(runner, dataEx, "Pass runtime values between steps")
-    Rel(runner, excelReader, "Load Excel-driven test data")
-    Rel(sfJwtAuth, sfApi, "JWT bearer grant (RS256)", "HTTPS")
-    Rel(apiHelper, sfApi, "SOQL queries via REST", "HTTPS")
+    Rel(auth, sfJwt, "Calls to get access token")
+    Rel(api, sfJwt, "Shares token for SOQL queries")
 ```
 
-### Page Objects
+#### C3b – Page Object Model
 
 ```mermaid
 C4Component
-    title Components — Page Objects (POM)
+    title Component Diagram – Page Object Model (pages/)
 
-    Container_Boundary(pages, "Page Objects") {
-        Component(loginPage, "loginPage.ts", "BU Portal Login", "Selectors for username, password, MFA passcode input, and Continue / Submit buttons.")
-        Component(eventGroupPage, "eventGroupPage.ts", "Event Group Management", "Selectors for the Event Groups tab, clone workflow, and default event group checkbox.")
-        Component(eventAdminPage, "eventAdminPage.ts", "Admin Event Management", "Selectors for the Events tab, ticket type picker, and the admin attendee registration form fields.")
-        Component(eventRegPage, "eventRegistrationPage.ts", "Student Registration", "Selectors inside the Blackthorn iframe: session picker, registration form, emergency contact fields.")
-        Component(attendeePage, "attendeeLinkPage.ts", "Attendee Portal", "Selectors for the Agenda view, session list, QR code display, and Add to Calendar button.")
-    }
-
-    Container_Ext(runner, "Test Runner")
-
-    Rel(runner, loginPage, "Authenticate into BU Portal")
-    Rel(runner, eventGroupPage, "Create or clone annual event groups")
-    Rel(runner, eventAdminPage, "Register attendees as admin")
-    Rel(runner, eventRegPage, "Register and manage student sessions")
-    Rel(runner, attendeePage, "Verify post-registration attendee view")
+    Component(login, "loginPage.ts", "TypeScript", "Selectors for BU Portal login (username, password, MFA) and Salesforce login form")
+    Component(adminPage, "eventAdminPage.ts", "TypeScript", "Selectors for the Salesforce admin event registration form: ticket selection, attendee search, dietary, emergency contact, cancellation workflow")
+    Component(groupPage, "eventGroupPage.ts", "TypeScript", "Selectors for Salesforce Event Groups tab: list view, default checkbox, clone, rename")
+    Component(regPage, "eventRegistrationPage.ts", "TypeScript", "Selectors for Blackthorn student registration iFrame: register, sessions, dietary, emergency contact, cancellation, update info")
+    Component(attendeePage, "attendeeLinkPage.ts", "TypeScript", "Selectors for Blackthorn attendee portal iFrame: QR code, agenda tab, session registration tab, add/remove session controls")
 ```
 
-### Domain Helpers
+#### C3c – Domain Helpers
 
 ```mermaid
 C4Component
-    title Components — Domain Helpers (OrientationHelpers)
+    title Component Diagram – Domain Helpers (utils/OrientationHelpers/)
 
-    Container_Boundary(helpers, "Domain Helpers") {
-        Component(adminHelpers, "eventAdminHelpers.ts", "Admin Workflow", "Checks student eligibility in Salesforce, looks up events by name, fills the admin registration form end-to-end.")
-        Component(groupHelpers, "eventGroupHelper.ts", "Event Group Workflow", "Checks whether an event group record already exists, triggers the clone action, and unchecks default flags.")
-        Component(regHelpers, "eventRegistrationHelpers.ts", "Registration Workflow", "Validates selected sessions match backend records, updates emergency contact, confirms cancellation dialogs.")
-    }
+    Component(adminH, "eventAdminHelpers.ts", "TypeScript", "studentOrientationEligibilityCheck: SOQL eligibility check (UGO count, admit term/type, career audience, school). clickRequiredEvent: navigate to event by name. fillRegistrationDetailsByAdmin: fills entire admin form.")
+    Component(groupH, "eventGroupHelper.ts", "TypeScript", "checkOrientationRecordExists: SOQL check for current-year group. clickActiveEventGroup / clickOrientationRecord. uncheckDefaultCheckbox. cloneEvent: rename to BU Undergraduate Orientation {year}.")
+    Component(regH, "eventRegistrationHelpers.ts", "TypeScript", "fillRegistrationDetailsByAttendee: fills student form. addSessions: splits on pipe delimiter, clicks each in iFrame. validateSessions: SOQL vs UI checkbox parity. verifyAttendee: polls until record fields populated. cancellationConfirmation: SOQL status=Canceled + UGO count reset. getEventRegisteredCount / getEventItemCounts: capacity tracking.")
+```
 
-    Container_Ext(runner, "Test Runner")
+#### C3d – Test Suite
 
-    Rel(runner, adminHelpers, "Admin registration flow steps")
-    Rel(runner, groupHelpers, "Event group setup steps")
-    Rel(runner, regHelpers, "Student registration flow steps")
+```mermaid
+C4Component
+    title Component Diagram – Test Suite (tests/orientationSmoke/)
+
+    Component(adminSpec, "orientationAdmin.spec.ts", "Playwright / serial", "T1: Register attendee from Event ticket (admin form). T2: Verify backend record [requires T1]. T3: Student views AttendeeLink after staff registration [requires T1+T2]. T4: Set attendee to Cancelled [requires T1].")
+    Component(eventSpec, "orientationEvent.spec.ts", "Playwright / standalone", "T1: Create Orientation Event Group if not exists — SOQL check, clone, rename to current year.")
+    Component(regSpec, "orientationRegistration.spec.ts", "Playwright / serial", "T1: Student self-registration. T2: Verify backend record [T1]. T3: View AttendeeLink and agenda [T1+T2]. T4: Update non-mandatory sessions [T1+T2]. T5: Update registration info [T1+T2]. T6: Cancel registration and verify seat counts restored [T1].")
+
+    Rel(adminSpec, adminH, "Delegates to eventAdminHelpers")
+    Rel(eventSpec, groupH, "Delegates to eventGroupHelper")
+    Rel(regSpec, regH, "Delegates to eventRegistrationHelpers")
 ```
 
 ---
 
 ## Tech Stack
 
-| Tool | Version | Purpose |
+| Layer | Technology | Purpose |
 |---|---|---|
-| [Playwright](https://playwright.dev) | ^1.58.2 | E2E browser automation |
-| TypeScript | ^6.0.2 | Type-safe test authoring |
-| [Allure](https://allurereport.org) | ^2.30.0 | Rich test reporting |
-| [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken) | ^9.0.3 | Salesforce JWT OAuth flow |
-| axios | ^1.17.0 | SOQL REST API queries |
-| xlsx | ^0.18.5 | Excel test data reader |
-| dotenv | ^17.4.2 | Environment variable management |
+| Test Framework | Playwright v1.58.2 | Browser automation and assertions |
+| Language | TypeScript | Type-safe test code |
+| Auth | jsonwebtoken (JWT RS256) | Salesforce headless login via server.key |
+| HTTP Client | axios | SOQL REST API queries |
+| Test Data | xlsx | Excel-driven data with execute=yes filter |
+| Env Management | dotenv | Load `.env` for credentials and URLs |
+| Reporting | allure-playwright + HTML | Rich reports with screenshots, videos, and traces |
+| CI/CD | GitHub Actions | Weekly scheduled runs + manual dispatch |
 
 ---
 
 ## Project Structure
 
 ```
-Projects/
+BU Test Automation/
 ├── .github/workflows/
-│   └── playwright.yml                      # GitHub Actions CI/CD pipeline
+│   └── playwright.yml                    # CI/CD pipeline
 ├── config/
-│   └── environments.json                   # Sandbox URLs per environment
-├── pages/                                  # Page Object Model
-│   ├── loginPage.ts
+│   └── environments.json                 # Sandbox URLs per environment
+├── data/
+│   ├── orientation_test_data.xlsx         # Primary Excel test data (execute=yes rows)
+│   ├── accountData.json                   # Static config (account name, session list)
+│   └── extractedData.json                 # Runtime data shared across test steps
+├── pages/
+│   ├── loginPage.ts                       # BU Portal + Salesforce login selectors
 │   └── orientationEvents/
-│       ├── attendeeLinkPage.ts
-│       ├── eventAdminPage.ts
-│       ├── eventGroupPage.ts
-│       └── eventRegistrationPage.ts
+│       ├── attendeeLinkPage.ts            # Blackthorn attendee portal (iFrame)
+│       ├── eventAdminPage.ts              # Salesforce admin registration form
+│       ├── eventGroupPage.ts              # Salesforce event group management
+│       └── eventRegistrationPage.ts       # Blackthorn student registration (iFrame)
+├── utils/
+│   ├── auth.ts                            # SF login via JWT frontdoor.jsp
+│   ├── sfJwtAuth.ts                       # JWT RS256 token generation
+│   ├── BuLogin.ts                         # BU portal login with MFA bypass
+│   ├── apiHelper.ts                       # SOQL REST API client (sid cookie)
+│   ├── authUtils.ts                       # Session validation and state reuse
+│   ├── dataExtracter.ts                   # Save/read locator values at runtime
+│   ├── excelReader.ts                     # XLSX reader with execute=yes filter
+│   ├── flowStateManager.ts                # Cross-test pass/fail state tracking
+│   └── OrientationHelpers/
+│       ├── eventAdminHelpers.ts           # Admin registration workflow + SOQL checks
+│       ├── eventGroupHelper.ts            # Event group creation helpers
+│       └── eventRegistrationHelpers.ts    # Student registration + SOQL checks
 ├── tests/
 │   └── orientationSmoke/
-│       ├── orientationAdmin.spec.ts         # Admin registration (4 serial tests)
-│       ├── orientationEvent.spec.ts         # Event group creation/clone (1 test)
-│       └── orientationRegistration.spec.ts  # Student registration (6 serial tests)
-├── utils/
-│   ├── auth.ts                             # Salesforce frontdoor.jsp login
-│   ├── authUtils.ts                        # Session validation utilities
-│   ├── sfJwtAuth.ts                        # JWT token generation and exchange
-│   ├── BuLogin.ts                          # BU portal login with MFA bypass
-│   ├── apiHelper.ts                        # SOQL REST API client
-│   ├── flowStateManager.ts                 # Cross-test pass/fail state
-│   ├── dataExtracter.ts                    # Runtime JSON data persistence
-│   ├── excelReader.ts                      # Excel test data reader
-│   └── OrientationHelpers/
-│       ├── eventAdminHelpers.ts
-│       ├── eventGroupHelper.ts
-│       └── eventRegistrationHelpers.ts
-├── data/
-│   ├── registration.json                   # Static test configuration
-│   ├── orientation_test_data.xlsx           # Excel-driven test data
-│   └── extractedData.json                  # Runtime values passed between tests
-├── adminFlowState.json                     # Runtime: admin test pass/fail state
-├── studentFlowState.json                   # Runtime: student test pass/fail state
-├── server.key                              # Salesforce private key (NOT committed)
-├── playwright.config.ts
-├── tsconfig.json
-└── package.json
+│       ├── orientationAdmin.spec.ts       # 4 admin registration tests
+│       ├── orientationEvent.spec.ts       # 1 event group creation test
+│       └── orientationRegistration.spec.ts # 6 student registration tests
+├── adminFlowState.json                    # Runtime: admin test dependency state
+├── studentFlowState.json                  # Runtime: student test dependency state
+├── playwright.config.ts                   # Playwright config (serial, Allure, dotenv)
+├── tsconfig.json                          # TypeScript config
+└── package.json                           # Scripts and dependencies
 ```
 
 ---
 
 ## Prerequisites
 
-| Tool | Version | Notes |
-|------|---------|-------|
-| Node.js | 18+ LTS | [nodejs.org](https://nodejs.org) |
-| Java JDK | 11+ | Required by Allure CLI — [adoptium.net](https://adoptium.net) |
-| Git | latest | [git-scm.com](https://git-scm.com) |
-
-You will also need:
-- Access to a BU Salesforce sandbox (`sptest` or `ueptest`)
-- A Salesforce Connected App configured for JWT Bearer OAuth
-- BU portal credentials with a valid MFA passcode
+- **Node.js** 18 or later
+- **Java JDK 11+** (required by Allure CLI)
+- **Salesforce private key** (`server.key`) for JWT OAuth — obtain from your SF Connected App
+- A Salesforce sandbox org with the Blackthorn event management package installed
 
 ---
 
@@ -244,139 +214,137 @@ You will also need:
 ```bash
 # 1. Clone the repository
 git clone <repo-url>
-cd "PlayWright Automation/Projects"
+cd "BU Test Automation"
 
 # 2. Install dependencies
 npm ci
 
 # 3. Install Playwright browsers
-npx playwright install
+npx playwright install --with-deps chromium
 
-# 4. Configure environment variables
-cp .env.example .env
-# Edit .env with your credentials (see Environment Configuration below)
+# 4. Create a .env file (see Environment Configuration below)
 
-# 5. Place the Salesforce Connected App private key
-# Copy your RSA private key file to: server.key (project root)
-# Do NOT commit this file — it is listed in .gitignore
+# 5. Place your Salesforce private key at the project root
+#    Copy server.key here — never commit this file
 ```
 
 ---
 
 ## Environment Configuration
 
-The active Salesforce sandbox is selected via the `TEST_ENV` variable. Available values are defined in `config/environments.json`:
-
-| `TEST_ENV` | Salesforce sandbox |
-|---|---|
-| `sptest` (default) | `bostonuniversity-b--sptest` |
-| `ueptest` | `bostonuniversity-b--ueptest` |
-
-Copy `.env.example` to `.env` and fill in all required values:
+Create a `.env` file in the project root:
 
 ```env
-# Target environment: sptest | ueptest  (defaults to sptest)
-TEST_ENV=sptest
-
-# Salesforce JWT OAuth — Connected App credentials
-SF_CLIENT_ID=your_connected_app_consumer_key
-SF_USERNAME=your_sf_automation_username
+# Salesforce JWT OAuth
+SF_CLIENT_ID=<your-connected-app-client-id>
+SF_USERNAME=<salesforce-service-account-username>
 
 # BU Portal credentials
-BULoginName=your_bu_login
-BUTestPassword=your_bu_password
-BUPasscode=your_mfa_passcode
+BUTestPassword=<student-portal-password>
+BUPasscode=<mfa-bypass-passcode>
+
+# Target sandbox (sptest or ueptest — defaults to sptest)
+TEST_ENV=sptest
 ```
 
-> **Never commit `.env` or `server.key`.** Both are in `.gitignore`. The `config/environments.json` file contains only URLs and is safe to commit.
+Environment URLs are resolved from [config/environments.json](config/environments.json):
+
+| Environment | Salesforce Org | BU Portal |
+|---|---|---|
+| `sptest` | `bostonuniversity-b--sptest.sandbox.my.salesforce.com` | `bostonuniversity-b--sptest.sandbox.my.site.com/MyBU/s/` |
+| `ueptest` | `bostonuniversity-b--ueptest.sandbox.my.salesforce.com` | `bostonuniversity-b--ueptest.sandbox.my.site.com/MyBU/s/` |
 
 ---
 
 ## Running Tests
 
 ```bash
-# All tests, headless, default environment
+# Run all tests (headless, Chromium)
 npm test
 
-# Target a specific environment
-TEST_ENV=ueptest npx playwright test
-
-# Specific browser in headed mode
+# Run with a specific browser (headed)
 npm run test:chromium
 npm run test:firefox
 
-# All browsers in headed mode
+# Run all browsers headed
 npm run test:all
-
-# Run tests and auto-generate Allure report
-npm run test:allure
 
 # Run a specific spec file
 npx playwright test tests/orientationSmoke/orientationAdmin.spec.ts
 
-# Filter tests by title
-npx playwright test --grep "Register attendee"
+# Target a different environment
+TEST_ENV=ueptest npx playwright test
+
+# Run with Allure report generation
+npm run test:allure
 ```
+
+> Tests run serially (1 worker). Later tests skip automatically when upstream tests have failed, tracked via `adminFlowState.json` and `studentFlowState.json`.
 
 ---
 
 ## Test Reports
 
-### Playwright HTML Report
+### Allure
 
 ```bash
-npx playwright show-report
+# Generate and open in browser
+npm run allure:serve
+
+# Generate only (output: reports/allure-report/)
+npm run allure:generate
+
+# Open a previously generated report
+npm run allure:open
 ```
 
-### Allure Report
+### Playwright HTML
+
+After each run a timestamped HTML report is created under `reports/`. Open it with:
 
 ```bash
-npm run allure:generate    # Build HTML report from raw results
-npm run allure:open        # Open the generated report in a browser
-npm run allure:serve       # Serve live with auto-refresh
-
-npm run clean:reports      # Delete all report output directories
+npx playwright show-report reports/<timestamp>-report
 ```
 
-Report output locations:
+### Clean all reports
 
-| Path | Contents |
-|---|---|
-| `reports/allure-results/` | Raw Allure result files |
-| `reports/allure-report/` | Generated Allure HTML report |
-| `reports/html-report-<timestamp>/` | Timestamped Playwright HTML report |
+```bash
+npm run clean:reports
+```
 
 ---
 
-## CI/CD
+## CI/CD Pipeline
 
-Pipeline definition: [.github/workflows/playwright.yml](.github/workflows/playwright.yml)
+The workflow at [.github/workflows/playwright.yml](.github/workflows/playwright.yml) runs:
 
-**Triggers:**
-- **Scheduled:** Every Monday at 9:30 AM IST (04:00 UTC) — runs all tests on the default environment
-- **Manual (`workflow_dispatch`):** Trigger from the GitHub Actions UI with optional inputs:
+- **Automatically** every Monday at 00:00 UTC
+- **Manually** via GitHub Actions UI (`workflow_dispatch`)
 
-| Input | Description | Default |
-|---|---|---|
-| `spec_file` | Path relative to `tests/` to run a single spec | _(all tests)_ |
-| `browser` | `chromium` / `firefox` / `webkit` | `chromium` |
-| `headed` | Run in headed mode via xvfb | `false` |
+### Steps
 
-**Required GitHub Secrets:**
+1. Checkout code
+2. Install npm dependencies
+3. Install Playwright + system dependencies
+4. Create `.env` from GitHub Secrets
+5. Write `server.key` from `SF_PRIVATE_KEY` secret
+6. Run `npx playwright test --project=chromium` (continue-on-error)
+7. Fetch Allure history from `gh-pages` branch
+8. Generate Allure report
+9. Upload Allure artifact (30-day retention)
+10. Deploy Allure report to GitHub Pages
+11. Upload Playwright HTML artifact (30-day retention)
+
+---
+
+## Required Secrets
+
+Configure in **GitHub → Settings → Secrets → Actions**:
 
 | Secret | Description |
 |---|---|
 | `SF_CLIENT_ID` | Salesforce Connected App consumer key |
-| `SF_USERNAME` | Salesforce automation username |
-| `BUTESTPASSWORD` | BU portal test user password |
-| `BUPASSCODE` | BU portal MFA passcode |
-
-**Pipeline steps:**
-1. Checkout code
-2. Setup Node.js LTS with npm cache
-3. `npm ci` — clean dependency install
-4. Install Playwright browser and system dependencies
-5. Run tests (headless or headed via xvfb based on input)
-6. Generate Allure report from results
-7. Upload Allure artifact — named `allure-report-{browser}-{date}-run{number}`, retained 30 days
-8. Upload Playwright HTML artifact — retained 30 days
+| `SF_USERNAME` | Salesforce service account username |
+| `BUTESTPASSWORD` | BU Portal test user password |
+| `BUPASSCODE` | BU Portal MFA bypass passcode |
+| `SF_PRIVATE_KEY` | Full contents of `server.key` (RSA private key for JWT) |

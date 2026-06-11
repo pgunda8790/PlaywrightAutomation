@@ -17,6 +17,7 @@ process.env.sfConnectionURL = envConfig.sfConnectionURL;
 process.env.LoginURL        = envConfig.LoginURL;
 process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;
+process.env.summitEvent_URL = envConfig.summitEvent_URL;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 

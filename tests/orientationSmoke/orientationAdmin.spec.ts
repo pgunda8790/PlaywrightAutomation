@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { EventsPage } from '../../pages/orientationEvents/eventAdminPage';
 import { cancellationConfirmation, verifyAttendee } from '../../utils/OrientationHelpers/eventRegistrationHelpers';
-import { studentOrientationEligibilityCheck, clickRequiredEvent, fillRegistrationDetailsByAdmin } from '../../utils/OrientationHelpers/eventAdminHelpers';
+import { studentOrientationEligibilityCheck,clickRequiredEvent, fillRegistrationDetailsByAdmin } from '../../utils/OrientationHelpers/eventAdminHelpers';
 import { loginSF } from '../../utils/auth';
 import { EventRegistrationPage } from '../../pages/orientationEvents/eventRegistrationPage';
 import { userLoginByPassMFA } from '../../utils/BuLogin';
@@ -147,19 +147,19 @@ test.describe('Admin Orientation Event Flow', () => {
     });
 
     await test.step('Open attendee record and edit registration status', async () => {
-    await event.attendeeLink.click();
-    while (!(await event.getRegisteredAttendeeByUsername.isVisible().catch(() => false))) {
-     await page.keyboard.press('PageDown');
-     await page.waitForTimeout(500);
-       }
-      await event.getRegisteredAttendeeByUsername.waitFor({ state: 'visible', timeout: 10000 });
+      await event.attendeeLink.click();
+      await page.waitForTimeout(3000);
+      //await event.registrationStatusFilter.click();
+      //await page.waitForTimeout(1000);
       await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
+      await event.getRegisteredAttendeeByUsername.waitFor({ state: 'visible', timeout: 10000 });
       await event.getRegisteredAttendeeByUsername.click();
-      await event.editRegistrationStatus.click();
-      await page.waitForLoadState('domcontentloaded');
+      
     });
-
+    
     await test.step('Set status to Cancelled and select cancellation reason', async () => {
+      await event.editRegistrationStatus.click();
+      await event.registrationStatusField.scrollIntoViewIfNeeded();
       await event.registrationStatusField.click();
       await event.cancelledStatusValue.click();
       await event.registrationCancellationReason.click();

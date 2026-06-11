@@ -166,7 +166,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     console.log(`Attempt ${attempt}: Fields not yet populated: ${unpopulated.join(', ')}`);
   }
 
-  console.log(`Validation failed after ${retries} attempts`);
+  console.log(`Validation failed after multiple attempts`);
   return false;
 }
 
