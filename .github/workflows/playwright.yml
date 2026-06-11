@@ -1,7 +1,7 @@
 name: Playwright Base Tests
 on:
   schedule:
-  - cron: '30 12 * * *'  # Every day at 6:00 PM IST
+  - cron: '15 13 * * *'  # Every day at 6:45 PM IST
   workflow_dispatch:
 
 jobs:
