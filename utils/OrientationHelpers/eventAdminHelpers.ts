@@ -44,7 +44,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
     if (attempt < retries) await sleep(interval);
   }
 
-  console.log(`No eligible student found for email: ${email} after ${retries} attempts`);
+  console.log(`No eligible student found for email: ${email}`);
   return false;
 }
 
@@ -112,4 +112,53 @@ export async function fillRegistrationDetailsByAdmin(page: Page, registerData: a
   await event.readAndUnderstandInfo.scrollIntoViewIfNeeded();
   await event.readAndUnderstandInfo.fill(registerData.signatiureName);
   console.log("Entered all the additional details for the attendee");
+}
+
+async function findAttendeeWithScroll(
+  page: Page,
+  filterLocator: Locator,
+  attendeeLocator: Locator
+): Promise<void> {
+
+  // Wait 2-3 sec to decide visibility
+  const isVisible = await attendeeLocator
+    .waitFor({ state: 'visible', timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (!isVisible) {
+    console.log('Attendee not visible — clicking filter button');
+    await filterLocator.click();
+    await page.waitForTimeout(1000);
+  }
+
+  await page.click('body');
+
+  // Scroll down until visible
+  let found = await attendeeLocator.isVisible().catch(() => false);
+  let scrollAttempts = 0;
+
+  while (!found && scrollAttempts < 20) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(300);
+    found = await attendeeLocator.isVisible().catch(() => false);
+    scrollAttempts++;
+  }
+
+  // If not found scrolling down, try scrolling back up
+  if (!found) {
+    console.log('Scrolling back up to find attendee');
+    await page.mouse.wheel(0, -5000);
+    await page.waitForTimeout(1000);
+
+    while (!found && scrollAttempts < 30) {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(300);
+      found = await attendeeLocator.isVisible().catch(() => false);
+      scrollAttempts++;
+    }
+  }
+
+  await attendeeLocator.waitFor({ state: 'visible', timeout: 10000 });
+  console.log('Attendee found!');
 }

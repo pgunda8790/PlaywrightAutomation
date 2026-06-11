@@ -35,6 +35,7 @@ export class EventsPage {
   saveEdit:Locator;
   printableView:Locator;
   adminCancellationDescription:Locator;
+  registrationStatusFilter:Locator;
 
 
 
@@ -74,7 +75,7 @@ export class EventsPage {
     this.saveEdit=page.locator("//button[@name='SaveEdit']");
     this.printableView = page.locator("//div[@title='Printable View']");
     this.adminCancellationDescription=page.locator("//label[normalize-space()='Cancellation Description']/following-sibling::div/textarea");
-
+    this.registrationStatusFilter=page.locator("//span[@title='Registration Status']");
    
   }
 
