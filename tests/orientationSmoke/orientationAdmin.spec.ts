@@ -44,7 +44,13 @@ test.describe('Admin Orientation Event Flow', () => {
       await event.appLauncher.click();
       if(!(await event.appSearch.isVisible())) {
           await event.appLauncher.click();
+          await page.waitForTimeout(2000);
         }
+      if(!(await event.appSearch.isVisible())) {
+          await event.appLauncher.click();
+          await page.waitForTimeout(2000);
+        }
+      
       await event.appSearch.fill("Events");
       await event.eventsPlanner.click();
       await page.waitForLoadState('domcontentloaded');

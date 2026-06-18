@@ -164,11 +164,14 @@ test.describe('Registration Creation and Cancellation validations', () => {
       page => page.url().includes('events.blackthorn.io')
     );
     await newPage.waitForLoadState('domcontentloaded');
+    await page.waitForTimeout(3000);
     const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
       await attendee.sessionRegistrationTab.scrollIntoViewIfNeeded();
-      await attendee.sessionRegistrationTab.click();   
+      await attendee.sessionRegistrationTab.click(); 
+      await page.waitForLoadState('domcontentloaded');
+      await attendee.sessionRegistrationTab.click();    
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(2000);
       await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();
@@ -188,10 +191,16 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Submit and validate sessions in SF', async () => {
+      await page.evaluate(() => {
+        document.body.style.zoom = '70%';
+      });
       await expect(attendee.submit).toBeVisible();
       await attendee.submit.click();
       await newPage.waitForLoadState('domcontentloaded');
-
+      await page.evaluate(() => {
+        document.body.style.zoom = '100%';
+      });
+      await page.waitForTimeout(5000);
       const sfNames = await validateSessions(context, newPage, registerData);
       console.log('SF Session Names returned:', sfNames);
       expect(sfNames).toContain(registerData.addedSession);
