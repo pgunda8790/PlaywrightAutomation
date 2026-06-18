@@ -20,13 +20,11 @@ process.env.summitEventUrl  = envConfig.summitEventUrl;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 
-// ✅ Common args for all browsers
 const commonArgs = [
-  '--disable-blink-features=AutomationControlled',  // hide automation
-  '--no-sandbox',                                    // stability,                               // maximize window
+  '--disable-blink-features=AutomationControlled',
+  '--no-sandbox',
 ];
 
-// ✅ Hide webdriver flag from all pages
 const stealthScript = `
   Object.defineProperty(navigator, 'webdriver', { get: () => false });
 `;
@@ -34,50 +32,46 @@ const stealthScript = `
 export default defineConfig({
   testDir: './tests',
   timeout: 120000,
-
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 1,
   workers: 1,
-
   reporter: [
     ['html', { open: 'never', outputFolder: `reports/html-report-${timestamp}` }],
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
   ],
-
   use: {
     trace: 'on-first-retry',
     screenshot: 'on',
     video: 'on',
     navigationTimeout: 30000,
-    headless: false,                                  // ✅ headed mode
+    headless: !!process.env.CI,                       // ✅ headless in CI, headed locally
     launchOptions: {
-      args: commonArgs,                               // ✅ common args
+      args: commonArgs,
     },
     extraHTTPHeaders: {
-      'Accept-Language': 'en-US,en;q=0.9',           // ✅ real browser header
+      'Accept-Language': 'en-US,en;q=0.9',
     },
   },
-
   projects: [
     {
       name: 'chromium',
       use: {
-        channel: 'chrome',                            // ✅ real Chrome
-        headless: false,
+        channel: 'chrome',
+        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
         launchOptions: {
-          args: commonArgs,                           // ✅ common args
+          args: commonArgs,
         },
       },
     },
     {
       name: 'firefox',
       use: {
-        headless: false,
+        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
         launchOptions: {
           args: [
-            '--no-sandbox',                           // ✅ stability
-            '--start-maximized',                      // ✅ maximize
+            '--no-sandbox',
+            '--start-maximized',
           ],
         },
       },
@@ -85,7 +79,7 @@ export default defineConfig({
     {
       name: 'webkit',
       use: {
-        headless: false,                              // ✅ headed mode
+        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
       },
     },
   ],
