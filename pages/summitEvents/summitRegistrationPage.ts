@@ -1,35 +1,99 @@
 import {Page,Locator} from '@playwright/test';
 
 
-export class summitRegistration
+export class summitRegistrationPage
 {
 
-loginLink:Locator;
-eventCard:Locator;
-registerButton:Locator;
-eventMonth:Locator;
-eventDate:Locator;
-eventYear:Locator;
-firstName:Locator;
-lastName:Locator;
-email:Locator;
-dropdownButton:Locator;
-groupDiscussion:Locator;
+  loginLink:Locator;
+  eventCard:Locator;
+  registerButton:Locator;
+  eventMonth:Locator;
+  eventDate:Locator;
+  eventYear:Locator;
+  firstName:Locator;
+  lastName:Locator;
+  email:Locator;
+  dropdownButton:Locator;
+  groupDiscussion:Locator;
+  nextButton:Locator;
+  eventConfirmationMessage:Locator;
+  appointmentStep:Locator;
+  noOfGuests:Locator;
+  guestStep:Locator;
+  totalGuests:Locator;
+  eventCost: Locator;
+  additionalFee: Locator;
+  eventCostValue: Locator;
+  additionalFeeCost: Locator;
+  donationCommunity:Locator
+  donationDropdown: Locator;
+  fundCampaign:Locator;
+  donationAmount: Locator;
+  paymentPage: Locator;
+  paymentDue: Locator;
+  paymentEventFee: Locator;
+  paymentAdditionalEventFee: Locator;
+  paymentoptionalDonation: Locator;
+  paymenttotalDue: Locator;
+  cardNumber: Locator;
+  payButton: Locator;
 
 
  
   constructor(private page: Page,registerData:any) {
-   this.loginLink= page.locator("//span[contains(normalize-space(),'Login')]");
-   this.eventCard=page.locator(`//h3[normalize-space()='${registerData.orientationFor}']/ancestor::div[@class='summit-events-event-card']`)
-   this.registerButton =this.eventCard.locator("//a[contains(text(),'Register')]");
-   this.eventMonth=this.eventCard.locator("//span[@class='summit-events-date-month']");
-   this.eventDate=this.eventCard.locator("//span[@class='summit-events-date-day']");
-   this.eventYear=this.eventCard.locator("//span[@class='summit-events-date-year']");
-   this.firstName=page.locator("//label[text()='First Name']/following-sibling::div//input");
-   this.lastName=page.locator("//label[text()='Last Name']/following-sibling::div//input");
-   this.email=page.locator("//label[text()='Email']/following-sibling::div//input");
-   this.dropdownButton=page.locator("//label[text()='What is your preferred networking format?']/parent::span//following-sibling::div//button");
-   this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
+
+    this.loginLink= page.locator("//span[contains(normalize-space(),'Login')]");
+    this.eventCard=page.locator(`//h3[normalize-space()='${registerData.eventDisplayName}']/ancestor::div[@class='summit-events-event-card']`)
+    this.registerButton =this.eventCard.locator("//a[contains(text(),'Register')]");
+    this.eventMonth=this.eventCard.locator("//span[@class='summit-events-date-month']");
+    this.eventDate=this.eventCard.locator("//span[@class='summit-events-date-day']");
+    this.eventYear=this.eventCard.locator("//span[@class='summit-events-date-year']");
+    this.firstName=page.locator("//label[text()='First Name']/following-sibling::div//input");
+    this.lastName=page.locator("//label[text()='Last Name']/following-sibling::div//input");
+    this.email=page.locator("//label[text()='Email']/following-sibling::div//input");
+    this.dropdownButton=page.locator("//label[text()='What is your preferred networking format?']/parent::span//following-sibling::div//button");
+    this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
+    this.nextButton=page.locator("//button[text()='Next']");
+    this.eventConfirmationMessage=page.locator("//h1[text()='BU Event Confirmation']");
+    
+    //Appointment Locators
+
+    this.appointmentStep=page.locator("//span[text()='Appointments']/ancestor::li[@class='se-step se-step_active']");
+
+    //Guest locators
+    this.guestStep=page.locator("//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']")
+    this.noOfGuests=page.locator("//button[@aria-label='Number of Guests']");
+    this.totalGuests=page.locator("//lightning-base-combobox-item[@data-value='2']");
+    
+
+    //Donation Locators
+
+    this.eventCost = page.locator("//span[normalize-space()='Event Cost']");
+    this.additionalFee=page.locator("//span[normalize-space()='Additional Fee']");
+    this.eventCostValue =page.locator("//span[normalize-space()='Event Cost']/following-sibling::span[@class='se-fee-amount']");
+    this.additionalFeeCost=page.locator("//span[normalize-space()='Additional Fee']/following-sibling::span[@class='se-fee-amount']");
+    this.donationCommunity = page.locator("//span[normalize-space()='Donation for Community']");
+    this.donationDropdown= page.getByRole('combobox', { name: 'Donation Fund' });
+    this.fundCampaign=page.getByText('Green Earth Campaign');
+    this.donationAmount=page.locator(`//button[@class='se-btn se-donation-amt se-donation-amt_selected' and text()='$${registerData.donationAmount}']`);
+
+   //Payment Locators
+    this.paymentPage=page.locator("//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']");
+    this.paymentDue=page.locator("//h2[normalize-space()='Payment Due']");
+    this.paymentEventFee=page.locator("//span[text()='Event Fee']/following-sibling::span");
+    this.paymentAdditionalEventFee=page.locator("//span[text()='Additional Event Fee']/following-sibling::span");
+    this.paymentoptionalDonation=page.locator("//span[text()='Optional Donation']/following-sibling::span");
+    this.paymenttotalDue=page.locator("//span[text()='Total Due']/following-sibling::span");
+    this.cardNumber=page.locator("//input[@id='payment-numberInput']");
+    this.expiryDate=page.locator("//input[@id='payment-expiryInput']");
+    this.cvc=page.locator("//input[@id='payment-cvcInput']");
+    this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
+    
+
+    
+
    
+
+  
 }
 }

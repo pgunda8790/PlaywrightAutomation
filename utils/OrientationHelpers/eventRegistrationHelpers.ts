@@ -11,9 +11,7 @@ export async function addSessions(page: Page, registerData: any) {
   // ✅ Split pipe-separated string into array
   const sessionNames: string[] = registerData.sessionsToAdd
     .split('|')
-    .map((s: string) => s.trim()); // ✅ remove any extra spaces
-
-  console.log("Sessions to add: ", sessionNames);
+    .map((s: string) => s.trim());
 
   const frame = page.frameLocator('iframe[src*="blackthorn.io"]');
 
@@ -27,7 +25,7 @@ export async function addSessions(page: Page, registerData: any) {
 
       if (await addButton.isEnabled()) {
         await addButton.click();
-        console.log("Added: " + sessionName);
+        console.log("Added session: " + sessionName);
         await page.waitForTimeout(500);
       } else {
         console.log("Button not enabled, skipping: " + sessionName);

@@ -16,9 +16,20 @@ if (!envConfig) {
 process.env.LoginURL        = envConfig.LoginURL;
 process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;
-process.env.summitEvent_URL = envConfig.summitEvent_URL;
+process.env.summitEventUrl  = envConfig.summitEventUrl;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+// ✅ Common args for all browsers
+const commonArgs = [
+  '--disable-blink-features=AutomationControlled',  // hide automation
+  '--no-sandbox',                                    // stability,                               // maximize window
+];
+
+// ✅ Hide webdriver flag from all pages
+const stealthScript = `
+  Object.defineProperty(navigator, 'webdriver', { get: () => false });
+`;
 
 export default defineConfig({
   testDir: './tests',
@@ -34,27 +45,48 @@ export default defineConfig({
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
   ],
 
-  //globalSetup: './tests/global-setup.ts',
-
   use: {
     trace: 'on-first-retry',
     screenshot: 'on',
     video: 'on',
     navigationTimeout: 30000,
+    headless: false,                                  // ✅ headed mode
+    launchOptions: {
+      args: commonArgs,                               // ✅ common args
+    },
+    extraHTTPHeaders: {
+      'Accept-Language': 'en-US,en;q=0.9',           // ✅ real browser header
+    },
   },
 
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        channel: 'chrome',                            // ✅ real Chrome
+        headless: false,
+        launchOptions: {
+          args: commonArgs,                           // ✅ common args
+        },
+      },
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      use: {
+        headless: false,
+        launchOptions: {
+          args: [
+            '--no-sandbox',                           // ✅ stability
+            '--start-maximized',                      // ✅ maximize
+          ],
+        },
+      },
     },
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
+      use: {
+        headless: false,                              // ✅ headed mode
+      },
     },
   ],
 });

@@ -8,6 +8,7 @@
   "ueptest": {
     "LoginURL": "https://test.salesforce.com/",
     "orgURL": "https://bostonuniversity-b--ueptest.sandbox.my.salesforce-setup.com",
-    "MY_BU_PORTAL": "https://bostonuniversity-b--ueptest.sandbox.my.site.com/MyBU/s/"
+    "MY_BU_PORTAL": "https://bostonuniversity-b--ueptest.sandbox.my.site.com/MyBU/s/",
+    "summitEventUrl":"https://bostonuniversity-b--sptest.sandbox.my.site.com/s/eventshome"
   }
 }

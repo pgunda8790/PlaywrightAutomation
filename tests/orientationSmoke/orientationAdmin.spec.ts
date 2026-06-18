@@ -8,6 +8,7 @@ import { userLoginByPassMFA } from '../../utils/BuLogin';
 import { AttendeePage } from '../../pages/orientationEvents/attendeeLinkPage';
 import { readExcelData } from '../../utils/excelReader';
 import { createFlowState } from '../../utils/flowStateManager';
+import { register } from 'module';
 
 const testDataRows = readExcelData('orientation_test_data.xlsx', 'Registration');
 const registerData = testDataRows.find(row => row.Type === 'Staff Registration');
@@ -29,7 +30,6 @@ test.describe('Admin Orientation Event Flow', () => {
     await test.step('Login to SalesForce', async () => {
       await loginSF(page);
       await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(2000);
     });
 
     await test.step('Check student orientation eligibility', async () => {
@@ -38,17 +38,34 @@ test.describe('Admin Orientation Event Flow', () => {
       console.log("Student is Eligible for the orientationEvent");
     });
 
-    await test.step('Navigate to the required event', async () => {
-      await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
+    await test.step('Navigate to EventsTab',async()=>
+    {
+      await page.waitForTimeout(5000);
+      await event.appLauncher.click();
+      if(!(await event.appSearch.isVisible())) {
+          await event.appLauncher.click();
+        }
+      await event.appSearch.fill("Events");
+      await event.eventsPlanner.click();
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(5000);
+      await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
       await event.EventsTab.click();
+      if(!(await event.recentView.isVisible()))
+      {
+        await event.EventsTab.click();
+      }
       await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
       await page.waitForTimeout(1000);
       await event.recentView.click({ force: true });
       await page.waitForLoadState('domcontentloaded');
       await event.all.click();
       await event.printableView.waitFor({ state: 'visible', timeout: 10000 });
+    });
+
+
+    await test.step('Navigate to the required event', async () => {
+      
       await page.waitForLoadState('domcontentloaded');
       await clickRequiredEvent(page, registerData.eventName);
     });
@@ -131,7 +148,7 @@ test.describe('Admin Orientation Event Flow', () => {
       await page.waitForLoadState('domcontentloaded');
     });
 
-    await test.step('Navigate to the required event', async () => {
+      await test.step('Navigate to the required event', async () => {
       await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
       await page.waitForTimeout(5000);
       await event.EventsTab.click();
@@ -147,14 +164,26 @@ test.describe('Admin Orientation Event Flow', () => {
 
     await test.step('Open attendee record and edit registration status', async () => {
       await event.attendeeLink.click();
+      await expect(async () => {
+  // Scroll a bit to trigger lazy load
+  await page.mouse.wheel(0, 300); // scroll down 300px
+  await page.waitForTimeout(1000); // wait for items to load
+  
+      const isVisible = await event.getRegisteredAttendeeByUsername.isVisible();
+      if (!isVisible) throw new Error('Not visible yet');
+      }).toPass({ timeout: 30000, intervals: [2000] });
       await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
       await event.getRegisteredAttendeeByUsername.click();
       await event.editRegistrationStatus.click();
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(5000);
     });
 
     await test.step('Set status to Cancelled and select cancellation reason', async () => {
       await event.registrationStatusField.click();
+      if(!(await event.cancelledStatusValue.isVisible())) {
+        await event.registrationStatusField.click();
+      }
       await event.cancelledStatusValue.click();
       await event.registrationCancellationReason.click();
       await event.adminCancellationReason.click();
