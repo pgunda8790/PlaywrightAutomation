@@ -38,6 +38,4 @@ this.sessionToAdd = page.locator(`//span[normalize-space()='${registerData.added
 this.uncheckedSession=page.locator(`//h2[normalize-space()='${registerData.uncheckedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[contains(@class,'mat-checkbox-checked')]`);
 this.submit=page.locator("//span[contains(normalize-space(),'CONFIRM')]");
 
-
-
 }}

@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import test, { Page, expect } from '@playwright/test';
 import { runSOQL } from '../apiHelper';
 import { EventsPage } from '../../pages/orientationEvents/eventAdminPage';
 import { getSFAccessToken } from '../sfJwtAuth';
@@ -48,18 +48,19 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
   return false;
 }
 
-export async function clickRequiredEvent(page: Page, eventName: string) {
+export async function clickRequiredEvent(page: Page, registerData: any) {
 
   const query = `SELECT Name, OwnerID FROM conference360__Event__c`;
   const accessToken = await getSFAccessToken();
-  const records = await runSOQL(query, accessToken);
+  const result = await runSOQL(query, accessToken);
+  const records = result.records ?? result;
 
   const matchedEvent = records.find((r: any) =>
-    r.Name.toLowerCase().includes(eventName.toLowerCase())
+    r.Name?.toLowerCase().includes(registerData.eventName.toLowerCase())
   );
 
   if (!matchedEvent) {
-    throw new Error(`No event found matching: "${eventName}"`);
+    throw new Error(`No event found matching: "${registerData.eventName}"`);
   }
 
   console.log(`Event found: ${matchedEvent.Name}`);
@@ -114,3 +115,52 @@ export async function fillRegistrationDetailsByAdmin(page: Page, registerData: a
   console.log("Entered all the additional details for the attendee");
 }
 
+export async function navigateToEventsTab(page:Page,registerData:any){
+  
+  const event = new EventsPage(page, registerData);
+
+  await test.step('Navigate to the Events Tab', async () => {
+    await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
+    await page.waitForTimeout(5000);
+    await event.EventsTab.click();
+    await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(1000);
+    await event.recentView.click({ force: true });
+    await page.waitForLoadState('domcontentloaded');
+    await event.all.click();
+    await event.printableView.waitFor({ state: 'visible', timeout: 10000 });
+
+  });
+  
+}
+
+export async function cancelAttendeeRegistration(page: Page, registerData: any){
+  const event = new EventsPage(page, registerData);
+
+    await test.step('Open attendee record and edit registration status', async () => {
+    await event.attendeeLink.click();
+    await expect(async () => {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(1000);
+    const isVisible = await event.getRegisteredAttendeeByUsername.isVisible();
+    if (!isVisible) throw new Error('Not visible yet');
+      }).toPass({ timeout: 30000, intervals: [2000] });
+    await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
+    await event.getRegisteredAttendeeByUsername.click();
+    await event.editRegistrationStatus.click();
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForTimeout(5000);
+  });
+
+  await test.step('Set status to Cancelled and select cancellation reason', async () => {
+    await event.registrationStatusField.click();
+    if (!(await event.cancelledStatusValue.isVisible())) {
+      await event.registrationStatusField.click();
+    }
+    await event.cancelledStatusValue.click();
+    await event.registrationCancellationReason.click();
+    await event.adminCancellationReason.click();
+    await event.adminCancellationDescription.fill(registerData.adminCancellationComments);
+    await event.saveEdit.click();
+  });
+}
