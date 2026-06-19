@@ -37,6 +37,8 @@ export class summitRegistrationPage
   paymenttotalDue: Locator;
   cardNumber: Locator;
   payButton: Locator;
+  expiryDate: Locator;
+  cvc: Locator;
 
 
  

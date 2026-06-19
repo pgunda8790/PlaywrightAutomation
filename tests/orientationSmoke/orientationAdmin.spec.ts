@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { EventsPage } from '../../pages/orientationEvents/eventAdminPage';
 import { cancellationConfirmation, verifyAttendee } from '../../utils/OrientationHelpers/eventRegistrationHelpers';
-import { studentOrientationEligibilityCheck, clickRequiredEvent, fillRegistrationDetailsByAdmin } from '../../utils/OrientationHelpers/eventAdminHelpers';
+import { studentOrientationEligibilityCheck, clickRequiredEvent, fillRegistrationDetailsByAdmin, navigateToEventsTab, cancelAttendeeRegistration } from '../../utils/OrientationHelpers/eventAdminHelpers';
 import { loginSF } from '../../utils/auth';
 import { EventRegistrationPage } from '../../pages/orientationEvents/eventRegistrationPage';
 import { userLoginByPassMFA } from '../../utils/BuLogin';
@@ -32,13 +32,7 @@ test.describe('Admin Orientation Event Flow', () => {
       await page.waitForLoadState('domcontentloaded');
     });
 
-    await test.step('Check student orientation eligibility', async () => {
-      const isEligible = await studentOrientationEligibilityCheck(registerData, studentEmail);
-      if (!isEligible) throw new Error("Student already registered: " + studentEmail);
-      console.log("Student is Eligible for the orientationEvent");
-    });
-
-    await test.step('Navigate to EventsTab',async()=>
+    await test.step('Navigate to Events App',async()=>
     {
       await page.waitForTimeout(5000);
       await event.appLauncher.click();
@@ -54,26 +48,34 @@ test.describe('Admin Orientation Event Flow', () => {
       await event.appSearch.fill("Events");
       await event.eventsPlanner.click();
       await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(5000);
-      await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
-      await event.EventsTab.click();
-      if(!(await event.recentView.isVisible()))
-      {
-        await event.EventsTab.click();
-      }
-      await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
-      await page.waitForTimeout(1000);
-      await event.recentView.click({ force: true });
-      await page.waitForLoadState('domcontentloaded');
-      await event.all.click();
-      await event.printableView.waitFor({ state: 'visible', timeout: 10000 });
+      await page.waitForTimeout(4000);
     });
 
+    await navigateToEventsTab(page,registerData);
 
+    await test.step('Check student orientation eligibility', async () => {
+      const isEligible = await studentOrientationEligibilityCheck(registerData, studentEmail);
+      if (!isEligible)
+        {
+          console.log("Student already registered: " + studentEmail);
+          console.log("Cancelling the Student Registration");
+          await clickRequiredEvent(page,registerData);
+          await cancelAttendeeRegistration(page,registerData);
+          await page.waitForLoadState('domcontentloaded');
+          await page.waitForTimeout(1000);
+          await event.EventsTab.click();
+
+        }
+        else
+        {
+      console.log("Student is Eligible for the orientationEvent");
+        }
+    });
+
+    
     await test.step('Navigate to the required event', async () => {
-      
       await page.waitForLoadState('domcontentloaded');
-      await clickRequiredEvent(page, registerData.eventName);
+      await clickRequiredEvent(page, registerData);
     });
 
     await test.step('Select ticket and open registration page', async () => {
@@ -139,6 +141,8 @@ test.describe('Admin Orientation Event Flow', () => {
       await newPage.waitForLoadState('domcontentloaded');
       const attendee = new AttendeePage(newPage, registerData);
       await expect(attendee.agendaTab).toBeVisible({ timeout: 15000 });
+      console.log("Student is able to open Blackkthorn Screen");
+      console.log("Agenda Tab is visible");
     });
   });
 
@@ -154,49 +158,10 @@ test.describe('Admin Orientation Event Flow', () => {
       await page.waitForLoadState('domcontentloaded');
     });
 
-      await test.step('Navigate to the required event', async () => {
-      await event.EventsTab.waitFor({ state: 'visible', timeout: 30000 });
-      await page.waitForTimeout(5000);
-      await event.EventsTab.click();
-      await event.recentView.waitFor({ state: 'visible', timeout: 10000 });
-      await page.waitForTimeout(1000);
-      await event.recentView.click({ force: true });
-      await page.waitForLoadState('domcontentloaded');
-      await event.all.click();
-      await event.printableView.waitFor({ state: 'visible', timeout: 10000 });
-      await page.waitForLoadState('domcontentloaded');
-      await clickRequiredEvent(page, registerData.eventName);
-    });
-
-    await test.step('Open attendee record and edit registration status', async () => {
-      await event.attendeeLink.click();
-      await expect(async () => {
-  // Scroll a bit to trigger lazy load
-  await page.mouse.wheel(0, 300); // scroll down 300px
-  await page.waitForTimeout(1000); // wait for items to load
-  
-      const isVisible = await event.getRegisteredAttendeeByUsername.isVisible();
-      if (!isVisible) throw new Error('Not visible yet');
-      }).toPass({ timeout: 30000, intervals: [2000] });
-      await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
-      await event.getRegisteredAttendeeByUsername.click();
-      await event.editRegistrationStatus.click();
-      await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(5000);
-    });
-
-    await test.step('Set status to Cancelled and select cancellation reason', async () => {
-      await event.registrationStatusField.click();
-      if(!(await event.cancelledStatusValue.isVisible())) {
-        await event.registrationStatusField.click();
-      }
-      await event.cancelledStatusValue.click();
-      await event.registrationCancellationReason.click();
-      await event.adminCancellationReason.click();
-      await event.adminCancellationDescription.fill(registerData.adminCancellationComments);
-      await event.saveEdit.click();
-    });
-
+    await navigateToEventsTab(page,registerData);
+    await clickRequiredEvent(page,registerData);
+    await cancelAttendeeRegistration(page,registerData);
+   
     await test.step('Verify cancellation confirmation in backend', async () => {
       await cancellationConfirmation(
         page, registerData,
