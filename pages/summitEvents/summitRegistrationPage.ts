@@ -29,7 +29,7 @@ export class summitRegistrationPage
   donationDropdown: Locator;
   fundCampaign:Locator;
   donationAmount: Locator;
-  paymentPage: Locator;
+  paymentStep: Locator;
   paymentDue: Locator;
   paymentEventFee: Locator;
   paymentAdditionalEventFee: Locator;
@@ -39,10 +39,22 @@ export class summitRegistrationPage
   payButton: Locator;
   expiryDate: Locator;
   cvc: Locator;
+  appointmentStepNonActive:Locator;
+  firstNameError: Locator;
+  lastNameError: Locator;
+  emailError: Locator;
+  otherDonation: Locator;
+  cardNumberError: Locator;
+  expiryDateError: Locator;
+  cvcError: Locator;
 
 
  
   constructor(private page: Page,registerData:any) {
+
+    const frame = page.frameLocator("//iframe[@title='Secure payment input frame']");
+
+    
 
     this.loginLink= page.locator("//span[contains(normalize-space(),'Login')]");
     this.eventCard=page.locator(`//h3[normalize-space()='${registerData.eventDisplayName}']/ancestor::div[@class='summit-events-event-card']`)
@@ -57,10 +69,15 @@ export class summitRegistrationPage
     this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
     this.nextButton=page.locator("//button[text()='Next']");
     this.eventConfirmationMessage=page.locator("//h1[text()='BU Event Confirmation']");
+    this.firstNameError = page.locator("//div[span[text()='First Name'] and normalize-space(text())='Complete this field.']")
+    this.lastNameError = page.locator("//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']")
+    this.emailError = page.locator("//div[span[text()='Email'] and normalize-space(text())='Complete this field.']")
+    
     
     //Appointment Locators
 
     this.appointmentStep=page.locator("//span[text()='Appointments']/ancestor::li[@class='se-step se-step_active']");
+    this.appointmentStepNonActive=page.locator("//span[@class='se-step-label' and text()='Appointments']");
 
     //Guest locators
     this.guestStep=page.locator("//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']")
@@ -74,22 +91,27 @@ export class summitRegistrationPage
     this.additionalFee=page.locator("//span[normalize-space()='Additional Fee']");
     this.eventCostValue =page.locator("//span[normalize-space()='Event Cost']/following-sibling::span[@class='se-fee-amount']");
     this.additionalFeeCost=page.locator("//span[normalize-space()='Additional Fee']/following-sibling::span[@class='se-fee-amount']");
-    this.donationCommunity = page.locator("//span[normalize-space()='Donation for Community']");
+    this.donationCommunity = page.locator("//p[contains(normalize-space(),'Donation for Community')]");
     this.donationDropdown= page.getByRole('combobox', { name: 'Donation Fund' });
     this.fundCampaign=page.getByText('Green Earth Campaign');
-    this.donationAmount=page.locator(`//button[@class='se-btn se-donation-amt se-donation-amt_selected' and text()='$${registerData.donationAmount}']`);
+    this.donationAmount=page.locator(`//button[contains(@class,'se-btn se-donation-amt')and text()='$${registerData.donationFeeToAdd}']`);
+    this.otherDonation=page.locator("//button[normalize-space(text())='Other']");
 
    //Payment Locators
-    this.paymentPage=page.locator("//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']");
+    this.paymentStep=page.locator("//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']");
     this.paymentDue=page.locator("//h2[normalize-space()='Payment Due']");
     this.paymentEventFee=page.locator("//span[text()='Event Fee']/following-sibling::span");
     this.paymentAdditionalEventFee=page.locator("//span[text()='Additional Event Fee']/following-sibling::span");
     this.paymentoptionalDonation=page.locator("//span[text()='Optional Donation']/following-sibling::span");
     this.paymenttotalDue=page.locator("//span[text()='Total Due']/following-sibling::span");
-    this.cardNumber=page.locator("//input[@id='payment-numberInput']");
-    this.expiryDate=page.locator("//input[@id='payment-expiryInput']");
-    this.cvc=page.locator("//input[@id='payment-cvcInput']");
+    this.cardNumber=frame.locator("//input[@id='payment-numberInput']");
+    this.expiryDate=frame.locator("//input[@id='payment-expiryInput']");
+    this.cvc=frame.locator("//input[@id='payment-cvcInput']");
     this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
+    this.cardNumberError=page.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
+    this.expiryDateError=page.locator("//label[contains(text(),'Expiration date')]/parent::div//p[@id='Field-expiryError']");
+    this.cvcError=page.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
+    
     
 
     

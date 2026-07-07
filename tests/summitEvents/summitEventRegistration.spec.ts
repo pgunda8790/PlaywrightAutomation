@@ -6,7 +6,7 @@ import { loginSF } from '../../utils/auth';
 import { summitEventSF} from '../../pages/summitEvents/summitEventPage';
 
 const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
-const registerData = testDataRows.find(row => row.execute === 'yes');
+const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
 
 test.describe('Summit Event Registration', () => {
 
@@ -15,13 +15,13 @@ test.describe('Summit Event Registration', () => {
         
         await page.goto(process.env.summitEventUrl!);
         const contactExistedBefore = await checkContactExists(registerData);
-
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
         
         await test.step('Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible();
+            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
@@ -39,9 +39,9 @@ test.describe('Summit Event Registration', () => {
             await expect(register.eventCost).toBeVisible();
             await expect(register.additionalFee).toBeVisible();
             const actualCost = await register.eventCostValue.innerText();
-            await expect(actualCost.trim()).toBe(`$${registerData.eventCost}`);
-            const additionalFee = await register.eventCostValue.innerText();
-            await expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
+            expect(actualCost.trim()).toBe(`$${parseFloat(registerData.eventCost).toFixed(2)}`);
+            const additionalFee = await register.additionalFeeCost.innerText();
+            expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
             await expect(register.donationCommunity).toBeVisible();
             await register.donationDropdown.click();
             await register.donationCommunity.click();
@@ -70,7 +70,7 @@ test.describe('Summit Event Registration', () => {
 
          await test.step('Payment screen validation',async()=>
         {
-            await expect(register.paymentPage).toBeVisible();
+            await expect(register.paymentStep).toBeVisible();
             await expect(register.paymentDue).toBeVisible();
             const eventFee = await register.paymentEventFee.innerText();
             const additionalEventFee = await register.paymentAdditionalEventFee.innerText();
@@ -80,34 +80,45 @@ test.describe('Summit Event Registration', () => {
             expect(additionalEventFee.trim()).toBe(`$${registerData.additionalFee}`);
             expect(optionalDonation.trim()).toBe(`$${registerData.donationFee}`);
             expect(totalCost.trim()).toBe(`$${registerData.totalDue}`);
+            await page.evaluate(() => window.scrollBy(0, 500));
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.payButton.scrollIntoViewIfNeeded();
+            await register.cardNumber.click();
             await register.cardNumber.fill(registerData.cardNumber);
             await register.expiryDate.fill(registerData.expiryDate);
-            await register.cvc.fill(registerData.cvc);
+            await register.cvc.click();
+            await register.cvc.fill(String(registerData.cvc));
             await register.payButton.click();
         });
 
         
         await test.step('Verify the event confirmation', async () => {
             await expect(register.eventConfirmationMessage).toBeVisible();
+            const eventFee = await register.paymentEventFee.innerText();
+            const additionalEventFee = await register.paymentAdditionalEventFee.innerText();
+            const optionalDonation = await register.paymentoptionalDonation.innerText();
+            const totalCost = await register.paymenttotalDue.innerText();
+            expect(eventFee.trim()).toBe(`$${registerData.eventCost}`);
+            expect(additionalEventFee.trim()).toBe(`$${registerData.additionalFee}`);
+            expect(optionalDonation.trim()).toBe(`$${registerData.donationFee}`);
+            expect(totalCost.trim()).toBe(`$${registerData.totalDue}`);
             const isRegistered = await verifyRegistration(registerData);
             await expect(isRegistered, 'Registration verification failed').toBe(true);
         });
 
-        await test.step('Verify the payment Success',async()=>{
-
-            
-
-        });
 
         await test.step('Verify the Contact Creation or tagged',async()=>{
             await page.waitForTimeout(15000);
             await verifyContactCreatedOrTagged(registerData,contactExistedBefore);
+            
         });
 
         await test.step('Verify the Contact Creation or tagged',async()=>{
             await page.waitForTimeout(1000);
             await verifyGuestRegistration(registerData);
         });
+
+        
 
 
     });
@@ -141,7 +152,7 @@ test.describe('Summit Event Registration', () => {
 
         });
 
-        await test.step('open event and cancell the registration for Attendee', async () => {
+        await test.step('open event and cancel the registration for Attendee', async () => {
 
             await page.waitForLoadState('domcontentloaded');
             await clickRequiredEvent(page,registerData);

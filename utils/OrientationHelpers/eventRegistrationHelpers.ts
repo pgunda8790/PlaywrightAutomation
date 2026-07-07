@@ -125,7 +125,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     zBU_Interested_in_a_tour__c
   FROM conference360__Attendee__c
   WHERE conference360__Email2__c = '${registerData.studentEmail}'
-  AND conference360__Event_Name__c LIKE '%${registerData.orientationFor}%'
+  AND conference360__Event_Name__c LIKE '%${registerData.eventName}%'
   AND conference360__Registration_Status__c = 'Registered'`;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -149,7 +149,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     if (record.zBU_Dairy_Allergy_Details__c !== registerData.SpecificationMeal) unpopulated.push('zBU_Dairy_Allergy_Details__c');
     if (record.zBU_Orientation_Emergency_Contact_Name__c !== registerData.emergencyContactName) unpopulated.push('zBU_Orientation_Emergency_Contact_Name__c');
     if (record.zBU_Orientation_Emergency_Contact_Phone__c !== String(registerData.emergencyConatactPhone)) unpopulated.push('zBU_Orientation_Emergency_Contact_Phone__c');
-    if (record.zBU_Interested_in_a_tour__c !== registerData.optionalTour) unpopulated.push('zBU_Interested_in_a_tour__c');
+    if (record.zBU_Interested_in_a_tour__c !== (String(registerData.optionalTour).trim().toLowerCase() === 'true')) unpopulated.push('zBU_Interested_in_a_tour__c');
     if (record.zBU_Participant_Responsibilities_SignOff__c !== registerData.signatiureName) unpopulated.push('zBU_Participant_Responsibilities_SignOff__c');
 
     if (unpopulated.length === 0) {
@@ -276,7 +276,8 @@ export async function validateFieldValidationError(page: Page, registerData: any
 
 export async function fillRegistrationDetailsByAttendee(page: Page, registerData: any) {
   const register = new EventRegistrationPage(page, registerData);
-  await expect(register.userDataAutoFetch).toBeVisible();
+  await register.userDataAutoFetch.first().scrollIntoViewIfNeeded();
+  await expect(register.userDataAutoFetch.first()).toBeVisible();
   await register.dieteryPreference.click();
   await register.yes.click();
   await register.diaryFreeMealCheck.click();

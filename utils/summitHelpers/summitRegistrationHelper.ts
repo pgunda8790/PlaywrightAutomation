@@ -17,20 +17,7 @@ export async function verifyRegistration(registerData: any) {
   const lastName  = registerData.LastName.trim();
 
   const query = `
-    SELECT Status__c,
-           Registrant_First_Name__c,
-           Registrant_Last_Name__c,
-           Registrant_Email__c,
-           Event_Name__c,
-           Event_Instance_Title__c,
-           CreatedDate
-    FROM Summit_Events_Registration__c
-    WHERE Registrant_Email__c = '${email}'
-      AND Registrant_First_Name__c = '${firstName}'
-      AND Registrant_Last_Name__c = '${lastName}'
-      AND Status__c = 'Registered'
-    ORDER BY CreatedDate DESC
-    LIMIT 1
+    c
   `;
 
   const accessToken = await getSFAccessToken();
@@ -359,4 +346,28 @@ export async function cancelRegistration(page:Page,registerData:any)
         const isNotRegistered = await verifyRegistration(registerData);
         expect(isNotRegistered, 'Registration still exists in Salesforce — cancellation not reflected yet').toBe(false);
 
+}
+
+export async function verifyAllRequiredFieldErrors(page:Page) {
+  
+  const requiredLabels = page.locator("//label[abbr[@title='required']]");
+  const count = await requiredLabels.count();
+
+  for (let i = 0; i < count; i++) {
+    // Get field name for logging
+    const fieldName = await requiredLabels.nth(i).innerText();
+
+    // Find the error message inside the ancestor lightning-primitive-input-simple
+    const errorMsg = requiredLabels.nth(i).locator(
+      "ancestor::lightning-primitive-input-simple//p[contains(@class,'form-error')]"
+    );
+
+    // Assert error is visible
+    await expect(errorMsg, `Error missing for required field: ${fieldName}`)
+      .toBeVisible();
+
+    // Assert error text
+    await expect(errorMsg, `Wrong error text for: ${fieldName}`)
+      .toHaveText('Complete this field.');
+  }
 }
