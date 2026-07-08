@@ -12,9 +12,9 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         env: [ueptest, sptest]
+      # max-parallel removed → ueptest and sptest run concurrently
 
     env:
       BUTestPassword: ${{ secrets.BUTESTPASSWORD }}
@@ -24,7 +24,6 @@ jobs:
       SF_UEPTEST_USERNAME: ${{ secrets.SF_UEPTEST_USERNAME }}
       SF_UEP_CLIENT_ID: ${{ secrets.SF_UEP_CLIENT_ID }}
       TEST_ENV: ${{ matrix.env }}
-
 
     steps:
       - name: 📥 Checkout code
@@ -42,9 +41,8 @@ jobs:
           echo "BUPasscode=${{ secrets.BUPASSCODE }}" >> .env
           echo "SF_SPTEST_USERNAME=${{ secrets.SF_SPTEST_USERNAME }}" >> .env
           echo "SF_SPTEST_CLIENT_ID=${{ secrets.SF_SPTEST_CLIENT_ID }}" >> .env
-          echo "SF_UEPTEST_USERNAME=${{ secrets.SF_UEPTEST_USERNAME }}"" >> .env
+          echo "SF_UEPTEST_USERNAME=${{ secrets.SF_UEPTEST_USERNAME }}" >> .env
           echo "SF_UEP_CLIENT_ID=${{ secrets.SF_UEP_CLIENT_ID }}" >> .env
-          
 
       - name: 🔑 Create server.key file
         run: echo "${{ secrets.SF_PRIVATE_KEY }}" > server.key
@@ -66,6 +64,7 @@ jobs:
         run: |
           if [ -d "gh-pages/${{ matrix.env }}/history" ]; then
             echo "Restoring previous run history for trend data..."
+            mkdir -p reports/allure-results
             cp -r gh-pages/${{ matrix.env }}/history reports/allure-results/history
           else
             echo "No previous history found. Skipping (first run)."
@@ -85,16 +84,6 @@ jobs:
           path: allure-report-${{ matrix.env }}/
           retention-days: 30
 
-      - name: 🚀 Deploy Allure Report to GitHub Pages
-        if: always()
-        uses: peaceiris/actions-gh-pages@v3
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: allure-report-${{ matrix.env }}
-          destination_dir: ${{ matrix.env }}
-          keep_files: true
-
       - name: 📤 Upload Playwright HTML Report
         if: always()
         uses: actions/upload-artifact@v4
@@ -110,10 +99,23 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: 📥 Download ueptest Allure report
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report-ueptest
+          path: gh-pages-deploy/ueptest
+        continue-on-error: true
+
+      - name: 📥 Download sptest Allure report
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report-sptest
+          path: gh-pages-deploy/sptest
+        continue-on-error: true
+
       - name: 📝 Create landing page
         run: |
-          mkdir -p landing-page
-          cat > landing-page/index.html <<'EOF'
+          cat > gh-pages-deploy/index.html <<'EOF'
           <!DOCTYPE html>
           <html>
             <head><title>Playwright Allure Reports</title></head>
@@ -127,10 +129,10 @@ jobs:
           </html>
           EOF
 
-      - name: 🚀 Deploy Landing Page to GitHub Pages
+      - name: 🚀 Deploy Reports + Landing Page to GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
-          publish_dir: landing-page
+          publish_dir: gh-pages-deploy
           keep_files: true

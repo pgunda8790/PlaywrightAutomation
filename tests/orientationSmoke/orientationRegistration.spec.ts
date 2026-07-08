@@ -176,14 +176,15 @@ test.describe('Registration Creation and Cancellation validations', () => {
       page => page.url().includes('events.blackthorn.io')
     );
     await newPage.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(5000);
     const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
       await attendee.sessionRegistrationTab.scrollIntoViewIfNeeded();
-      await attendee.sessionRegistrationTab.click(); 
       await page.waitForLoadState('domcontentloaded');
-      await attendee.sessionRegistrationTab.click();    
+      await attendee.sessionRegistrationTab.click(); 
+      //
+      //await attendee.sessionRegistrationTab.click();    
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(2000);
       await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();
