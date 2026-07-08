@@ -25,5 +25,7 @@ export async function runSOQL(soqlQuery: string, accessToken: string) {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
 
+ // console.log(soqlQuery);
+
   return response.data.records;
 }

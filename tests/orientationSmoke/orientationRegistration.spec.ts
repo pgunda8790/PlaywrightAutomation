@@ -1,18 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { EventRegistrationPage } from '../../pages/orientationEvents/eventRegistrationPage';
-import { userLoginByPassMFA } from '../../utils/BuLogin';
 import { saveToJson } from '../../utils/dataExtracter';
 import { readExcelData } from '../../utils/excelReader';
 import { AttendeePage } from '../../pages/orientationEvents/attendeeLinkPage';
 import { fillRegistrationDetailsByAttendee, getEventRegisteredCount, getEventItemCounts, validateSessions, validateEmergencyContact, cancellationPageFieldsVisibilityCheck, cancellationConfirmation, addSessions, verifyAttendee } from '../../utils/OrientationHelpers/eventRegistrationHelpers';
 import { createFlowState } from '../../utils/flowStateManager';
+import { userLoginByPassMFA } from '../../utils/BuLogin';
 
 
 const testDataRows = readExcelData('orientation_test_data.xlsx', 'Registration');
 const registerData = testDataRows.find(row => row.Type === 'Student Registration');
 
 if (!registerData) {
-  throw new Error('No data found in Test Data sheet. Check execute column is set to yes.');
+  throw new Error("No data found in Test Data sheet. Check execute column is set to yes.");
 }
 
 const flow = createFlowState('studentFlowState.json');
@@ -20,11 +20,13 @@ const flow = createFlowState('studentFlowState.json');
 test.describe('Registration Creation and Cancellation validations', () => {
 
   // ─── TEST 1 ───────────────────────────────────────────────────────────────
-  test('Student Orientation Event Registration', async ({ page }) => {
+  test('Student Orientation Event Registration', async ({ page: pageFixture,context }) => {
 
     flow.resetState();
 
-    const register = new EventRegistrationPage(page, registerData);
+     let page = pageFixture;
+
+    let register = new EventRegistrationPage(page, registerData);
 
     await test.step('Student login to BU portal', async () => {
       await page.goto(process.env.MY_BU_PORTAL!);
@@ -45,7 +47,17 @@ test.describe('Registration Creation and Cancellation validations', () => {
         await page.waitForTimeout(10000);
         await page.reload();   
       }
-      await register.Orientation.click();
+      const popupPromise = context.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+    await register.Orientation.click();
+    const popup = await popupPromise;
+
+    if (popup) {
+      await popup.waitForLoadState('domcontentloaded');
+      page = popup;          // ✅ reassign `page` itself — every later use is now correct
+      register = new EventRegistrationPage(page, registerData);
+    } else {
+      await page.waitForLoadState('domcontentloaded');
+    }
     });
 
     await test.step('Click on register and use the available ticket', async () => {
@@ -164,14 +176,15 @@ test.describe('Registration Creation and Cancellation validations', () => {
       page => page.url().includes('events.blackthorn.io')
     );
     await newPage.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(5000);
     const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
       await attendee.sessionRegistrationTab.scrollIntoViewIfNeeded();
-      await attendee.sessionRegistrationTab.click(); 
       await page.waitForLoadState('domcontentloaded');
-      await attendee.sessionRegistrationTab.click();    
+      await attendee.sessionRegistrationTab.click(); 
+      //
+      //await attendee.sessionRegistrationTab.click();    
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(2000);
       await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();

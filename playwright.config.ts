@@ -6,7 +6,7 @@ dotenv.config();
 
 type EnvName = keyof typeof environments;
 
-const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
+const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {
@@ -17,6 +17,7 @@ process.env.LoginURL        = envConfig.LoginURL;
 process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;
 process.env.summitEventUrl  = envConfig.summitEventUrl;
+process.env.TARGET_ENV      = TARGET_ENV;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 

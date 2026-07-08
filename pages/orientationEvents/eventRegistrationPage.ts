@@ -70,11 +70,11 @@ export class EventRegistrationPage {
     this.registerEvent=frame.locator("//button[normalize-space()='Register' or normalize-space()='register']");
     this.addMyself=frame.locator("//span[normalize-space()='ADD MYSELF']");
     this.redeemed=frame.locator("//span[normalize-space()='Redeemed']");
-    this.userDataAutoFetch=frame.locator("(//span[normalize-space()='lock'])[1]");
+    this.userDataAutoFetch=frame.locator("//span[normalize-space()='lock']");
     this.dieteryPreference=frame.locator("(//div[contains(normalize-space(),'Food Allergies')])[last()]/parent::*/parent::*/following-sibling::*");
     this.yes=frame.locator("//span[normalize-space()='Yes']");
     this.diaryFreeMealCheck=frame.locator("(//div[contains(normalize-space(),'dairy free meals')])[last()]");
-    this.MealSpecification=frame.locator("//input[@id='a2Ddi00000I9ATUEA3']");
+    this.MealSpecification=frame.locator("//div[contains(normalize-space(text()),'Please tell us more')]/ancestor::label//input");
     this.emergencyName=frame.locator("//div[normalize-space()='Name:']/ancestor::label/mat-form-field");
     this.emergencyPhone=frame.locator("//div[normalize-space()='Phone Number']/ancestor::label/mat-form-field");
     this.optionalTour=frame.locator("(//div[contains(normalize-space(),'optional tour')])[last()]");
@@ -99,7 +99,7 @@ export class EventRegistrationPage {
     this.helpFulResources=page.locator("//strong[normalize-space()='Helpful Resources']");
     this.contactUs=page.locator("//strong[normalize-space()='Contact Us']");
     this.emailVisibility=page.locator("//span[normalize-space()='Email:']");
-    this.attendeeLink=page.locator("//img[contains(@alt,'Click here to review')]");
+    this.attendeeLink=page.locator("//img[contains(@alt,'Click here to review') or contains(@alt,'View your personalized on-campus schedule')]");
     this.orientationEmergencyContactInformation=page.locator("//span[@title='Orientation Emergency Contact Information']");
     this.emergencyNameUpdated =page.locator("//input[@name='zBU_Orientation_Emergency_Contact_Name__c']");
     this.emergencyPhoneUpdated=page.locator("//input[@name='zBU_Orientation_Emergency_Contact_Phone__c']");

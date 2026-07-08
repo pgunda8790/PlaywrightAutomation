@@ -36,6 +36,6 @@ export class summitEventSF {
   getEVRLinkByName(firstName: string, lastName: string) {
     return this.page.locator(
       `//tr[@role='row'][.//td[normalize-space()='${firstName}']][.//td[normalize-space()='${lastName}']][.//td[normalize-space()='Registered']]//a[starts-with(normalize-space(),'EVR')]`
-    );
+    ).last();
   }
 }
