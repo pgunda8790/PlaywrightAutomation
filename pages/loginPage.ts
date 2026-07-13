@@ -13,6 +13,7 @@ export class LoginPage {
   username:Locator;
   password:Locator;
   loginSandbox:Locator;
+  enterByPassCode:Locator;
 
   
 
@@ -32,5 +33,6 @@ export class LoginPage {
     this.username=page.locator("//input[@id='username']");
     this.password=page.locator("//input[@id='password']");
     this.loginSandbox=page.locator("//input[@id='Login']")
+    this.enterByPassCode=page.locator("//button[normalize-space()='Enter bypass code']");
     } 
 }
