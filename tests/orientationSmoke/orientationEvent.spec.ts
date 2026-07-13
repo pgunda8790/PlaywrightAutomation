@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import '../../utils/Screenshothooks';
 import { EventGroupPage } from '../../pages/orientationEvents/eventGroupPage';
 import { checkOrientationRecordExists, clickActiveEventGroup, clickOrientationRecord, uncheckDefaultCheckbox, cloneEvent } from '../../utils/OrientationHelpers/eventGroupHelper';
 import { loginSF } from '../../utils/auth';

@@ -40,6 +40,7 @@ export default defineConfig({
   reporter: [
     ['html', { open: 'never', outputFolder: `reports/html-report-${timestamp}` }],
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
+    ['./utils/WordreportReporter.ts'],
   ],
   use: {
     trace: 'on-first-retry',

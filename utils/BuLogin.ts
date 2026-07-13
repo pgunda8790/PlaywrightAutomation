@@ -12,6 +12,10 @@ export async function userLoginByPassMFA(page: Page,username:string) {
   await login.buLoginName.fill(username);
   await login.buPassword.fill(process.env.BUTestPassword!);
   await login.buLoginContinue.click();
+  if(await login.enterByPassCode.isVisible())
+  {
+   await login.enterByPassCode.click();
+  }
   await login.bypassCode.fill(process.env.BUPasscode!);
   await login.verifyCode.click();
   await login.trustBrowser.click();
