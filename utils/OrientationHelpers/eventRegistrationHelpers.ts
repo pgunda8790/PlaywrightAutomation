@@ -134,6 +134,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     if (attempt > 1) await sleep(interval);
 
     const accessToken = await getSFAccessToken();
+    console.log("Access Token" + accessToken);
     const records = await runSOQL(query, accessToken);
 
     if (!records || records.length === 0) {
@@ -145,7 +146,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     console.log('Record found:', JSON.stringify(record, null, 2));
 
     const unpopulated = [];
-    if (record.zBU_Dairy_free_Meals__c !== registerData.diaryfreeMeals) unpopulated.push('zBU_Dairy_free_Meals__c');
+    if (record.zBU_Dairy_free_Meals__c !== (String(registerData.diaryfreeMeals).trim().toLowerCase() === 'true')) unpopulated.push('zBU_Dairy_free_Meals__c');
     if (record.zBU_Dairy_Allergy_Details__c !== registerData.SpecificationMeal) unpopulated.push('zBU_Dairy_Allergy_Details__c');
     if (record.zBU_Orientation_Emergency_Contact_Name__c !== registerData.emergencyContactName) unpopulated.push('zBU_Orientation_Emergency_Contact_Name__c');
     if (record.zBU_Orientation_Emergency_Contact_Phone__c !== String(registerData.emergencyConatactPhone)) unpopulated.push('zBU_Orientation_Emergency_Contact_Phone__c');

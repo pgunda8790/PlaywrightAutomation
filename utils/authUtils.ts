@@ -1,3 +1,5 @@
+/*
+
 import { Page } from '@playwright/test';
 import * as fs from 'fs';
 import { LoginPage } from '../pages/loginPage';
@@ -64,3 +66,5 @@ export async function loginSF(page: Page) {
     throw error;
   }
 }
+
+*/

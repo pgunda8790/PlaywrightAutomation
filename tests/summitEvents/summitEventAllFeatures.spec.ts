@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
 import { readExcelData } from '../../utils/excelReader';
 import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyContactCreatedOrTagged,checkContactExists, verifyGuestRegistration} from '../../utils/summitHelpers/summitRegistrationHelper';
@@ -42,14 +43,19 @@ test.describe('Summit Event Registration', () => {
             expect(actualCost.trim()).toBe(`$${parseFloat(registerData.eventCost).toFixed(2)}`);
             const additionalFee = await register.additionalFeeCost.innerText();
             expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
+            
+
+        });
+
+        await test.step('Validate donation fields and add Donation if required',async()=>{
+        
             await expect(register.donationCommunity).toBeVisible();
             await register.donationDropdown.click();
             await register.donationCommunity.click();
             await register.donationAmount.click();
             await register.nextButton.click();
-
         });
-
+        
 
         await test.step('Guest Registration Screen', async () => {
             await expect(register.guestStep).toBeVisible();
