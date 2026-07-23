@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import '../../utils/Screenshothooks';
 import { EventRegistrationPage } from '../../pages/orientationEvents/eventRegistrationPage';
 import { saveToJson } from '../../utils/dataExtracter';
 import { readExcelData } from '../../utils/excelReader';
@@ -94,6 +95,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     await test.step('Verify the congratulations text is displayed', async () => {
       try {
         await register.congratulationsLogo.waitFor({ state: 'visible' });
+        console.log("Congratulations text is visible");
       } catch {
         console.log("Seems the logo is not found");
       }
@@ -107,6 +109,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
     test.setTimeout(300000);
     await test.step('Verify the attendee record in backend and its relation to the event', async () => {
+      console.log("Test 2 Execution is in progress...");
       const attendeeFound = await verifyAttendee(registerData);
       if (attendeeFound) {
         console.log("Attendee Found");
@@ -156,7 +159,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
   });
 
   // ─── TEST 4 ───────────────────────────────────────────────────────────────
-  test('Update Non mandatory sessions and validate backend @test', async ({ page, context }) => {
+  test('Update Non mandatory sessions and validate backend', async ({ page, context }) => {
   test.skip(!flow.hasPassed('test1', 'test2'), 'Skipping: Test 1 or 2 did not pass');
 
   const register = new EventRegistrationPage(page, registerData);

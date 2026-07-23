@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../../utils/excelReader';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { loginSF } from '../../../utils/auth';
-import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import '../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
+import { readExcelData } from '../../utils/excelReader';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { loginSF } from '../../utils/auth';
+import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 
 const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
@@ -51,9 +52,14 @@ let evrValue: string="";
             await register.dropdownButton.click();
             await register.groupDiscussion.click();
             await expect(register.appointmentStepNonActive).not.toBeVisible();
+           
+
+        });
+
+        await test.step('Add Donation if required',async()=>{
+        
             await register.otherDonation.click();
             await register.nextButton.click();
-
         });
 
         await test.step('Verify the Payment Page', async () => {

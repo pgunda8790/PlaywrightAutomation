@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import '../../utils/Screenshothooks';
 import { EventsPage } from '../../pages/orientationEvents/eventAdminPage';
 import { cancellationConfirmation, verifyAttendee } from '../../utils/OrientationHelpers/eventRegistrationHelpers';
 import { studentOrientationEligibilityCheck, clickRequiredEvent, fillRegistrationDetailsByAdmin, navigateToEventsTab, cancelAttendeeRegistration } from '../../utils/OrientationHelpers/eventAdminHelpers';

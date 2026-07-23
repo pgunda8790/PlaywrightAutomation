@@ -17,7 +17,9 @@ export async function verifyRegistration(registerData: any) {
   const lastName  = registerData.LastName.trim();
 
   const query = `
-    c
+    SELECT Status__c, Registrant_Email__c, Registrant_First_Name__c, Registrant_Last_Name__c, Event_Name__c
+  FROM Summit_Events_Registration__c
+  WHERE Registrant_Email__c = '${email}'
   `;
 
   const accessToken = await getSFAccessToken();

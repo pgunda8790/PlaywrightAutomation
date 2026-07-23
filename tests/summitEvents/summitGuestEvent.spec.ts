@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../../utils/excelReader';
-import { verifyRegistration } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import '../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
+import { readExcelData } from '../../utils/excelReader';
+import { verifyRegistration } from '../../utils/summitHelpers/summitRegistrationHelper';
 
 const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
 const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent');

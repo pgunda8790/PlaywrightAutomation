@@ -1,5 +1,6 @@
 import path from 'path';
 import { test, expect } from '@playwright/test';
+import '../utils/Screenshothooks';
 import { runSOQL } from '../utils/apiHelper';
 import { getSFAccessToken } from '../utils/sfJwtAuth';
 import { evaluateAndPrintPerson, printSummary, ResultRow } from '../utils/LicenseManagementHelpers/Licensereportprinter';
@@ -58,7 +59,7 @@ test('Validate Person Account license assignments against metadata rules', async
            zBU_Academic_Plan_Audience__c, zBU_SchoolCollegeAudience__c,
            (SELECT Profile.Name FROM Users WHERE Profile.Name != null LIMIT 1)
     FROM Contact
-    WHERE AccountId != null
+    WHERE AccountId != null and zBU_Active_User__c =true
       AND zBU_BUID__c != null
       AND zBU_Billing_Career__c != null
       AND Id IN (SELECT ContactId FROM User WHERE ContactId != null AND Profile.Name != null)
