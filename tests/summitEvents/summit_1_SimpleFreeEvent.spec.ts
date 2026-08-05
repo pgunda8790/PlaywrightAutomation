@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
 import { readExcelData } from '../../utils/excelReader';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, checkContactExists, clickRequiredEvent, verifyContactCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
 import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../utils/auth';
 
@@ -13,14 +13,16 @@ test.describe('Summit Event Registration for various types', () => {
 
     test('Summit Free Event Registration', async ({ page }) => {
 
+        await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 
         const register = new summitRegistrationPage(page, registerData);
-
+        const contactExistedBefore = await checkContactExists(registerData);
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
@@ -28,8 +30,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await register.dropdownButton.click();
-            await register.groupDiscussion.click();
+            await selectNetworkingFormat(page, register);
             await expect(register.appointmentStepNonActive).not.toBeVisible();
             await register.donationAmount.click()
             await register.nextButton.click();
@@ -38,12 +39,19 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the event confirmation', async () => {
 
+            await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
             await expect(register.paymentoptionalDonation).not.toBeVisible();
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
 
         });
+
+        await test.step('Verify the Contact Creation or tagged',async()=>{
+                await page.waitForTimeout(15000);
+                await verifyContactCreatedOrTagged(registerData,contactExistedBefore);
+                    
+                });
 
     });
 

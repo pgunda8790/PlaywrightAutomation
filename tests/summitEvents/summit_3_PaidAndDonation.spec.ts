@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
 import { readExcelData } from '../../utils/excelReader';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
 import { loginSF } from '../../utils/auth';
 import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 
@@ -15,6 +15,7 @@ let evrValue: string="";
 
     test('Summit Paid Event Registration', async ({ page }) => {
 
+        await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 
@@ -24,6 +25,8 @@ let evrValue: string="";
         await test.step('Navigate to Event', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await register.registerButton.scrollIntoViewIfNeeded();
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
@@ -36,8 +39,7 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await register.dropdownButton.click();
-            await register.groupDiscussion.click();
+            await selectNetworkingFormat(page, register);
            
 
         });
@@ -50,6 +52,7 @@ let evrValue: string="";
 
         await test.step('Verify the Payment Page', async () => {
 
+            await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.paymentStep).toBeVisible();
             await expect(register.paymentEventFee).toBeVisible();
             await expect(register.paymentAdditionalEventFee).toBeVisible();
@@ -59,7 +62,8 @@ let evrValue: string="";
 
         await test.step('Fill the card details', async () => {
 
-           await register.cardNumber.scrollIntoViewIfNeeded();
+            await page.mouse.wheel(0, 300); // scrolls down 300px
+            await register.cardNumber.scrollIntoViewIfNeeded();
             await register.payButton.scrollIntoViewIfNeeded();
             await register.cardNumber.click();
             await register.cardNumber.fill(registerData.cardNumber);
@@ -74,14 +78,21 @@ let evrValue: string="";
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
             const eventFee = await register.paymentEventFee.innerText();
             const additionalEventFee = await register.paymentAdditionalEventFee.innerText();
-            await expect(register.paymentoptionalDonation).not.toBeVisible();
-            const totalCost = await register.paymenttotalDue.innerText();
+            await expect(register.paymentoptionalDonation).toBeVisible();
+            const totalCost = await register.paymenttotal.innerText();
             expect(eventFee.trim()).toBe(`$${registerData.eventCost}`);
             expect(additionalEventFee.trim()).toBe(`$${registerData.additionalFee}`);
             expect(totalCost.trim()).toBe(`$${registerData.totalDue}`);
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
 
-        });   
+        });
+
+        await test.step('Verify Summit Events Fee and Payment records', async () => {
+
+            const feeAndPaymentCreated = await verifySummitEventFeeAndPayment(registerData);
+            expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
+
+        });
     });
 });

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
 import { readExcelData } from '../../utils/excelReader';
-import { verifyRegistration } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
 
 const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
 const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent');
@@ -11,6 +11,7 @@ test.describe('Summit Event Registration for various types', () => {
 
     test('Summit Free Event Registration', async ({ page }) => {
 
+        await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 
@@ -19,6 +20,7 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
@@ -26,18 +28,26 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await register.dropdownButton.click();
-            await register.groupDiscussion.click();
+            await selectNetworkingFormat(page, register);
             await register.nextButton.click();
+            await handleAlreadyRegisteredError(page, register, registerData);
 
         });
 
         await test.step('Guest step is displayed',async()=>{
         
             await expect(register.guestStep).toBeVisible();
+            await register.noOfGuests.click();
+            await page.waitForTimeout(1000);
+            await register.totalGuests.click();
             await register.nextButton.click();
+            await expect(register.fieldValidationError).toBeVisible();
+            await addGuests(page,registerData);
+            await register.nextButton.click();
+            
         
         });
+
 
         await test.step('Verify the event confirmation', async () => {
 

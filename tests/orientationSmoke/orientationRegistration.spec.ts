@@ -249,7 +249,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
       await register.emergencyNameUpdated.fill(registerData.contactNameToClear);
       await register.clear.click();
       await register.emergencyNameUpdated.fill(registerData.emergencyNameUpdated);
-      await register.emergencyPhoneUpdated.fill(registerData.emergencyPhoneUpdated);
+      await register.emergencyPhoneUpdated.fill(String(registerData.emergencyPhoneUpdated));
       await register.saveButton.click();
     });
 
@@ -263,12 +263,12 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Validate the updated changes stored in backend', async () => {
-      await validateEmergencyContact(registerData.studentEmail, registerData.emergencyNameUpdated, registerData.emergencyPhoneUpdated);
+      await validateEmergencyContact(registerData.studentEmail, registerData.emergencyNameUpdated, String(registerData.emergencyPhoneUpdated));
     });
   });
 
   // ─── TEST 6 — only needs test 1 + test 2, independent of 3,4,5 ───────────
-  test('The Registration Cancellation and record count validation', async ({ page }) => {
+  test('The Registration Cancellation and record count validation @test', async ({ page }) => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
 
     const register = new EventRegistrationPage(page, registerData);
