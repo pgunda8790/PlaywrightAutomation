@@ -1,10 +1,166 @@
 import { expect, Page } from "@playwright/test";
 import { getSFAccessToken } from "../sfJwtAuth";
-import { runSOQL } from "../apiHelper";
+import { runSOQL, updateRecord } from "../apiHelper";
 import { summitEventSF } from "../../pages/summitEvents/summitEventPage";
+import { summitRegistrationPage } from "../../pages/summitEvents/summitRegistrationPage";
 
-const POLL_INTERVAL_MS = 10_000;
+const POLL_INTERVAL_MS = 15_000;
 const MAX_ATTEMPTS = 3;
+const MONTH_ABBREVIATIONS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const MONTH_NAMES = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+const MAX_CALENDAR_CLICKS = 24;
+
+// Pages the events calendar forward/back using the "Previous month"/"Next month"
+// arrows until the displayed month/year heading matches the target event date.
+async function navigateCalendarToMonth(page: Page, register: summitRegistrationPage, targetMonthIndex: number, targetYear: number) {
+  for (let i = 0; i < MAX_CALENDAR_CLICKS; i++) {
+    const headingText = (await register.monthYearHeading.innerText()).trim().toUpperCase();
+    const [monthName, yearStr] = headingText.split(' ');
+    const currentMonthIndex = MONTH_NAMES.indexOf(monthName);
+    const currentYear = parseInt(yearStr, 10);
+
+    if (currentMonthIndex === -1 || Number.isNaN(currentYear)) {
+      throw new Error(`❌ Could not parse calendar heading: "${headingText}"`);
+    }
+
+    if (currentMonthIndex === targetMonthIndex && currentYear === targetYear) {
+      console.log(`✅ Calendar navigated to ${MONTH_NAMES[targetMonthIndex]} ${targetYear}`);
+      return;
+    }
+
+    const currentTotal = currentYear * 12 + currentMonthIndex;
+    const targetTotal = targetYear * 12 + targetMonthIndex;
+
+    if (currentTotal < targetTotal) {
+      await register.nextMonthButton.click();
+    } else {
+      await register.previousMonthButton.click();
+    }
+    await page.waitForTimeout(1000);
+  }
+
+  throw new Error(`❌ Could not navigate calendar to ${MONTH_NAMES[targetMonthIndex]} ${targetYear} after ${MAX_CALENDAR_CLICKS} attempts`);
+}
+
+// Run BEFORE clicking "Register" on the event card
+export async function verifyEventAvailabilityAndDate(page: Page, register: summitRegistrationPage, registerData: any) {
+  if (!registerData?.EventName) {
+    throw new Error('verifyEventAvailabilityAndDate called without registerData.EventName');
+  }
+
+  const accessToken = await getSFAccessToken();
+
+  // 1. Event must exist in Salesforce
+  const events = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
+  const matchedEvent = events.find((r: any) =>
+    r.Name.toLowerCase().includes(registerData.EventName.toLowerCase())
+  );
+
+  if (!matchedEvent) {
+    throw new Error(`❌ Event "${registerData.EventName}" is not available — no matching event found in Salesforce`);
+  }
+
+  // 2. Event must have an active instance
+  const instances = await runSOQL(
+    `SELECT Id, Active_Status__c, Instance_Start_Date__c
+     FROM Summit_Events_Instance__c
+     WHERE Event__c = '${matchedEvent.Id}'
+     ORDER BY Instance_Start_Date__c DESC
+     LIMIT 1`,
+    accessToken
+  );
+
+  if (instances.length === 0 || instances[0].Active_Status__c !== 'Active') {
+    throw new Error(`❌ Event "${matchedEvent.Name}" is not available — no active instance found in Salesforce`);
+  }
+
+  const instance = instances[0];
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  // 3. Instance start date must not already be in the past
+  if (instance.Instance_Start_Date__c < todayStr) {
+    throw new Error(
+      `❌ Event "${matchedEvent.Name}" start date (${instance.Instance_Start_Date__c}) is before the current date (${todayStr}) — event date needs adjustment in Salesforce`
+    );
+  }
+
+  // 4. Page the calendar to the event's actual month/year — the events list only
+  // shows whichever month is currently displayed, so a future-dated event won't
+  // appear until we've paged forward (or back) to match its start date.
+  const [targetYearStr, targetMonthStr] = instance.Instance_Start_Date__c.split('-');
+  await navigateCalendarToMonth(page, register, parseInt(targetMonthStr, 10) - 1, parseInt(targetYearStr, 10));
+
+  // 5. UI-displayed date must match the Salesforce instance start date
+  const uiMonthText = (await register.eventMonth.innerText()).trim().toUpperCase();
+  const uiDayText = (await register.eventDate.innerText()).trim();
+  const uiYearText = (await register.eventYear.innerText()).trim();
+
+  const monthIndex = MONTH_ABBREVIATIONS.indexOf(uiMonthText);
+  if (monthIndex === -1) {
+    throw new Error(`❌ Could not parse UI event month text: "${uiMonthText}"`);
+  }
+
+  const uiDateStr = `${uiYearText}-${String(monthIndex + 1).padStart(2, '0')}-${uiDayText.padStart(2, '0')}`;
+
+  if (uiDateStr !== instance.Instance_Start_Date__c) {
+    throw new Error(
+      `❌ Event date mismatch — Salesforce shows "${instance.Instance_Start_Date__c}" but UI displays "${uiDateStr}" (${uiMonthText} ${uiDayText}, ${uiYearText})`
+    );
+  }
+
+  console.log(`✅ Event "${matchedEvent.Name}" is available and UI date matches Salesforce: ${instance.Instance_Start_Date__c}`);
+}
+
+// Run BEFORE filling out the registration form — reusing a static test email across
+// runs otherwise trips "It appears you've already registered for this event" once a
+// prior run's registration is left in "Registered" status.
+export async function cancelExistingRegistrationIfPresent(registerData: any) {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const existing = await runSOQL(
+    `SELECT Id, Event_Name__c
+     FROM Summit_Events_Registration__c
+     WHERE Registrant_Email__c = '${email}'
+       AND Status__c = 'Registered'
+     ORDER BY CreatedDate DESC
+     LIMIT 1`,
+    accessToken
+  );
+
+  if (existing.length === 0) {
+    console.log(`ℹ️ No pre-existing "Registered" record for ${email} — nothing to clean up`);
+    return;
+  }
+
+  const registration = existing[0];
+  await updateRecord('Summit_Events_Registration__c', registration.Id, { Status__c: 'Cancelled' }, accessToken);
+  console.log(`✅ Cancelled pre-existing registration ${registration.Id} for ${email} | Event: ${registration.Event_Name__c}`);
+}
+
+// Run right after clicking "Next" past the last registration step. If the "already
+// registered" banner shows up (a prior run's record wasn't cleaned up in time), cancel
+// it via the API, wait for Salesforce to catch up, and resubmit once before failing.
+export async function handleAlreadyRegisteredError(page: Page, register: summitRegistrationPage, registerData: any) {
+  const alreadyRegistered = await register.registrationExsistsError.isVisible().catch(() => false);
+
+  if (!alreadyRegistered) {
+    return;
+  }
+
+  console.log('Applicant already registered');
+
+  await cancelExistingRegistrationIfPresent(registerData);
+  console.log('Registration status is successfully updated');
+
+  await page.waitForTimeout(5000);
+  await register.nextButton.click();
+
+  await expect(
+    register.registrationExsistsError,
+    'Registrant still shows as already registered after cleanup and retry'
+  ).not.toBeVisible();
+}
 
 export async function verifyRegistration(registerData: any) {
   if (!registerData?.Email || !registerData?.FirstName || !registerData?.LastName) {
@@ -19,7 +175,7 @@ export async function verifyRegistration(registerData: any) {
   const query = `
     SELECT Status__c, Registrant_Email__c, Registrant_First_Name__c, Registrant_Last_Name__c, Event_Name__c
   FROM Summit_Events_Registration__c
-  WHERE Registrant_Email__c = '${email}'
+  WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
   `;
 
   const accessToken = await getSFAccessToken();
@@ -81,10 +237,39 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   }
 
   console.log(`Event found: ${matchedEvent.Name}`);
-  await page.getByText(matchedEvent.Name, { exact: false }).first().click();
+
+  const eventLocator = page.getByText(matchedEvent.Name, { exact: false }).first();
+
+  // The events list sometimes only renders an event further down the page after
+  // scrolling, so retry with a wait + scroll between attempts instead of failing
+  // on the first miss.
+  for (let attempt = 0; attempt < 5 && !(await eventLocator.isVisible()); attempt++) {
+    await page.waitForTimeout(1500);
+    await page.mouse.wheel(0, 1000);
+    await page.waitForTimeout(1500);
+  }
+
+  await expect(eventLocator, `Event "${matchedEvent.Name}" never became visible after scrolling`).toBeVisible();
+  await eventLocator.click();
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(2000);
   await expect(page.getByRole("heading", { name: matchedEvent.Name, exact: false })).toBeVisible();
+}
+
+// Opens the "preferred networking format" combobox and selects "Group Discussions".
+// Retries the click if the option didn't render in time (the dropdown occasionally
+// closes again before the option list finishes rendering).
+export async function selectNetworkingFormat(page: Page, register: summitRegistrationPage) {
+  await register.dropdownButton.click();
+  await page.waitForTimeout(1000);
+
+  for (let attempt = 0; attempt < 3 && !(await register.groupDiscussion.isVisible()); attempt++) {
+    await register.dropdownButton.click();
+    await page.waitForTimeout(1000);
+  }
+
+  await expect(register.groupDiscussion, 'Networking format dropdown never opened').toBeVisible();
+  await register.groupDiscussion.click();
 }
 
 export async function addGuests(page: Page, registerData: any) {
@@ -115,17 +300,17 @@ export async function addGuests(page: Page, registerData: any) {
     const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[contains(@class,'se-guest-card')]`);
 
     if (firstName) {
-      await guestCard.locator(`//label[contains(text(),'FirstName')]/following-sibling::div/input`).fill(firstName);
+      await guestCard.locator(`//label[normalize-space(text())='First Name']/following-sibling::div//input`).fill(firstName);
       console.log(`Guest ${guestNumber} FirstName: ${firstName}`);
     }
 
     if (lastName) {
-      await guestCard.locator(`//label[contains(text(),'LastName')]/following-sibling::div/textarea`).fill(lastName);
+      await guestCard.locator(`//label[normalize-space(text())='Last Name']/following-sibling::div//input`).fill(lastName);
       console.log(`Guest ${guestNumber} LastName: ${lastName}`);
     }
 
     if (phone) {
-      await guestCard.locator(`//label[contains(text(),'Phone')]/following-sibling::div/input`).fill(phone);
+      await guestCard.locator(`//label[normalize-space(text())='Guest Phone']/following-sibling::div//input`).fill(phone);
       console.log(`Guest ${guestNumber} Phone: ${phone}`);
     } else {
       console.log(`Phone not provided for Guest ${guestNumber}, skipping...`);
@@ -198,8 +383,7 @@ export async function verifyContactCreatedOrTagged(registerData: any, contactExi
       AND Registrant_First_Name__c = '${firstName}'
       AND Status__c = 'Registered'
     ORDER BY CreatedDate DESC
-    LIMIT 1
-  `;
+    LIMIT 1`;
 
   const registrations = await runSOQL(registrationQuery, accessToken);
 
@@ -334,18 +518,176 @@ export async function verifyGuestRegistration(registerData: any) {
   return true;
 }
 
+// Run AFTER a paid registration is submitted
+export async function verifySummitEventFeeAndPayment(registerData: any) {
+  const email     = registerData.Email.trim().toLowerCase();
+  const firstName = registerData.FirstName.trim();
+  const lastName  = registerData.LastName.trim();
+
+  const accessToken = await getSFAccessToken();
+
+  const registrationQuery = `
+    SELECT Id
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}'
+      AND Registrant_First_Name__c = '${firstName}'
+      AND Registrant_Last_Name__c = '${lastName}'
+      AND Status__c = 'Registered'
+    ORDER BY CreatedDate DESC
+    LIMIT 1
+  `;
+
+  let registrations: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    registrations = await runSOQL(registrationQuery, accessToken);
+
+    if (registrations.length > 0) break;
+
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    }
+  }
+
+  if (registrations.length === 0) {
+    console.error(`❌ No Registered record found for ${firstName} ${lastName} (${email})`);
+    return false;
+  }
+
+  const registrationId = registrations[0].Id;
+
+  // 1. Summit Events Fee — must be created once payment is submitted
+  const feeQuery = `
+    SELECT Id, Event_Fee_Type__c, Event_Fee__c
+    FROM Summit_Events_Fee__c
+    WHERE Event_Registration__c = '${registrationId}'
+  `;
+  const fees = await runSOQL(feeQuery, accessToken);
+
+  if (fees.length === 0) {
+    console.error(`❌ No Summit_Events_Fee__c record created for registration ${registrationId}`);
+    return false;
+  }
+  console.log(`✅ ${fees.length} Summit_Events_Fee__c record(s) created for registration ${registrationId}`);
+
+  // 2. Summit Events Payment — must be created, and only for a successful ("Received") payment
+  const paymentQuery = `
+    SELECT Id, Payment_Status__c, Payment_Amount__c
+    FROM Summit_Events_Payment__c
+    WHERE Event_Registration__c = '${registrationId}'
+  `;
+  const payments = await runSOQL(paymentQuery, accessToken);
+
+  if (payments.length === 0) {
+    console.error(`❌ No Summit_Events_Payment__c record created for registration ${registrationId}`);
+    return false;
+  }
+
+  const payment = payments[0];
+
+  const checks = {
+    singlePayment: { pass: payments.length === 1,                       expected: 1,          received: payments.length },
+    paymentStatus: { pass: payment.Payment_Status__c === 'Received',    expected: 'Received', received: payment.Payment_Status__c },
+  };
+
+  const failed = Object.entries(checks).filter(([_, v]) => !v.pass);
+
+  if (failed.length > 0) {
+    console.error("Summit_Events_Payment__c validation failed. Mismatched fields:");
+    for (const [field, { expected, received }] of failed) {
+      console.error(`  ${field}: expected "${expected}" | received "${received}"`);
+    }
+    return false;
+  }
+
+  console.log(`✅ Summit_Events_Payment__c created with Payment_Status__c = "Received" | Amount: $${payment.Payment_Amount__c}`);
+  return true;
+}
+
+// Run AFTER a payment attempt that is expected to be declined/fail
+export async function verifyNoPaymentCreatedOnFailedPayment(registerData: any) {
+  const email     = registerData.Email.trim().toLowerCase();
+  const firstName = registerData.FirstName.trim();
+  const lastName  = registerData.LastName.trim();
+
+  const accessToken = await getSFAccessToken();
+
+  // A failed payment leaves the registration at "Started" — it never reaches "Registered"
+  const registrationQuery = `
+    SELECT Id, Status__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}'
+      AND Registrant_First_Name__c = '${firstName}'
+      AND Registrant_Last_Name__c = '${lastName}'
+    ORDER BY CreatedDate DESC
+    LIMIT 1
+  `;
+
+  let registrations: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    registrations = await runSOQL(registrationQuery, accessToken);
+
+    if (registrations.length > 0) break;
+
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    }
+  }
+
+  if (registrations.length === 0) {
+    console.error(`❌ No registration record found for ${firstName} ${lastName} (${email}) after declined payment attempt`);
+    return false;
+  }
+
+  const registration = registrations[0];
+
+  if (registration.Status__c === 'Registered') {
+    console.error(`❌ Registration was marked "Registered" despite a declined payment | Id: ${registration.Id}`);
+    return false;
+  }
+  console.log(`✅ Registration correctly did not reach "Registered" | Status: ${registration.Status__c}`);
+
+  const paymentQuery = `
+    SELECT Id, Payment_Status__c
+    FROM Summit_Events_Payment__c
+    WHERE Event_Registration__c = '${registration.Id}'
+  `;
+  const payments = await runSOQL(paymentQuery, accessToken);
+
+  if (payments.length > 0) {
+    console.error(`❌ Summit_Events_Payment__c record(s) were created despite a declined payment: ${JSON.stringify(payments)}`);
+    return false;
+  }
+
+  console.log(`✅ No Summit_Events_Payment__c record created for declined payment | Registration Id: ${registration.Id}`);
+  return true;
+}
+
 export async function cancelRegistration(page:Page,registerData:any)
 {
         const summitSF = new summitEventSF(page,registerData);
 
         await summitSF.summitEventRegistration.click({ timeout: 5000 });
-        await summitSF.getEVRLinkByName(registerData.FirstName,registerData.LastName).click();
+        console.log(`Opened Summit Events Registrations related list for ${registerData.FirstName} ${registerData.LastName}`);
+
+        const evrLink = await summitSF.getEVRLinkByName(registerData.FirstName,registerData.LastName);
+        await evrLink.click();
+        console.log(`Opened registration record for ${registerData.FirstName} ${registerData.LastName}`);
+
         await summitSF.editRegistrationStatus.click();
         await summitSF.registrationStatusField.scrollIntoViewIfNeeded();
         await summitSF.registrationStatusField.click();
         await summitSF.cancelledStatusValue.click();
-        await summitSF.saveEdit.click();  
+        console.log(`Selected "Cancelled" status for ${registerData.FirstName} ${registerData.LastName}`);
+
+        await summitSF.saveEdit.click();
+        console.log(`Saved cancellation for ${registerData.FirstName} ${registerData.LastName}, verifying against Salesforce...`);
+
         const isNotRegistered = await verifyRegistration(registerData);
+        if (isNotRegistered) {
+          console.error(`❌ Cancellation not reflected — ${registerData.FirstName} ${registerData.LastName} is still "Registered" in Salesforce`);
+        } else {
+          console.log(`✅ Cancellation confirmed — no "Registered" record remains for ${registerData.FirstName} ${registerData.LastName}`);
+        }
         expect(isNotRegistered, 'Registration still exists in Salesforce — cancellation not reflected yet').toBe(false);
 
 }

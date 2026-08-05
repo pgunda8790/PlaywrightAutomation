@@ -20,7 +20,7 @@ export async function getAccessToken(page: Page): Promise<string> {
 
 export async function runSOQL(soqlQuery: string, accessToken: string) {
   const url = `${process.env.orgURL}/services/data/v59.0/query?q=${encodeURIComponent(soqlQuery)}`;
-  
+
   const response = await axios.get(url, {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
@@ -28,4 +28,12 @@ export async function runSOQL(soqlQuery: string, accessToken: string) {
  // console.log(soqlQuery);
 
   return response.data.records;
+}
+
+export async function updateRecord(objectApiName: string, recordId: string, fields: Record<string, any>, accessToken: string) {
+  const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}/${recordId}`;
+
+  await axios.patch(url, fields, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
 }

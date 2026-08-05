@@ -34,7 +34,7 @@ export class summitRegistrationPage
   paymentEventFee: Locator;
   paymentAdditionalEventFee: Locator;
   paymentoptionalDonation: Locator;
-  paymenttotalDue: Locator;
+  paymenttotal: Locator;
   cardNumber: Locator;
   payButton: Locator;
   expiryDate: Locator;
@@ -47,6 +47,13 @@ export class summitRegistrationPage
   cardNumberError: Locator;
   expiryDateError: Locator;
   cvcError: Locator;
+  fieldValidationError: Locator;
+  registrationExsistsError:Locator;
+  paymentDeclinedError:Locator;
+  cardExpiredBannerError:Locator;
+  previousMonthButton:Locator;
+  nextMonthButton:Locator;
+  monthYearHeading:Locator;
 
 
  
@@ -72,8 +79,13 @@ export class summitRegistrationPage
     this.firstNameError = page.locator("//div[span[text()='First Name'] and normalize-space(text())='Complete this field.']")
     this.lastNameError = page.locator("//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']")
     this.emailError = page.locator("//div[span[text()='Email'] and normalize-space(text())='Complete this field.']")
-    
-    
+    this.registrationExsistsError=page.locator(`//p[contains(normalize-space(),"It appears you've already registered for this event")]`);
+    this.paymentDeclinedError=page.locator("//*[normalize-space(text())='Your card has been declined.']");
+    this.cardExpiredBannerError=page.locator("//*[@role='alert']//p[contains(normalize-space(),'expiration') and contains(normalize-space(),'past')]");
+    this.previousMonthButton=page.locator("//button[@aria-label='Previous month']");
+    this.nextMonthButton=page.locator("//button[@aria-label='Next month']");
+    this.monthYearHeading=page.locator("//h2[@class='se-month-title']");
+
     //Appointment Locators
 
     this.appointmentStep=page.locator("//span[text()='Appointments']/ancestor::li[@class='se-step se-step_active']");
@@ -82,8 +94,8 @@ export class summitRegistrationPage
     //Guest locators
     this.guestStep=page.locator("//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']")
     this.noOfGuests=page.locator("//button[@aria-label='Number of Guests']");
-    this.totalGuests=page.locator("//lightning-base-combobox-item[@data-value='2']");
-    
+    this.totalGuests=page.locator(`//*[normalize-space(text())='Number of Guests']/ancestor::lightning-combobox//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']`);
+    this.fieldValidationError=page.locator("(//div[normalize-space(text())='Complete this field.'])[1]");
 
     //Donation Locators
 
@@ -103,14 +115,14 @@ export class summitRegistrationPage
     this.paymentEventFee=page.locator("//span[text()='Event Fee']/following-sibling::span");
     this.paymentAdditionalEventFee=page.locator("//span[text()='Additional Event Fee']/following-sibling::span");
     this.paymentoptionalDonation=page.locator("//span[text()='Optional Donation']/following-sibling::span");
-    this.paymenttotalDue=page.locator("//span[text()='Total Due']/following-sibling::span");
+    this.paymenttotal=page.locator("//span[contains(text(),'Total')]/following-sibling::span");
     this.cardNumber=frame.locator("//input[@id='payment-numberInput']");
     this.expiryDate=frame.locator("//input[@id='payment-expiryInput']");
     this.cvc=frame.locator("//input[@id='payment-cvcInput']");
     this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
-    this.cardNumberError=page.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
-    this.expiryDateError=page.locator("//label[contains(text(),'Expiration date')]/parent::div//p[@id='Field-expiryError']");
-    this.cvcError=page.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
+    this.cardNumberError=frame.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
+    this.expiryDateError=frame.locator("//label[contains(text(),'Expiration date')]/parent::div//p[@id='Field-expiryError']");
+    this.cvcError=frame.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
     
     
 

@@ -1,4 +1,4 @@
-import { Page, Locator } from '@playwright/test';
+import { Page, Locator, expect } from '@playwright/test';
 
 export class summitEventSF {
   newElement: Locator;
@@ -14,8 +14,12 @@ export class summitEventSF {
   registrationStatusField:Locator;
   cancelledStatusValue: Locator;
   saveEdit:Locator;
+  cancelRegistrationLink:Locator;
+  cancelRegistrationButton:Locator;
+  cancelConfirmationtext:Locator;
 
   constructor(private page: Page, registerData: any) {
+    
     this.newElement = page.locator("(//a[@role='button']//div[normalize-space()='New'])[1]");
     this.appLauncher = page.locator("//span[normalize-space(text())='App Launcher']");
     this.appSearch = page.locator("//input[contains(@placeholder,'Search apps and items')]");
@@ -29,13 +33,28 @@ export class summitEventSF {
     this.registrationStatusField=page.locator("//button[@aria-label='Status']");
     this.cancelledStatusValue=page.locator("//lightning-base-combobox-item[@data-value='Cancelled']");
     this.saveEdit=page.locator("//button[@name='SaveEdit']");
-
+    this.cancelRegistrationLink=page.locator("//records-record-layout-item[@field-label='Experience Cancel Link']//a");
+    this.cancelRegistrationButton=page.locator("//button[normalize-space()='Cancel My Registration']");
+    this.cancelConfirmationtext=page.locator("//h1[normalize-space()='Registration Cancelled']");
+    
   }
 
   
-  getEVRLinkByName(firstName: string, lastName: string) {
-    return this.page.locator(
-      `//tr[@role='row'][.//td[normalize-space()='${firstName}']][.//td[normalize-space()='${lastName}']][.//td[normalize-space()='Registered']]//a[starts-with(normalize-space(),'EVR')]`
-    ).last();
-  }
+  async getEVRLinkByName(firstName: string, lastName: string) {
+  const fn = firstName.trim();
+  const ln = lastName.trim();
+  const evrLink = this.page.locator(
+    `//tr[@role='row'][.//td[normalize-space()='${fn}']][.//td[normalize-space()='${ln}']][.//td[normalize-space()='Registered']]//a[starts-with(normalize-space(),'EVR')]`
+  ).last();
+
+  await expect(async () => {
+    await this.page.mouse.wheel(0, 300);
+    await this.page.waitForTimeout(1000);
+    const isVisible = await evrLink.isVisible();
+    if (!isVisible) throw new Error('EVR link not visible yet');
+  }).toPass({ timeout: 30000, intervals: [2000] });
+  await evrLink.scrollIntoViewIfNeeded();
+
+  return evrLink;
+}
 }

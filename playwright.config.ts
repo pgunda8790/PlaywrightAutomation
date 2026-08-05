@@ -6,7 +6,7 @@ dotenv.config();
 
 type EnvName = keyof typeof environments;
 
-const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
+const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {
@@ -35,9 +35,10 @@ export default defineConfig({
   timeout: 120000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: 1,
+  retries: 0,
   workers: 1,
   reporter: [
+    ['list'],
     ['html', { open: 'never', outputFolder: `reports/html-report-${timestamp}` }],
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
     ['./utils/WordreportReporter.ts'],
