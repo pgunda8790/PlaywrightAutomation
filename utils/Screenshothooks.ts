@@ -97,11 +97,13 @@ async function captureStepScreenshot(
 
   let screenshotBuffer: Buffer | undefined;
   try {
-    screenshotBuffer = await page.screenshot();
+    // Capped so a busy/mid-render page (e.g. Salesforce Lightning) can never
+    // silently stall the whole run up to the test timeout with no feedback.
+    screenshotBuffer = await page.screenshot({ timeout: 15000 });
     fs.mkdirSync(testDir, { recursive: true });
     fs.writeFileSync(path.join(testDir, `${base}.png`), screenshotBuffer);
-  } catch {
-    // Page may be mid-navigation or closed; metadata below still records the step.
+  } catch (err) {
+    console.warn(`Step screenshot failed for "${title}": ${errorMessageOf(err)}`);
   }
 
   const metadata = {
@@ -149,8 +151,15 @@ test.afterEach(async ({}, testInfo) => {
   const buffer = await buildWordReportBuffer(testInfo.title, testInfo.status ?? 'unknown', steps);
   fs.writeFileSync(outPath, buffer);
 
+  // Attach the buffer directly rather than via `path`. A path-based attach
+  // makes Playwright copy outPath into test-results/.../attachments/, then
+  // makes allure-playwright copy that copy again into allure-results — two
+  // hops where the intermediate file can vanish (AV scanning fresh .docx
+  // files, OneDrive sync, etc.) before the second copy runs, causing
+  // sporadic ENOENT crashes in AllureReporter.onTestEnd. Passing `body`
+  // skips the first hop entirely.
   await testInfo.attach('Word Report', {
-    path: outPath,
+    body: buffer,
     contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
 });

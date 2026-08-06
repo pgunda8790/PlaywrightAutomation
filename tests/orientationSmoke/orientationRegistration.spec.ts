@@ -35,6 +35,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Select the New orientation Tile and particular event', async () => {
+      await page.waitForLoadState('domcontentloaded');
       await register.newStudentOrientation.click();
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(5000);
@@ -134,6 +135,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Select the New orientation Tile and Click on attendee Link', async () => {
+      await page.waitForLoadState('domcontentloaded');
       await register.newStudentOrientation.click();
       await register.attendeeLink.click();
     });
@@ -170,6 +172,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
   });
 
   await test.step('Select orientation tile and click attendee link', async () => {
+    await page.waitForLoadState('domcontentloaded');
     await register.newStudentOrientation.click();
     await register.attendeeLink.click();
   });
@@ -237,6 +240,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Select the New orientation Tile', async () => {
+      await page.waitForLoadState('domcontentloaded');
       await register.newStudentOrientation.click();
     });
 
@@ -268,7 +272,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
   });
 
   // ─── TEST 6 — only needs test 1 + test 2, independent of 3,4,5 ───────────
-  test('The Registration Cancellation and record count validation @test', async ({ page }) => {
+  test('The Registration Cancellation and record count validation', async ({ page }) => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
 
     const register = new EventRegistrationPage(page, registerData);
@@ -288,6 +292,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     });
 
     await test.step('Navigate to student orientation page', async () => {
+      await page.waitForLoadState('domcontentloaded');
       await register.newStudentOrientation.click();
     });
 
