@@ -1,0 +1,38 @@
+{
+  "studentId": "TST_0000008",
+  "currentTerm": {
+    "term": "2262",
+    "termBeginDate": "2026-05-19",
+    "termEndDate": "2026-08-28"
+  },
+  "programEnrollments": [
+    {
+      "programCode": "UBUS",
+      "programDescription": "Business Administration",
+      "careerNumber": 0,
+      "academicGroup": "QST",
+      "registrationStatus": "AC",
+      "plans": [
+        {
+          "planCode": "BUSADMBSBA",
+          "planDescription": "Business Admin",
+          "type": "Major"
+        }
+      ]
+    },
+    {
+      "programCode": "UCAS",
+      "programDescription": "College of Arts & Sciences",
+      "careerNumber": 1,
+      "academicGroup": "CAS",
+      "registrationStatus": "AC",
+      "plans": [
+        {
+          "planCode": "ECONBA",
+          "planDescription": "Economics",
+          "type": "Major"
+        }
+      ]
+    }
+  ]
+}
