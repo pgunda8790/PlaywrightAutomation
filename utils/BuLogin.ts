@@ -1,6 +1,5 @@
 import { Page } from '@playwright/test';
 import { LoginPage } from '../pages/loginPage';
-import { error } from 'console';
 
 
 export async function userLoginByPassMFA(page: Page,username:string) {
@@ -13,19 +12,23 @@ export async function userLoginByPassMFA(page: Page,username:string) {
   await login.buPassword.fill(process.env.BUTestPassword!);
   await login.buLoginContinue.click();
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(2000);
-  if(await login.enterByPassCode.isVisible())
-  {
-   await login.enterByPassCode.click();
+
+  const bypassButtonVisible = await login.enterByPassCode
+    .waitFor({ state: 'visible', timeout: 10000 })
+    .then(() => true)
+    .catch(() => false);
+  if (bypassButtonVisible) {
+    await login.enterByPassCode.click();
   }
+
   await login.bypassCode.fill(process.env.BUPasscode!);
   await login.verifyCode.click();
   await login.trustBrowser.click();
   await page.waitForLoadState('networkidle', { timeout: 60000 });
   await login.homePage.waitFor({ state: 'visible' });
   }
-  catch{
-    console.log(error);
+  catch(err){
+    throw err;
   }
 
 }
