@@ -18,7 +18,7 @@ test.describe('Summit Event Registration for various types', () => {
         await page.waitForLoadState('networkidle');
 
         const register = new summitRegistrationPage(page, registerData);
-        const contactExistedBefore = await checkContactExists(registerData);
+        const { exists: contactExistedBefore, contactId: existingContactId } = await checkContactExists(registerData);
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
@@ -49,7 +49,8 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the Contact Creation or tagged',async()=>{
                 await page.waitForTimeout(15000);
-                await verifyContactCreatedOrTagged(registerData,contactExistedBefore);
+                const contactCreatedOrTagged = await verifyContactCreatedOrTagged(registerData,contactExistedBefore,existingContactId);
+                expect(contactCreatedOrTagged, 'Contact creation/tagging verification failed').toBe(true);
                     
                 });
 

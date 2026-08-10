@@ -278,13 +278,20 @@ export async function addGuests(page: Page, registerData: any) {
     return;
   }
 
-  // Select number of guests
+  // Select number of guests (skip if the caller already selected it — the combobox
+  // item is gone from the DOM once the dropdown closes, so re-clicking it would hang)
   if (registerData?.GuestCount) {
-    await page.locator(`//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']`).click();
-    console.log(`Selected guest count: ${registerData.GuestCount}`);
+    const guestCardAlreadyVisible = await page.locator("//h4[text()='Guest 1']").isVisible().catch(() => false);
 
-    // Wait for guest cards to appear
-    await page.waitForSelector("//h4[text()='Guest 1']");
+    if (!guestCardAlreadyVisible) {
+      await page.locator(`//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']`).click();
+      console.log(`Selected guest count: ${registerData.GuestCount}`);
+
+      // Wait for guest cards to appear
+      await page.waitForSelector("//h4[text()='Guest 1']");
+    } else {
+      console.log(`Guest count already selected, skipping re-selection`);
+    }
   }
 
   if (!registerData?.GuestDetails) {
@@ -297,7 +304,7 @@ export async function addGuests(page: Page, registerData: any) {
   for (let i = 0; i < guests.length; i++) {
     const [firstName, lastName, phone] = guests[i].split(',').map((f: string) => f.trim());
     const guestNumber = i + 1;
-    const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[contains(@class,'se-guest-card')]`);
+    const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
 
     if (firstName) {
       await guestCard.locator(`//label[normalize-space(text())='First Name']/following-sibling::div//input`).fill(firstName);
@@ -345,9 +352,8 @@ export async function appointmentSelection(page: Page, registerData: any) {
 }
 
 // Run BEFORE registration
-export async function checkContactExists(registerData: any): Promise<boolean> {
-  const email     = registerData.Email.trim().toLowerCase();
-  const firstName = registerData.FirstName.trim();
+export async function checkContactExists(registerData: any): Promise<{ exists: boolean; contactId: string | null }> {
+  const email = registerData.Email.trim().toLowerCase();
 
   const accessToken = await getSFAccessToken();
 
@@ -355,40 +361,47 @@ export async function checkContactExists(registerData: any): Promise<boolean> {
     SELECT Id
     FROM Contact
     WHERE Email = '${email}'
-      AND FirstName = '${firstName}'
     LIMIT 1
   `;
 
   const contacts = await runSOQL(query, accessToken);
   const exists = contacts.length > 0;
+  const contactId = exists ? contacts[0].Id : null;
   console.log(exists
-    ? `ℹ️ Contact already exists before registration`
+    ? `ℹ️ Contact already exists before registration | Contact Id: ${contactId}`
     : `ℹ️ No contact found before registration — new one should be created`
   );
-  return exists;
+  return { exists, contactId };
 }
 
 // Run AFTER registration
-export async function verifyContactCreatedOrTagged(registerData: any, contactExistedBefore: boolean) {
+export async function verifyContactCreatedOrTagged(registerData: any, contactExistedBefore: boolean, existingContactId: string | null = null) {
   const email     = registerData.Email.trim().toLowerCase();
   const firstName = registerData.FirstName.trim();
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Get latest Registered record
+  // 1. Get Registered record(s) — email only, since the registrant's name can be fuzzy
   const registrationQuery = `
     SELECT Id, Contact__c, CreatedDate
     FROM Summit_Events_Registration__c
     WHERE Registrant_Email__c = '${email}'
-      AND Registrant_First_Name__c = '${firstName}'
       AND Status__c = 'Registered'
     ORDER BY CreatedDate DESC
-    LIMIT 1`;
+  `;
 
   const registrations = await runSOQL(registrationQuery, accessToken);
 
   if (registrations.length === 0) {
     console.error(`❌ No Registered record found for ${firstName} (${email})`);
+    return false;
+  }
+
+  if (registrations.length > 1) {
+    console.error(`❌ Duplicate registrations found for ${email} — Total: ${registrations.length}`);
+    registrations.forEach((r: any, i: number) => {
+      console.error(`  Duplicate ${i + 1}: Id=${r.Id} | CreatedDate=${r.CreatedDate}`);
+    });
     return false;
   }
 
@@ -399,7 +412,6 @@ export async function verifyContactCreatedOrTagged(registerData: any, contactExi
     SELECT Id, FirstName, Email, CreatedDate
     FROM Contact
     WHERE Email = '${email}'
-      AND FirstName = '${firstName}'
     ORDER BY CreatedDate ASC
   `;
 
@@ -420,8 +432,16 @@ export async function verifyContactCreatedOrTagged(registerData: any, contactExi
 
   const contact = allContacts[0];
 
-  // 3. Verify based on pre-check result
+  // 3. If a contact existed beforehand, confirm registration linked to THAT same contact (not a new one)
   if (contactExistedBefore) {
+    if (!existingContactId) {
+      console.error(`❌ Contact existed before registration but no pre-existing Contact Id was captured to compare against`);
+      return false;
+    }
+    if (contact.Id !== existingContactId) {
+      console.error(`❌ Existing contact was not reused — expected linkage to pre-existing Contact Id: ${existingContactId}, but found: ${contact.Id}`);
+      return false;
+    }
     console.log(`✅ Pre-existing contact found — verifying it was tagged`);
   } else {
     console.log(`✅ New contact created during registration — verifying it was tagged`);
@@ -690,6 +710,28 @@ export async function cancelRegistration(page:Page,registerData:any)
         }
         expect(isNotRegistered, 'Registration still exists in Salesforce — cancellation not reflected yet').toBe(false);
 
+}
+
+export async function clickPayButtonWithRetry(page: Page, register: summitRegistrationPage, attempts = 3) {
+  await expect(register.payButton, 'Pay button never became enabled').toBeEnabled({ timeout: 15000 });
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    await register.payButton.click();
+
+    const settled = await Promise.race([
+      register.eventConfirmationMessage.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
+      register.paymentDeclinedError.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
+      register.cardExpiredBannerError.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
+    ]).catch(() => false);
+
+    if (settled) {
+      return;
+    }
+
+    console.log(`Pay button click did not register (attempt ${attempt}/${attempts}) — retrying`);
+  }
+
+  throw new Error(`Pay button click did not register after ${attempts} attempts`);
 }
 
 export async function verifyAllRequiredFieldErrors(page:Page) {
