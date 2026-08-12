@@ -24,8 +24,7 @@ export async function userLoginByPassMFA(page: Page,username:string) {
   await login.bypassCode.fill(process.env.BUPasscode!);
   await login.verifyCode.click();
   await login.trustBrowser.click();
-  await page.waitForLoadState('networkidle', { timeout: 60000 });
-  await login.homePage.waitFor({ state: 'visible' });
+  await login.homePage.waitFor({ state: 'visible', timeout: 60000 });
   }
   catch(err){
     throw err;

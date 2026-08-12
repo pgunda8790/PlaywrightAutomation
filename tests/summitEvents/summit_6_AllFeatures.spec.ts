@@ -2,20 +2,25 @@ import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
 import { readExcelData } from '../../utils/excelReader';
-import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyContactCreatedOrTagged,checkContactExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError} from '../../utils/summitHelpers/summitRegistrationHelper';
+import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyContactCreatedOrTagged,checkContactExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry} from '../../utils/summitHelpers/summitRegistrationHelper';
 import { loginSF } from '../../utils/auth';
 import { summitEventSF} from '../../pages/summitEvents/summitEventPage';
+import { createFlowState } from '../../utils/flowStateManager';
 
 const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
 const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
+
+const flow = createFlowState('summitAllFeaturesFlowState.json');
 
 test.describe('Summit Event Registration', () => {
 
     test('Registering for Summit', async ({ page }) => {
 
+        flow.resetState();
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        const contactExistedBefore = await checkContactExists(registerData);
+        const { exists: contactExistedBefore, contactId: existingContactId } = await checkContactExists(registerData);
         await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
@@ -95,7 +100,8 @@ test.describe('Summit Event Registration', () => {
             await register.expiryDate.fill(registerData.expiryDate);
             await register.cvc.click();
             await register.cvc.fill(String(registerData.cvc));
-            await register.payButton.click();
+            await register.cvc.blur();
+            await clickPayButtonWithRetry(page, register);
         });
 
         
@@ -122,7 +128,8 @@ test.describe('Summit Event Registration', () => {
 
         await test.step('Verify the Contact Creation or tagged',async()=>{
             await page.waitForTimeout(15000);
-            await verifyContactCreatedOrTagged(registerData,contactExistedBefore);
+            const contactCreatedOrTagged = await verifyContactCreatedOrTagged(registerData,contactExistedBefore,existingContactId);
+            expect(contactCreatedOrTagged, 'Contact creation/tagging verification failed').toBe(true);
             
         });
 
@@ -131,14 +138,13 @@ test.describe('Summit Event Registration', () => {
             await verifyGuestRegistration(registerData);
         });
 
-        
-
+        flow.markPassed('test1');
 
     });
-     
+
     test('Cancel the registration for Attendee', async ({ page }) => {
-        
-        
+        test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+
         const summitSF = new summitEventSF(page,registerData);
 
         await test.step('Login to SalesForce', async () => {

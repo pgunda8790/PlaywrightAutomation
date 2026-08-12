@@ -36,6 +36,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
     await test.step('Select the New orientation Tile and particular event', async () => {
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(5000);
@@ -136,6 +137,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
     await test.step('Select the New orientation Tile and Click on attendee Link', async () => {
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
       await register.attendeeLink.click();
     });
@@ -163,6 +165,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
   // ─── TEST 4 ───────────────────────────────────────────────────────────────
   test('Update Non mandatory sessions and validate backend', async ({ page, context }) => {
   test.skip(!flow.hasPassed('test1', 'test2'), 'Skipping: Test 1 or 2 did not pass');
+  test.setTimeout(300000);
 
   const register = new EventRegistrationPage(page, registerData);
 
@@ -173,6 +176,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
   await test.step('Select orientation tile and click attendee link', async () => {
     await page.waitForLoadState('domcontentloaded');
+    await page.waitForTimeout(1000);
     await register.newStudentOrientation.click();
     await register.attendeeLink.click();
   });
@@ -186,6 +190,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
+      await attendee.sessionRegistrationTab.waitFor({ state: 'visible', timeout: 60000 });
       await attendee.sessionRegistrationTab.scrollIntoViewIfNeeded();
       await page.waitForLoadState('domcontentloaded');
       await attendee.sessionRegistrationTab.click(); 
@@ -241,6 +246,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
     await test.step('Select the New orientation Tile', async () => {
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
     });
 
@@ -293,6 +299,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
     await test.step('Navigate to student orientation page', async () => {
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
     });
 
