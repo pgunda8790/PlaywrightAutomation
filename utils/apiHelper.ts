@@ -37,3 +37,13 @@ export async function updateRecord(objectApiName: string, recordId: string, fiel
     headers: { Authorization: `Bearer ${accessToken}` }
   });
 }
+
+export async function createRecord(objectApiName: string, fields: Record<string, any>, accessToken: string): Promise<string> {
+  const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}`;
+
+  const response = await axios.post(url, fields, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+
+  return response.data.id;
+}

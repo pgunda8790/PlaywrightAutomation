@@ -213,33 +213,50 @@ export async function cancellationConfirmation(page: Page, registerData: any, ca
 
   const accessToken = await getSFAccessToken();
 
-  // Query 1 — Contact ticket count with retry
-  const contactQuery = `SELECT Id, Name,
-                        zBU_UGO_Attendee_Count__c,
-                        conference360__Events_Attended__c,
-                        Email
-                        FROM Contact
-                        WHERE Email = '${registerData.studentEmail}'
-                        AND Name = '${registerData.userName}'`;
+  // Query 1 — ticket count with retry. EDF migration: ueptest reads this off
+  // Person Account (Account, __pc) instead of Contact (__c) — sptest hasn't
+  // gotten the migration yet. Ticket count is normalized into `ticketCount`
+  // right after the query so the retry loop/assertion below don't need to
+  // know which object/field it came from.
+  const isPersonAccountEnv = process.env.TARGET_ENV === 'ueptest';
+
+  const contactQuery = isPersonAccountEnv
+    ? `SELECT Id, Name,
+              zBU_UGO_Attendee_Count__pc,
+              conference360__Events_Attended__pc,
+              PersonEmail
+       FROM Account
+       WHERE IsPersonAccount = true
+       AND PersonEmail = '${registerData.studentEmail}'
+       AND Name = '${registerData.userName}'`
+    : `SELECT Id, Name,
+              zBU_UGO_Attendee_Count__c,
+              conference360__Events_Attended__c,
+              Email
+       FROM Contact
+       WHERE Email = '${registerData.studentEmail}'
+       AND Name = '${registerData.userName}'`;
 
   let contact: any;
+  let ticketCount: number = -1;
   let retries = 3;
 
   while (retries > 0) {
     const contactRecords = await runSOQL(contactQuery, accessToken);
     contact = contactRecords[0];
+    ticketCount = isPersonAccountEnv ? contact.zBU_UGO_Attendee_Count__pc : contact.zBU_UGO_Attendee_Count__c;
 
-    console.log(`Ticket count: ${contact.zBU_UGO_Attendee_Count__c}`);
+    console.log(`Ticket count: ${ticketCount}`);
 
-    if (contact.zBU_UGO_Attendee_Count__c === 0) break;
+    if (ticketCount === 0) break;
 
-    console.log(`Ticket count is ${contact.zBU_UGO_Attendee_Count__c}, retrying in 20 seconds... (${retries} retries left)`);
+    console.log(`Ticket count is ${ticketCount}, retrying in 20 seconds... (${retries} retries left)`);
     await page.waitForTimeout(20000);
     retries--;
   }
 
-  console.log(`Ticket count confirmed: ${contact.zBU_UGO_Attendee_Count__c}`);
-  expect(contact.zBU_UGO_Attendee_Count__c).toBe(0);
+  console.log(`Ticket count confirmed: ${ticketCount}`);
+  expect(ticketCount).toBe(0);
 
   // Query 2 — Attendee cancellation details
   const cancellationQuery = `SELECT Id, Name,

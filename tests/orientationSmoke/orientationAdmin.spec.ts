@@ -19,6 +19,7 @@ const flow = createFlowState('adminFlowState.json');
 test.describe('Admin Orientation Event Flow', () => {
 
   const studentEmail = registerData.studentEmail;
+  const BUID = registerData.buId;
 
   // ─── TEST 1 — no dependencies ─────────────────────────────────────────────
   test('Register attendee from Event ticket', async ({ page }) => {
@@ -55,7 +56,7 @@ test.describe('Admin Orientation Event Flow', () => {
     await navigateToEventsTab(page,registerData);
 
     await test.step('Check student orientation eligibility', async () => {
-      const isEligible = await studentOrientationEligibilityCheck(registerData, studentEmail);
+      const isEligible = await studentOrientationEligibilityCheck(registerData, studentEmail,BUID);
       if (!isEligible)
         {
           console.log("Student already registered: " + studentEmail);
@@ -111,7 +112,7 @@ test.describe('Admin Orientation Event Flow', () => {
     await test.step('Wait for eligibility status to update in backend', async () => {
       console.log("Waiting for the backend to update eligibility...");
       await expect.poll(
-        () => studentOrientationEligibilityCheck(registerData, studentEmail),
+        () => studentOrientationEligibilityCheck(registerData, studentEmail,BUID),
         { timeout: 60000, intervals: [5000] }
       ).toBe(false);
     });

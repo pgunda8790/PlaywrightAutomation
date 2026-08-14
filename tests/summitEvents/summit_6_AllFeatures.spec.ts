@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../utils/excelReader';
-import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyContactCreatedOrTagged,checkContactExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry} from '../../utils/summitHelpers/summitRegistrationHelper';
+import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady, ensureEventAppointments } from '../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../utils/auth';
 import { summitEventSF} from '../../pages/summitEvents/summitEventPage';
 import { createFlowState } from '../../utils/flowStateManager';
 
-const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
+const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
 
 const flow = createFlowState('summitAllFeaturesFlowState.json');
@@ -18,9 +18,11 @@ test.describe('Summit Event Registration', () => {
 
         flow.resetState();
 
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        if (eventId) await ensureEventAppointments(eventId);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        const { exists: contactExistedBefore, contactId: existingContactId } = await checkContactExists(registerData);
+        const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
         await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
@@ -126,11 +128,11 @@ test.describe('Summit Event Registration', () => {
 
         });
 
-        await test.step('Verify the Contact Creation or tagged',async()=>{
+        await test.step('Verify the Person Account Creation or tagged',async()=>{
             await page.waitForTimeout(15000);
-            const contactCreatedOrTagged = await verifyContactCreatedOrTagged(registerData,contactExistedBefore,existingContactId);
-            expect(contactCreatedOrTagged, 'Contact creation/tagging verification failed').toBe(true);
-            
+            const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
+            expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
+
         });
 
         await test.step('Verify Guest Registration',async()=>{
@@ -177,6 +179,21 @@ test.describe('Summit Event Registration', () => {
             await clickRequiredEvent(page,registerData);
             await page.waitForLoadState('domcontentloaded');
             await cancelRegistration(page,registerData);
+        });
+
+        await test.step('Verify related-list panels display on the event record', async () => {
+
+            // Instances/Questions/Appointment Types are fixed, idempotent
+            // config for this event (ensureSummitEventReady/ensureEventAppointments
+            // always leave exactly 1/2/3), so an exact count is safe to assert.
+            // Registrations accumulates across every past run of this spec
+            // (cancelling only changes Status__c, it never deletes the
+            // record), so only presence is checked there, not an exact count.
+            await expect(summitSF.summitEventsInstancesPanel).toContainText('Summit Events Instances (1)');
+            await expect(summitSF.summitEventsQuestionsPanel).toContainText('Summit Events Questions (2)');
+            await expect(summitSF.summitEventsAppointmentTypesPanel).toContainText('Summit Events Appointment Types (3)');
+            await expect(summitSF.summitEventsRegistrationsPanel).toBeVisible();
+
         });
 
     });

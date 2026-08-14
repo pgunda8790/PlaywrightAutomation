@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../utils/excelReader';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../utils/auth';
 import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 
-const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
+const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 
 test.describe('Summit Event Registration for various types', () => {
@@ -15,6 +15,7 @@ let evrValue: string="";
 
     test('Summit Paid Event Registration', async ({ page }) => {
 
+        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
@@ -149,6 +150,7 @@ let evrValue: string="";
 
     test('Summit Payment Card validations check', async ({ page }) => {
 
+        await ensureSummitEventReady(registerData?.EventName);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 

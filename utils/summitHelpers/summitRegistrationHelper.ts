@@ -1,8 +1,18 @@
 import { expect, Page } from "@playwright/test";
 import { getSFAccessToken } from "../sfJwtAuth";
 import { runSOQL, updateRecord } from "../apiHelper";
+import { readExcelData } from "../excelReader";
 import { summitEventSF } from "../../pages/summitEvents/summitEventPage";
 import { summitRegistrationPage } from "../../pages/summitEvents/summitRegistrationPage";
+
+// Reads the "Summit Registration" tab, filtered on execute='yes' only — no Org
+// dependency. The backend event-setup flow (summitEventSetupHelper.ts) now
+// ensures the events these rows reference exist in whatever org TARGET_ENV
+// points at, so registration rows aren't tied to one specific org either.
+export function getSummitRegistrationRows() {
+  const allRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration', false);
+  return allRows.filter((row: any) => row.execute === 'yes');
+}
 
 const POLL_INTERVAL_MS = 15_000;
 const MAX_ATTEMPTS = 3;
@@ -351,37 +361,113 @@ export async function appointmentSelection(page: Page, registerData: any) {
   }
 }
 
-// Run BEFORE registration
-export async function checkContactExists(registerData: any): Promise<{ exists: boolean; contactId: string | null }> {
-  const email = registerData.Email.trim().toLowerCase();
+// Person Account matching, in priority order (per the EDF migration rules —
+// Summit_Events_Registration__c.Contact__c still points at Contact, but under
+// EDF every "real" person is a Person Account whose synthetic Contact sits
+// behind it; matching now happens against the Account layer, not bare Contact
+// fields):
+//   Rule 1:   BUID (if collected) + First Name
+//   Rule 2:   Exact Email + First Name + Last Name
+//   Rule 2.5: Exact Phone (normalized) + First Name + Last Name
+//   Rule 3:   Exact Email + Fuzzy (first-3-char prefix) First Name + Last Name
+// Rules 1 and 2.5 are currently unreachable from Summit registration data —
+// the form only ever collects FirstName/LastName/Email, no BUID or Phone for
+// the main registrant — but are implemented per the specified rules for
+// whenever that data becomes available.
+export type PersonAccountMatchRule =
+  | 'BUID+FirstName'
+  | 'Email+FirstName+LastName'
+  | 'Phone+FirstName+LastName'
+  | 'Email+FuzzyFirstName+LastName';
+
+export async function findMatchingPersonAccount(
+  registerData: any
+): Promise<{ accountId: string; rule: PersonAccountMatchRule } | null> {
+  const email = registerData.Email?.trim().toLowerCase();
+  const firstName = registerData.FirstName?.trim();
+  const lastName = registerData.LastName?.trim();
+  const buid = registerData.BUID?.trim();
+  const phone = registerData.Phone?.trim();
 
   const accessToken = await getSFAccessToken();
 
-  const query = `
-    SELECT Id
-    FROM Contact
-    WHERE Email = '${email}'
-    LIMIT 1
-  `;
+  // Rule 1: BUID + First Name
+  if (buid) {
+    const rows = await runSOQL(
+      `SELECT Id FROM Account WHERE IsPersonAccount = true AND zBU_BUID__pc = '${buid}' AND FirstName = '${firstName}' LIMIT 1`,
+      accessToken
+    );
+    if (rows.length > 0) return { accountId: rows[0].Id, rule: 'BUID+FirstName' };
+  }
 
-  const contacts = await runSOQL(query, accessToken);
-  const exists = contacts.length > 0;
-  const contactId = exists ? contacts[0].Id : null;
-  console.log(exists
-    ? `ℹ️ Contact already exists before registration | Contact Id: ${contactId}`
-    : `ℹ️ No contact found before registration — new one should be created`
+  // Rule 2: Exact Email + First Name + Last Name
+  const rule2 = await runSOQL(
+    `SELECT Id FROM Account WHERE IsPersonAccount = true AND PersonEmail = '${email}' AND FirstName = '${firstName}' AND LastName = '${lastName}' LIMIT 1`,
+    accessToken
   );
-  return { exists, contactId };
+  if (rule2.length > 0) return { accountId: rule2[0].Id, rule: 'Email+FirstName+LastName' };
+
+  // Rule 2.5: Exact Phone (normalized, digits only) + First Name + Last Name.
+  // Phone can't be normalized inside SOQL, so pull name-matched candidates
+  // and compare normalized digits in JS.
+  if (phone) {
+    const normalizedInputPhone = phone.replace(/\D/g, '');
+    const candidates = await runSOQL(
+      `SELECT Id, Phone, PersonMobilePhone, PersonHomePhone, PersonOtherPhone
+       FROM Account
+       WHERE IsPersonAccount = true AND FirstName = '${firstName}' AND LastName = '${lastName}'`,
+      accessToken
+    );
+    const phoneMatch = candidates.find((c: any) =>
+      [c.Phone, c.PersonMobilePhone, c.PersonHomePhone, c.PersonOtherPhone].some(
+        (p: string | null) => p && p.replace(/\D/g, '') === normalizedInputPhone
+      )
+    );
+    if (phoneMatch) return { accountId: phoneMatch.Id, rule: 'Phone+FirstName+LastName' };
+  }
+
+  // Rule 3: Exact Email + Fuzzy (first-3-char prefix, case-insensitive) First Name + Last Name.
+  // SOQL LIKE with a trailing wildcard gives us the prefix match natively.
+  const firstNamePrefix = firstName.slice(0, 3);
+  const rule3 = await runSOQL(
+    `SELECT Id FROM Account WHERE IsPersonAccount = true AND PersonEmail = '${email}' AND LastName = '${lastName}' AND FirstName LIKE '${firstNamePrefix}%' LIMIT 1`,
+    accessToken
+  );
+  if (rule3.length > 0) return { accountId: rule3[0].Id, rule: 'Email+FuzzyFirstName+LastName' };
+
+  return null;
 }
 
-// Run AFTER registration
-export async function verifyContactCreatedOrTagged(registerData: any, contactExistedBefore: boolean, existingContactId: string | null = null) {
-  const email     = registerData.Email.trim().toLowerCase();
+// Run BEFORE registration
+export async function checkPersonAccountExists(
+  registerData: any
+): Promise<{ exists: boolean; accountId: string | null; rule: PersonAccountMatchRule | null }> {
+  const match = await findMatchingPersonAccount(registerData);
+
+  console.log(match
+    ? `ℹ️ Matching Person Account found before registration | Account Id: ${match.accountId} | Rule: ${match.rule}`
+    : `ℹ️ No matching Person Account found before registration — new one should be created`
+  );
+
+  return { exists: !!match, accountId: match?.accountId ?? null, rule: match?.rule ?? null };
+}
+
+// Run AFTER registration. Summit_Events_Registration__c.Contact__c still
+// points at Contact (schema unchanged by EDF) — but under Person Accounts
+// every real person's Contact is the synthetic record sitting behind an
+// Account, so we resolve Contact__c -> Contact.AccountId -> the Person
+// Account and validate at that layer instead of on the Contact's own fields.
+export async function verifyPersonAccountCreatedOrTagged(
+  registerData: any,
+  accountExistedBefore: boolean,
+  existingAccountId: string | null = null
+) {
+  const email = registerData.Email.trim().toLowerCase();
   const firstName = registerData.FirstName.trim();
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Get Registered record(s) — email only, since the registrant's name can be fuzzy
+  // 1. Get the Registered record
   const registrationQuery = `
     SELECT Id, Contact__c, CreatedDate
     FROM Summit_Events_Registration__c
@@ -407,60 +493,70 @@ export async function verifyContactCreatedOrTagged(registerData: any, contactExi
 
   const registration = registrations[0];
 
-  // 2. Check for duplicate contacts
-  const duplicateQuery = `
-    SELECT Id, FirstName, Email, CreatedDate
-    FROM Contact
-    WHERE Email = '${email}'
-    ORDER BY CreatedDate ASC
-  `;
-
-  const allContacts = await runSOQL(duplicateQuery, accessToken);
-
-  if (allContacts.length === 0) {
-    console.error(`❌ No contact found after registration for ${firstName} (${email})`);
+  if (!registration.Contact__c) {
+    console.error(`❌ Registration ${registration.Id} has no Contact__c linked`);
     return false;
   }
 
-  if (allContacts.length > 1) {
-    console.error(`❌ Duplicate contacts found — Total: ${allContacts.length}`);
-    allContacts.forEach((c: any, i: number) => {
-      console.error(`  Duplicate ${i + 1}: Id=${c.Id} | CreatedDate=${c.CreatedDate}`);
+  // 2. Resolve Contact__c -> its parent Account (the Person Account)
+  const contactRows = await runSOQL(
+    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount, Account.zBU_Unverified_Contact__pc
+     FROM Contact
+     WHERE Id = '${registration.Contact__c}'`,
+    accessToken
+  );
+
+  if (contactRows.length === 0) {
+    console.error(`❌ Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`);
+    return false;
+  }
+
+  const account = contactRows[0].Account;
+
+  if (!account || !account.IsPersonAccount) {
+    console.error(`❌ Registration's Contact is not backed by a Person Account | Contact: ${registration.Contact__c} | AccountId: ${contactRows[0].AccountId ?? 'none'}`);
+    return false;
+  }
+
+  // 3. Check for duplicate Person Accounts for this email
+  const duplicateQuery = `
+    SELECT Id, FirstName, PersonEmail, CreatedDate
+    FROM Account
+    WHERE IsPersonAccount = true AND PersonEmail = '${email}'
+    ORDER BY CreatedDate ASC
+  `;
+
+  const allAccounts = await runSOQL(duplicateQuery, accessToken);
+
+  if (allAccounts.length > 1) {
+    console.error(`❌ Duplicate Person Accounts found — Total: ${allAccounts.length}`);
+    allAccounts.forEach((a: any, i: number) => {
+      console.error(`  Duplicate ${i + 1}: Id=${a.Id} | CreatedDate=${a.CreatedDate}`);
     });
     return false;
   }
 
-  const contact = allContacts[0];
-
-  // 3. If a contact existed beforehand, confirm registration linked to THAT same contact (not a new one)
-  if (contactExistedBefore) {
-    if (!existingContactId) {
-      console.error(`❌ Contact existed before registration but no pre-existing Contact Id was captured to compare against`);
+  // 4a. Pre-existing match — confirm the SAME Person Account was reused, not duplicated
+  if (accountExistedBefore) {
+    if (!existingAccountId) {
+      console.error(`❌ Person Account existed before registration but no pre-existing Account Id was captured to compare against`);
       return false;
     }
-    if (contact.Id !== existingContactId) {
-      console.error(`❌ Existing contact was not reused — expected linkage to pre-existing Contact Id: ${existingContactId}, but found: ${contact.Id}`);
+    if (account.Id !== existingAccountId) {
+      console.error(`❌ Existing Person Account was not reused — expected linkage to pre-existing Account Id: ${existingAccountId}, but found: ${account.Id}`);
       return false;
     }
-    console.log(`✅ Pre-existing contact found — verifying it was tagged`);
-  } else {
-    console.log(`✅ New contact created during registration — verifying it was tagged`);
+    console.log(`✅ Pre-existing Person Account correctly reused and tagged | Account Id: ${account.Id}`);
+    return true;
   }
 
-  // 4. Verify contact is tagged to registration
-  if (registration.Contact__c !== contact.Id) {
-    console.error(`❌ Contact not tagged to registration`);
-    console.error(`  Expected Contact__c: ${contact.Id}`);
-    console.error(`  Received Contact__c: ${registration.Contact__c}`);
+  // 4b. No match — confirm a NEW Person Account was created and marked Unverified
+  if (account.zBU_Unverified_Contact__pc !== true) {
+    console.error(`❌ New Person Account was not marked Unverified | Account Id: ${account.Id} | zBU_Unverified_Contact__pc: ${account.zBU_Unverified_Contact__pc}`);
     return false;
   }
 
-  if (contactExistedBefore) {
-    console.log(`✅ Existing contact correctly tagged | Contact Id: ${contact.Id}`);
-  } else {
-    console.log(`✅ New contact created and tagged | Contact Id: ${contact.Id}`);
-  }
-
+  console.log(`✅ New Person Account created and marked Unverified | Account Id: ${account.Id}`);
   return true;
 }
 

@@ -1,24 +1,29 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../utils/excelReader';
-import { cancelRegistration, checkContactExists, clickRequiredEvent, verifyContactCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../utils/auth';
+import { createFlowState } from '../../utils/flowStateManager';
 
-const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
+const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent');
+
+const flow = createFlowState('summitFreeEventFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
     test('Summit Free Event Registration', async ({ page }) => {
 
+        flow.resetState();
+        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 
         const register = new summitRegistrationPage(page, registerData);
-        const { exists: contactExistedBefore, contactId: existingContactId } = await checkContactExists(registerData);
+        const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
@@ -47,17 +52,20 @@ test.describe('Summit Event Registration for various types', () => {
 
         });
 
-        await test.step('Verify the Contact Creation or tagged',async()=>{
+        await test.step('Verify the Person Account Creation or tagged',async()=>{
                 await page.waitForTimeout(15000);
-                const contactCreatedOrTagged = await verifyContactCreatedOrTagged(registerData,contactExistedBefore,existingContactId);
-                expect(contactCreatedOrTagged, 'Contact creation/tagging verification failed').toBe(true);
-                    
+                const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
+                expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
+
                 });
+
+        flow.markPassed('test1');
 
     });
 
     test('Cancel the registration for Attendee', async ({ page }) => {
-            
+            test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+
             const summitSF = new summitEventSF(page,registerData);
     
             await test.step('Login to SalesForce', async () => {

@@ -6,7 +6,7 @@ import { getSFAccessToken } from '../sfJwtAuth';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function studentOrientationEligibilityCheck(registerData: any, email: string, retries = 3, interval = 3000) {
+export async function studentOrientationEligibilityCheck(registerData: any, email: string, buid :string ,retries = 3, interval = 3000) {
 
   const admitTerm: string[] = typeof registerData.admitTerm === 'string'
     ? registerData.admitTerm.split('|').map((t: string) => t.trim())
@@ -14,24 +14,53 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
 
   const terms = admitTerm.map((t: string) => `'${t}'`).join(',');
 
-  const query = `SELECT 
-    hed__Chosen_Full_Name__c,
-    Email,
-    zBU_UGO_Attendee_Count__c,
-    zBU_Orientation_Eligible__c,
-    zBU_Admit_Term__c,
-    zBU_Admit_Type_Audience__c,
-    zBU_CareerAudience__c,
-    zBU_EnrollmentStatusAudience__c,
-    zBU_SchoolCollegeAudience__c
-  FROM Contact
-  WHERE Email = '${email}'
-  AND zBU_UGO_Attendee_Count__c = 0
-  AND zBU_Orientation_Eligible__c = true
-  AND zBU_Admit_Term__c IN (${terms})
-  AND zBU_Admit_Type_Audience__c = 'Freshman'
-  AND zBU_CareerAudience__c = 'Undergraduate'
-  AND zBU_SchoolCollegeAudience__c IN ('CAS','COM','CGS','UPAR')`;
+  // EDF migration: ueptest has moved these fields from Contact (__c) onto
+  // Person Account (Account, __pc) — sptest hasn't gotten the migration yet,
+  // so it still needs the Contact-based query. Confirmed live via describe
+  // that every __pc field below exists on Account in ueptest.
+  const isPersonAccountEnv = process.env.TARGET_ENV === 'ueptest';
+
+  const query = isPersonAccountEnv
+    ? `SELECT
+        hed__Chosen_Full_Name__pc,
+        PersonEmail,
+        zBU_BUID__pc,
+        zBU_UGO_Attendee_Count__pc,
+        zBU_Orientation_Eligible__pc,
+        zBU_Admit_Term__pc,
+        zBU_Admit_Type_Audience__pc,
+        zBU_CareerAudience__pc,
+        zBU_EnrollmentStatusAudience__pc,
+        zBU_SchoolCollegeAudience__pc
+      FROM Account
+      WHERE IsPersonAccount = true
+      AND PersonEmail = '${email}'
+      AND zBU_BUID__pc != null
+      AND zBU_UGO_Attendee_Count__pc = 0
+      AND zBU_Orientation_Eligible__pc = true
+      AND zBU_BUID__pc IN ('${buid}')
+      AND zBU_Admit_Term__pc IN (${terms})
+      AND zBU_Admit_Type_Audience__pc = 'Freshman'
+      AND zBU_CareerAudience__pc = 'Undergraduate'
+      AND zBU_SchoolCollegeAudience__pc IN ('CAS','COM','CGS','UPAR')`
+    : `SELECT
+        hed__Chosen_Full_Name__c,
+        Email,
+        zBU_UGO_Attendee_Count__c,
+        zBU_Orientation_Eligible__c,
+        zBU_Admit_Term__c,
+        zBU_Admit_Type_Audience__c,
+        zBU_CareerAudience__c,
+        zBU_EnrollmentStatusAudience__c,
+        zBU_SchoolCollegeAudience__c
+      FROM Contact
+      WHERE Email = '${email}'
+      AND zBU_UGO_Attendee_Count__c = 0
+      AND zBU_Orientation_Eligible__c = true
+      AND zBU_Admit_Term__c IN (${terms})
+      AND zBU_Admit_Type_Audience__c = 'Freshman'
+      AND zBU_CareerAudience__c = 'Undergraduate'
+      AND zBU_SchoolCollegeAudience__c IN ('CAS','COM','CGS','UPAR')`;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     const accessToken = await getSFAccessToken();
