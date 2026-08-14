@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [ueptest, sptest]
-      # max-parallel removed → ueptest and sptest run concurrently
+        env: [ueptest, sptest, uepdevint, spdevint]
+      # max-parallel removed → all envs run concurrently
 
     env:
       BUTestPassword: ${{ secrets.BUTESTPASSWORD }}
@@ -23,6 +23,10 @@ jobs:
       SF_SPTEST_CLIENT_ID: ${{ secrets.SF_SPTEST_CLIENT_ID }}
       SF_UEPTEST_USERNAME: ${{ secrets.SF_UEPTEST_USERNAME }}
       SF_UEP_CLIENT_ID: ${{ secrets.SF_UEP_CLIENT_ID }}
+      SF_SPDEVINT_USERNAME: ${{ secrets.SF_SPDEVINT_USERNAME }}
+      SF_SPDEVINT_CLIENT_ID: ${{ secrets.SF_SPDEVINT_CLIENT_ID }}
+      SF_UEPDEVINT_USERNAME: ${{ secrets.SF_UEPDEVINT_USERNAME }}
+      SF_UEPDEVINT_CLIENT_ID: ${{ secrets.SF_UEPDEVINT_CLIENT_ID }}
       TEST_ENV: ${{ matrix.env }}
 
     steps:
@@ -43,6 +47,10 @@ jobs:
           echo "SF_SPTEST_CLIENT_ID=${{ secrets.SF_SPTEST_CLIENT_ID }}" >> .env
           echo "SF_UEPTEST_USERNAME=${{ secrets.SF_UEPTEST_USERNAME }}" >> .env
           echo "SF_UEP_CLIENT_ID=${{ secrets.SF_UEP_CLIENT_ID }}" >> .env
+          echo "SF_SPDEVINT_USERNAME=${{ secrets.SF_SPDEVINT_USERNAME }}" >> .env
+          echo "SF_SPDEVINT_CLIENT_ID=${{ secrets.SF_SPDEVINT_CLIENT_ID }}" >> .env
+          echo "SF_UEPDEVINT_USERNAME=${{ secrets.SF_UEPDEVINT_USERNAME }}" >> .env
+          echo "SF_UEPDEVINT_CLIENT_ID=${{ secrets.SF_UEPDEVINT_CLIENT_ID }}" >> .env
 
       - name: 🔑 Create server.key file
         run: echo "${{ secrets.SF_PRIVATE_KEY }}" > server.key
@@ -113,6 +121,20 @@ jobs:
           path: gh-pages-deploy/sptest
         continue-on-error: true
 
+      - name: 📥 Download uepdevint Allure report
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report-uepdevint
+          path: gh-pages-deploy/uepdevint
+        continue-on-error: true
+
+      - name: 📥 Download spdevint Allure report
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report-spdevint
+          path: gh-pages-deploy/spdevint
+        continue-on-error: true
+
       - name: 📝 Create landing page
         run: |
           cat > gh-pages-deploy/index.html <<'EOF'
@@ -124,6 +146,8 @@ jobs:
               <ul>
                 <li><a href="./ueptest/">UEPTest</a></li>
                 <li><a href="./sptest/">SPTest</a></li>
+                <li><a href="./uepdevint/">UEPDevInt</a></li>
+                <li><a href="./spdevint/">SPDevInt</a></li>
               </ul>
             </body>
           </html>

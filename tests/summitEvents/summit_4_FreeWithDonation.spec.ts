@@ -1,18 +1,23 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../utils/excelReader';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../utils/auth';
+import { createFlowState } from '../../utils/flowStateManager';
 
-const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
+const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEventWithDonation');
+
+const flow = createFlowState('summitFreeWithDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
     test('Summit Free Event Registration', async ({ page,context}) => {
 
+        flow.resetState();
+        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
@@ -61,10 +66,13 @@ test.describe('Summit Event Registration for various types', () => {
 
         });
 
+        flow.markPassed('test1');
+
     });
 
     test('Cancel the registration for Attendee', async ({ page,context }) => {
-            
+            test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+
             const summitSF = new summitEventSF(page,registerData);
     
             await test.step('Login to SalesForce', async () => {

@@ -1,16 +1,17 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { readExcelData } from '../../utils/excelReader';
-import { addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
 
-const testDataRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Registration');
+const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent');
 
 test.describe('Summit Event Registration for various types', () => {
 
     test('Summit Free Event Registration', async ({ page }) => {
 
+        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
@@ -29,6 +30,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             await selectNetworkingFormat(page, register);
+            await expect(register.donationAmount).not.toBeVisible();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, registerData);
 

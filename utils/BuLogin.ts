@@ -11,6 +11,23 @@ export async function userLoginByPassMFA(page: Page,username:string) {
   await login.buLoginName.fill(username);
   await login.buPassword.fill(process.env.BUTestPassword!);
   await login.buLoginContinue.click();
+
+  const otherOptionsVisible = await login.otherOptions
+    .waitFor({ state: 'visible', timeout: 10000 })
+    .then(() => true)
+    .catch(() => false);
+  if (otherOptionsVisible) {
+    await login.otherOptions.click();
+  }
+
+  const bypassCodeOptionVisible = await login.bypassCodeOption
+    .waitFor({ state: 'visible', timeout: 10000 })
+    .then(() => true)
+    .catch(() => false);
+  if (bypassCodeOptionVisible) {
+    await login.bypassCodeOption.click();
+  }
+
   await page.waitForLoadState('domcontentloaded');
 
   const bypassButtonVisible = await login.enterByPassCode

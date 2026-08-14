@@ -1,0 +1,764 @@
+import { getSFAccessToken } from "../sfJwtAuth";
+import { runSOQL, createRecord, updateRecord } from "../apiHelper";
+import { readExcelData } from "../excelReader";
+
+// Fields confirmed field-by-field against the "Edit BU Summit Events" layout.
+// These are the defaults used when a given field's column is absent from (or
+// blank in) a "Summit Event Creation" Excel row — put a column in the sheet
+// only for the fields that actually vary for that scenario (Free/Paid/Guest/…);
+// everything else falls back to these.
+// Name / Event_Name__c are deliberately NOT here — they're the one thing that
+// must change per scenario (FreeEvent/PaidEvent/…), so they're required
+// straight from the Excel row instead of silently falling back to a shared
+// default (which would create duplicate/ambiguous event names).
+const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
+  Event_Type__c: 'Visit',
+  Event_Status__c: 'Active',
+  Template__c: 'GeneralSLDS',
+  Event_Home_Link_Title__c: 'Event Home',
+  Feed_Registration_Button_Text__c: 'Register',
+  zBU_Currency__c: 'USD',
+  Multi_Level_Event__c: false,
+
+  Location_Type__c: 'Online',
+  Location_Title__c: 'Boston University',
+  Location_Address__c: 'Boston University',
+  Building__c: "O'Shaghnessy-Frey Library Center",
+
+  Filter_Category__c: 'Public',
+
+  Event_description__c:
+    'The BU Summit Event is a collaborative gathering designed to bring teams, leaders, and stakeholders together to share insights, discuss business strategies, and strengthen cross-functional collaboration. The event features engaging sessions, knowledge sharing, networking opportunities, and discussions focused on innovation, growth, and achieving organizational goals.',
+  Event_Short_Listing_Description__c:
+    'BU Summit Event shortlisting is conducted to identify and select the most relevant participants, sessions, and opportunities that align with the event objectives. The process ensures effective collaboration, meaningful engagement, and maximum value for attendees through structured evaluation and selection criteria.',
+  Event_Footer__c:
+    '2026 BU Summit Events. All rights reserved. Designed to encourage collaboration, innovation, and business excellence.',
+  Event_Full_Text__c: 'BU Summit Events is closed',
+
+  Display_Guest_Registration__c: true,
+  Guest_Tables_Available__c: false,
+  Guest_Max_Amount__c: 10,
+  Guest_Registration_Add_Button_Label__c: 'Register a Guest',
+  No_Guest_Registrations_Added_Message__c: 'No Guests Added',
+  Guest_Unsaved_Modal_Text__c:
+    'You have unsaved Guest information entered. Select Cancel to finish adding your guests.',
+  Guest_Unsaved_Cancel_Label__c: 'Cancel',
+  Guest_Unsaved_Continue_Label__c: 'Continue',
+
+  Guest_Registration_Title__c: 'BU Summit Event – Guest Registration',
+  Guest_Registration_Description__c: 'Guest registration for participation in the event and related activity',
+  Event_Guest_Submit_List_Label__c: 'Guest List',
+
+  Event_Confirmation_Title__c: 'BU Event Confirmation',
+  Event_Cancel_Review_Title__c: 'Cancellation',
+  Event_Submit_Title__c: 'Submit',
+
+  // Lead_matching_rules__c is deliberately omitted — leaving it unset keeps
+  // Lead matching disabled, which is required for the Contact-matching values
+  // below to pass Must_Skip_Contact_Create_to_match_Lead.
+  Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule',
+  Contact_Creation_Duplicate_Rule__c: 'Summit Events Contact Creation',
+  Custom_Metadata_Contact_Matching_Method__c: 'Admissions',
+  Contact_Matching_No_Match_Behavior__c: 'Create Contact',
+  Contact_Matching_Multiple_Match_Behavior__c: 'Match with most recently modified',
+
+  Payment_Gateway__c: 'Stripe Payment',
+
+  Display_Optional_Donation__c: true,
+  Donation_Suggested_Amount_List__c: '10\n20\n30',
+  Donation_Title__c: 'Donation for Community Support Initiatives',
+};
+
+// Instance-level fixed defaults — reusable across every event's instance.
+// Instance_Title__c / Instance_Short_Description__c are deliberately included
+// here (unlike the parent event's Name) — duplicates across instances are fine.
+const FIXED_INSTANCE_FIELDS: Record<string, any> = {
+  Active_Status__c: 'Active',
+  Instance_Title__c: 'Chess Competition',
+  Instance_Short_Description__c: 'Play Chess, win goodies',
+  Capacity_Control__c: 'Registrants plus Guests',
+  Capacity__c: 1000,
+  Instance_Time_Zone__c: 'Central Daylight Time (America/Chicago)',
+  Instance_Start_Time__c: '09:00:00.000Z',
+  Instance_End_Time__c: '17:00:00.000Z',
+  Attendee_List__c: false,
+  Private_Instance__c: false,
+};
+
+// Excel-column typing — anything not listed here is treated as plain text.
+const BOOLEAN_FIELDS = new Set([
+  'Multi_Level_Event__c',
+  'Display_Guest_Registration__c',
+  'Guest_Tables_Available__c',
+  'Display_Optional_Donation__c',
+  'Attendee_List__c',
+  'Private_Instance__c',
+]);
+const NUMBER_FIELDS = new Set(['Guest_Max_Amount__c', 'Event_Fee__c', 'Event_Fee_Additional__c', 'Capacity__c']);
+const DATE_FIELDS = new Set(['Start_Date__c', 'End_Date__c', 'Instance_Start_Date__c', 'Instance_End_Date__c']);
+
+// Columns that drive test-row selection, not Salesforce fields — stripped before create.
+const CONTROL_COLUMNS = new Set(['execute', 'Org']);
+
+// Orgs this suite is allowed to write self-heal/reconciliation changes against.
+// All 4 are sandboxes (config/environments.json) — deliberately an explicit
+// list, not "every configured env", so a future real env (e.g. an actual
+// "prod" entry) is safe-by-default and must be added here on purpose before
+// any self-heal write path can touch it.
+const SELF_HEAL_ENVS = new Set(['sptest', 'ueptest', 'spdevint', 'uepdevint']);
+
+// Call immediately before any self-heal/reconciliation PATCH. Only gates
+// writes — read-only checks (existence, diffing) always run regardless of
+// env, so a run against an unlisted env still tells you what's out of sync,
+// it just refuses to fix it.
+function assertSelfHealAllowed(context: string): void {
+  const targetEnv = process.env.TARGET_ENV;
+  if (!targetEnv || !SELF_HEAL_ENVS.has(targetEnv)) {
+    throw new Error(
+      `Self-heal blocked: TARGET_ENV "${targetEnv}" is not in the self-heal allow-list ` +
+        `(${[...SELF_HEAL_ENVS].join(', ')}). Refusing to write (${context}). ` +
+        `Add this env to SELF_HEAL_ENVS in summitEventSetupHelper.ts if that's intentional.`
+    );
+  }
+}
+
+function parseBoolean(raw: any): boolean {
+  if (typeof raw === 'boolean') return raw;
+  const normalized = String(raw).trim().toLowerCase();
+  return ['true', 'yes', 'y', '1'].includes(normalized);
+}
+
+function parseExcelDate(raw: any): string {
+  if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+
+  if (typeof raw === 'number') {
+    // Excel serial date (days since 1899-12-30)
+    const ms = Math.round((raw - 25569) * 86400 * 1000);
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  const str = String(raw).trim();
+  // Already ISO (YYYY-MM-DD)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+  // M/D/YYYY or MM/DD/YYYY
+  const match = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (match) {
+    const [, month, day, year] = match;
+    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+
+  throw new Error(`Could not parse date value "${raw}" — expected M/D/YYYY or YYYY-MM-DD`);
+}
+
+function coerceField(fieldName: string, raw: any): any {
+  if (BOOLEAN_FIELDS.has(fieldName)) return parseBoolean(raw);
+  if (NUMBER_FIELDS.has(fieldName)) return typeof raw === 'number' ? raw : parseFloat(String(raw));
+  if (DATE_FIELDS.has(fieldName)) return parseExcelDate(raw);
+  return String(raw).trim();
+}
+
+function formatDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+// Adds one calendar month, clamping day-of-month overflow (e.g. Jan 31 -> Feb 28,
+// not Mar 3) so "1 month after Start" always lands in the right month.
+function addOneMonth(date: Date): Date {
+  const result = new Date(date);
+  const day = result.getDate();
+  result.setMonth(result.getMonth() + 1);
+  if (result.getDate() !== day) result.setDate(0);
+  return result;
+}
+
+// Default date window: Start = today + 15 days, End = Start + 1 month.
+// Shared by the event (Start_Date__c/End_Date__c) and its instance
+// (Instance_Start_Date__c/Instance_End_Date__c) so they line up.
+function getDefaultDateWindow(): { start: string; end: string } {
+  const start = new Date();
+  start.setDate(start.getDate() + 15);
+  const end = addOneMonth(start);
+
+  return { start: formatDate(start), end: formatDate(end) };
+}
+
+// Reads the "Summit Event Creation" tab from summitEvents_test_data.xlsx.
+// One row per scenario (FreeEvent, PaidEvent, GuestEvent, …) — header = the
+// Summit_Events__c API field name for every column you want to control for
+// that row; anything omitted (blank cell or missing column) falls back to
+// FIXED_SUMMIT_EVENT_FIELDS. `execute` is a control column, stripped before
+// create — no Org filter here (unlike the "Summit Registration" tab): a
+// check-then-create/update against Summit_Events__c behaves the same no
+// matter which org TARGET_ENV points at, so rows aren't org-specific.
+export function getSummitEventCreationRows(): Record<string, any>[] {
+  const allRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Event Creation', false);
+  return allRows.filter((row: any) => row.execute === 'yes');
+}
+
+// Merges an Excel row over the fixed defaults, coercing each present column
+// to the right type, and drops control columns / blank cells.
+// Throws if the row has no Name — every scenario needs its own distinct name,
+// so there's no safe shared fallback for it.
+export function buildSummitEventFields(row: Record<string, any> = {}): Record<string, any> {
+  const name = row.Name;
+  if (!name || String(name).trim() === '') {
+    throw new Error('Summit Event Creation row is missing "Name" — every event row needs its own distinct name.');
+  }
+
+  const { start, end } = getDefaultDateWindow();
+  const fields: Record<string, any> = { ...FIXED_SUMMIT_EVENT_FIELDS, Start_Date__c: start, End_Date__c: end };
+
+  for (const [key, value] of Object.entries(row)) {
+    if (CONTROL_COLUMNS.has(key)) continue;
+    if (value === undefined || value === null || value === '') continue;
+    fields[key] = coerceField(key, value);
+  }
+
+  if (!fields.Event_Name__c) {
+    fields.Event_Name__c = fields.Name;
+  }
+
+  return fields;
+}
+
+// Existence check for a Summit_Events_Fee_Allocation__c by exact Name. This
+// object has no lookup back to Summit_Events__c — it's a standalone,
+// reusable "fund" record that any number of events can point their
+// Donation_Allocation_N__c at, same as a real-world donation cause (e.g.
+// "Child Support") isn't scoped to one event.
+export async function checkSummitEventFeeAllocationExists(name: string): Promise<{ Id: string; Name: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(`SELECT Id, Name FROM Summit_Events_Fee_Allocation__c`, accessToken);
+  const matched = records.find((r: any) => r.Name.toLowerCase() === name.toLowerCase());
+
+  return matched ?? null;
+}
+
+// Creates a Summit_Events_Fee_Allocation__c record — the object behind the
+// "Donation Allocation 1-5" lookups in the event's Donation Configuration
+// section. Per live describe, Name is the only field it has beyond system
+// fields (matches the "New Summit Events Fee Allocation" modal, which only
+// asks for a name). Only call this after confirming via
+// checkSummitEventFeeAllocationExists() that no matching allocation already
+// exists — see ensureSummitEventFeeAllocation() for the check-then-create
+// entry point every other caller should use instead.
+export async function createSummitEventFeeAllocation(name: string): Promise<string> {
+  const accessToken = await getSFAccessToken();
+  const id = await createRecord('Summit_Events_Fee_Allocation__c', { Name: name }, accessToken);
+
+  console.log(`✅ Created Summit_Events_Fee_Allocation__c "${name}" | Id: ${id}`);
+  return id;
+}
+
+// Check-then-create entry point for a named Fee Allocation — reuses an
+// existing record by exact name instead of minting a duplicate, so multiple
+// events sharing the same allocation name (e.g. two events both donating to
+// "Child Support") correctly share one record.
+export async function ensureSummitEventFeeAllocation(name: string): Promise<string> {
+  const existing = await checkSummitEventFeeAllocationExists(name);
+  if (existing) {
+    console.log(`Summit_Events_Fee_Allocation__c "${name}" already exists — reusing Id: ${existing.Id}`);
+    return existing.Id;
+  }
+  return createSummitEventFeeAllocation(name);
+}
+
+// The 5 Donation Allocation lookup fields, in slot order.
+const DONATION_ALLOCATION_FIELD_NAMES = [
+  'Donation_Allocation_1__c',
+  'Donation_Allocation_2__c',
+  'Donation_Allocation_3__c',
+  'Donation_Allocation_4__c',
+  'Donation_Allocation_5__c',
+];
+
+// Every donation-enabled event defaults to exactly 1 allocation, named
+// "<EventName> - Donation Allocation" (matching the single "New Summit
+// Events Fee Allocation" flow shown in the UI). Listed here are the
+// exceptions that need specific, named allocations instead — e.g. real fund
+// names like "Green Earth Campaign" (already used elsewhere in the donation
+// flow) — proving multi-allocation wiring works for at least one real
+// scenario, per user request.
+const DONATION_ALLOCATION_NAME_OVERRIDES: Record<string, string[]> = {
+  'All Features Event Automation': ['Child Support', 'Scholarship Fund'],
+  'Paid Event Automation': ['Child Support'],
+};
+
+function getDonationAllocationNames(eventName: string): string[] {
+  return DONATION_ALLOCATION_NAME_OVERRIDES[eventName] ?? [`${eventName} - Donation Allocation`];
+}
+
+// Creates a Summit_Events__c record from an Excel row (see getSummitEventCreationRows).
+// Only call this after confirming via checkSummitEventExists() that no matching
+// event already exists.
+export async function createSummitEvent(row: Record<string, any> = {}): Promise<string> {
+  const fields = buildSummitEventFields(row);
+
+  // A donation-enabled event needs at least one Fee Allocation wired into
+  // Donation_Allocation_1__c (more, for the exceptions in
+  // DONATION_ALLOCATION_NAME_OVERRIDES) — mirrors the manual "New Summit
+  // Events Fee Allocation" step in the Donation Configuration section of the
+  // event edit layout. Skipped per-slot if the row already supplies its own
+  // allocation Id there.
+  if (fields.Display_Optional_Donation__c) {
+    const allocationNames = getDonationAllocationNames(fields.Name);
+    for (let i = 0; i < allocationNames.length; i++) {
+      const fieldName = DONATION_ALLOCATION_FIELD_NAMES[i];
+      if (!fields[fieldName]) {
+        fields[fieldName] = await ensureSummitEventFeeAllocation(allocationNames[i]);
+      }
+    }
+  }
+
+  const accessToken = await getSFAccessToken();
+  const eventId = await createRecord('Summit_Events__c', fields, accessToken);
+
+  console.log(`✅ Created Summit_Events__c "${fields.Name}" | Id: ${eventId}`);
+  return eventId;
+}
+
+// Existence check, date-agnostic — step 1 of the setup flow. Exact match only
+// (not substring) — a loose match here would let an unrelated similarly-named
+// record silently mask the fact that the actual named event doesn't exist yet.
+export async function checkSummitEventExists(eventName: string): Promise<{ Id: string; Name: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
+  const matched = records.find((r: any) => r.Name.toLowerCase() === eventName.toLowerCase());
+
+  return matched ?? null;
+}
+
+// Fields worth diffing on an *existing* Summit_Events__c record. Deliberately
+// scoped down to what registration-flow assertions actually depend on (fee
+// amounts, event type/status, payment gateway, donation/guest config) rather
+// than every column on the "Edit BU Summit Events" layout — a full-schema
+// diff would flag drift on things no spec ever checks (owner, description,
+// footer text, …) and just create maintenance noise.
+const RECONCILABLE_EVENT_FIELDS = [
+  'Event_Type__c',
+  'Event_Status__c',
+  'Event_Fee__c',
+  'Event_Fee_Additional__c',
+  'Payment_Gateway__c',
+  'Display_Optional_Donation__c',
+  'Donation_Suggested_Amount_List__c',
+  'Display_Guest_Registration__c',
+  'Guest_Max_Amount__c',
+];
+
+// Type-aware equality for one field, reusing the same BOOLEAN_FIELDS/
+// NUMBER_FIELDS classification coerceField() uses so a live SF boolean/number
+// compares correctly against the Excel-row-derived expected value.
+function valuesMatch(fieldName: string, expected: any, actual: any): boolean {
+  if (BOOLEAN_FIELDS.has(fieldName)) return Boolean(expected) === Boolean(actual);
+  if (NUMBER_FIELDS.has(fieldName)) return Number(expected) === Number(actual);
+  return String(expected ?? '').trim() === String(actual ?? '').trim();
+}
+
+// Diffs the live Summit_Events__c record against what the matching Excel row
+// (merged over FIXED_SUMMIT_EVENT_FIELDS) expects, and PATCHes only the
+// fields that drifted — e.g. someone manually changed Payment_Gateway__c or
+// flipped Display_Optional_Donation__c off after the event was first created.
+// Scoped to RECONCILABLE_EVENT_FIELDS; no-ops (and skips the write entirely)
+// if nothing drifted.
+export async function reconcileSummitEventFields(event: { Id: string }, row: Record<string, any> = {}): Promise<void> {
+  const expected = buildSummitEventFields(row);
+  const accessToken = await getSFAccessToken();
+
+  const allocationNames = getDonationAllocationNames(expected.Name);
+  const allocationFieldsToCheck = DONATION_ALLOCATION_FIELD_NAMES.slice(0, allocationNames.length);
+
+  const [live] = await runSOQL(
+    `SELECT ${RECONCILABLE_EVENT_FIELDS.join(', ')}, ${allocationFieldsToCheck.join(', ')} FROM Summit_Events__c WHERE Id = '${event.Id}'`,
+    accessToken
+  );
+
+  const changes: Record<string, any> = {};
+  for (const field of RECONCILABLE_EVENT_FIELDS) {
+    if (!(field in expected)) continue; // no expected value for this row — nothing to diff
+    if (!valuesMatch(field, expected[field], live[field])) {
+      changes[field] = expected[field];
+    }
+  }
+
+  // Donation Allocation isn't diffed against a fixed expected value like the
+  // fields above — each slot's expected Id depends on whether a record with
+  // that exact name already exists, resolved (read-only, no writes yet)
+  // per slot below. A slot needs fixing unless it's already linked to the
+  // exact record matching its expected name — this catches both a missing
+  // link AND one that's set but wrong (e.g. pointing at a stray allocation
+  // instead of the shared "Child Support" record).
+  const allocationFixes: { fieldName: string; expectedName: string }[] = [];
+  if (expected.Display_Optional_Donation__c) {
+    for (let i = 0; i < allocationNames.length; i++) {
+      const fieldName = allocationFieldsToCheck[i];
+      const expectedName = allocationNames[i];
+      const existingAllocation = await checkSummitEventFeeAllocationExists(expectedName);
+      const alreadyCorrect = existingAllocation !== null && live[fieldName] === existingAllocation.Id;
+      if (!alreadyCorrect) {
+        allocationFixes.push({ fieldName, expectedName });
+      }
+    }
+  }
+
+  if (Object.keys(changes).length === 0 && allocationFixes.length === 0) {
+    console.log(`Summit_Events__c ${event.Id} already matches expected fields — no reconciliation needed.`);
+    return;
+  }
+
+  assertSelfHealAllowed(`update Summit_Events__c ${event.Id}`);
+
+  for (const { fieldName, expectedName } of allocationFixes) {
+    changes[fieldName] = await ensureSummitEventFeeAllocation(expectedName);
+  }
+
+  await updateRecord('Summit_Events__c', event.Id, changes, accessToken);
+  console.log(`🔧 Reconciled Summit_Events__c ${event.Id} — updated: ${Object.keys(changes).join(', ')}`);
+}
+
+// Only these are real Summit_Events_Instance__c fields — the same row object
+// passed in also carries event-level columns (Display_Guest_Registration__c,
+// Event_Fee__c, College__c, …), which must NOT be copied onto the instance.
+const INSTANCE_FIELD_NAMES = new Set([
+  ...Object.keys(FIXED_INSTANCE_FIELDS),
+  'Instance_Start_Date__c',
+  'Instance_End_Date__c',
+]);
+
+// Merges an Excel row over the fixed instance defaults, ignoring any column
+// that isn't a real instance field (see INSTANCE_FIELD_NAMES above — the row
+// is shared with the parent event and carries plenty of fields that don't
+// exist on Summit_Events_Instance__c). Event__c is set from the parent
+// event's Id, not from the row — it's a Salesforce Id, not something to
+// hand-type into a spreadsheet.
+export function buildSummitEventInstanceFields(eventId: string, row: Record<string, any> = {}): Record<string, any> {
+  if (!eventId || String(eventId).trim() === '') {
+    throw new Error('buildSummitEventInstanceFields requires the parent Summit_Events__c Id.');
+  }
+
+  const { start, end } = getDefaultDateWindow();
+  const fields: Record<string, any> = {
+    ...FIXED_INSTANCE_FIELDS,
+    Instance_Start_Date__c: start,
+    Instance_End_Date__c: end,
+  };
+
+  for (const [key, value] of Object.entries(row)) {
+    if (!INSTANCE_FIELD_NAMES.has(key)) continue;
+    if (value === undefined || value === null || value === '') continue;
+    fields[key] = coerceField(key, value);
+  }
+
+  fields.Event__c = eventId;
+  return fields;
+}
+
+// Creates a Summit_Events_Instance__c linked to the given event. An event
+// needs at least one Active instance to actually be visible/registerable —
+// call this right after createSummitEvent() (or after confirming via
+// checkSummitEventInstanceExists() that the event has no instance yet).
+export async function createSummitEventInstance(eventId: string, row: Record<string, any> = {}): Promise<string> {
+  const fields = buildSummitEventInstanceFields(eventId, row);
+  const accessToken = await getSFAccessToken();
+  const instanceId = await createRecord('Summit_Events_Instance__c', fields, accessToken);
+
+  console.log(`✅ Created Summit_Events_Instance__c for Event ${eventId} | Id: ${instanceId}`);
+  return instanceId;
+}
+
+// Existence check for the instance side — step 1 equivalent for Summit_Events_Instance__c.
+export async function checkSummitEventInstanceExists(
+  eventId: string
+): Promise<{ Id: string; Active_Status__c: string; Instance_Start_Date__c: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(
+    `SELECT Id, Active_Status__c, Instance_Start_Date__c
+     FROM Summit_Events_Instance__c
+     WHERE Event__c = '${eventId}'
+     ORDER BY Instance_Start_Date__c DESC
+     LIMIT 1`,
+    accessToken
+  );
+
+  return records[0] ?? null;
+}
+
+// Instance fields worth diffing on an *existing* record — same scoping
+// rationale as RECONCILABLE_EVENT_FIELDS. Dates are handled separately below
+// (self-healed on staleness, not diffed against a fixed expected value —
+// there is no "correct" static date, only "not stale").
+const RECONCILABLE_INSTANCE_FIELDS = ['Active_Status__c', 'Capacity__c', 'Capacity_Control__c'];
+
+// Diffs the live Summit_Events_Instance__c against expected field values and
+// self-heals its dates if they've gone stale, PATCHing only what's actually
+// wrong:
+//  - RECONCILABLE_INSTANCE_FIELDS drifted from the Excel row/defaults (e.g.
+//    someone flipped Active_Status__c or changed Capacity__c by hand), and/or
+//  - Instance_Start_Date__c is no longer in the future, in which case a fresh
+//    Start/End window is computed (same getDefaultDateWindow() used at create
+//    time) rather than trusting whatever static date it was created with —
+//    any static date eventually goes stale. When dates are healed, the parent
+//    event's own Start_Date__c/End_Date__c are re-synced to match, since the
+//    two are meant to always line up.
+export async function reconcileSummitEventInstanceFields(
+  eventId: string,
+  instanceId: string,
+  row: Record<string, any> = {}
+): Promise<void> {
+  const accessToken = await getSFAccessToken();
+
+  const fieldList = [...RECONCILABLE_INSTANCE_FIELDS, 'Instance_Start_Date__c', 'Instance_End_Date__c'].join(', ');
+  const [live] = await runSOQL(
+    `SELECT ${fieldList} FROM Summit_Events_Instance__c WHERE Id = '${instanceId}'`,
+    accessToken
+  );
+
+  const changes: Record<string, any> = {};
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (!live.Instance_Start_Date__c || live.Instance_Start_Date__c < todayStr) {
+    const { start, end } = getDefaultDateWindow();
+    changes.Instance_Start_Date__c = start;
+    changes.Instance_End_Date__c = end;
+  }
+
+  const expected = buildSummitEventInstanceFields(eventId, row);
+  for (const field of RECONCILABLE_INSTANCE_FIELDS) {
+    if (!(field in expected)) continue;
+    if (!valuesMatch(field, expected[field], live[field])) {
+      changes[field] = expected[field];
+    }
+  }
+
+  if (Object.keys(changes).length === 0) {
+    console.log(`Summit_Events_Instance__c ${instanceId} already matches expected fields — no reconciliation needed.`);
+    return;
+  }
+
+  assertSelfHealAllowed(`update Summit_Events_Instance__c ${instanceId}`);
+  await updateRecord('Summit_Events_Instance__c', instanceId, changes, accessToken);
+  console.log(`🔧 Reconciled Summit_Events_Instance__c ${instanceId} — updated: ${Object.keys(changes).join(', ')}`);
+
+  if (changes.Instance_Start_Date__c) {
+    assertSelfHealAllowed(`update Summit_Events__c ${eventId} dates`);
+    await updateRecord(
+      'Summit_Events__c',
+      eventId,
+      { Start_Date__c: changes.Instance_Start_Date__c, End_Date__c: changes.Instance_End_Date__c },
+      accessToken
+    );
+    console.log(`🔧 Synced Summit_Events__c ${eventId} Start_Date__c/End_Date__c to match healed instance dates.`);
+  }
+}
+
+// The two questions every guest-enabled event needs, asked of the Guest
+// registrant type. Fixed/reusable across events, same as Instance_Title__c —
+// duplicates across events are fine, only Event__c differs.
+const GUEST_QUESTIONS: Record<string, any>[] = [
+  {
+    Name: 'Guest First Name',
+    Question_Field_Type__c: 'Textbox',
+    Question_Label__c: 'First Name',
+    Registrant_Type__c: 'Guest',
+    Required__c: true,
+    Is_Visible__c: true,
+    Map_to_Field__c: 'Registrant_First_Name__c',
+  },
+  {
+    Name: 'Guest Last Name',
+    Question_Field_Type__c: 'Textbox',
+    Question_Label__c: 'Last Name',
+    Registrant_Type__c: 'Guest',
+    Required__c: true,
+    Is_Visible__c: true,
+    Map_to_Field__c: 'Registrant_Last_Name__c',
+  },
+];
+
+// Existence check for one named question on a given event. Exact match on
+// Name, same reasoning as checkSummitEventExists.
+export async function checkSummitEventQuestionExists(
+  eventId: string,
+  questionName: string
+): Promise<{ Id: string; Name: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(
+    `SELECT Id, Name FROM Summit_Events_Question__c WHERE Event__c = '${eventId}'`,
+    accessToken
+  );
+  const matched = records.find((r: any) => r.Name.toLowerCase() === questionName.toLowerCase());
+
+  return matched ?? null;
+}
+
+export async function createSummitEventQuestion(
+  eventId: string,
+  question: Record<string, any>
+): Promise<string> {
+  if (!eventId || String(eventId).trim() === '') {
+    throw new Error('createSummitEventQuestion requires the parent Summit_Events__c Id.');
+  }
+
+  const fields: Record<string, any> = { ...question, Event__c: eventId };
+  const accessToken = await getSFAccessToken();
+  const questionId = await createRecord('Summit_Events_Question__c', fields, accessToken);
+
+  console.log(`✅ Created Summit_Events_Question__c "${fields.Name}" for Event ${eventId} | Id: ${questionId}`);
+  return questionId;
+}
+
+// Ensures both Guest questions exist on the given event — call this for any
+// event whose Display_Guest_Registration__c is true. Idempotent: skips
+// whichever of the two already exists.
+export async function ensureGuestQuestions(eventId: string): Promise<string[]> {
+  const ids: string[] = [];
+
+  for (const question of GUEST_QUESTIONS) {
+    const existing = await checkSummitEventQuestionExists(eventId, question.Name);
+    if (existing) {
+      console.log(`Question "${question.Name}" already exists for Event ${eventId} — skipping.`);
+      ids.push(existing.Id);
+      continue;
+    }
+    ids.push(await createSummitEventQuestion(eventId, question));
+  }
+
+  return ids;
+}
+
+// The appointments available on the event. "Financial Aid" and "Academic
+// Advisor Meeting" are the two the allEventFeatures registration scenario
+// actually selects by exact visible text (appointmentCheckBox:
+// 'Financial Aid|Academic Advisor Meeting' in the Summit Registration tab) —
+// Title__c is the only free-text field on this object, so it's set to the
+// literal checkbox text the UI selector matches on. "Appointment 1" (Faculty
+// Visit) is a 3rd option added as available inventory only, matching the
+// user's AT-0000 reference record — nothing in the registration/selection
+// code references it, so it doesn't change what any test actually picks.
+const EVENT_APPOINTMENTS: Record<string, any>[] = [
+  {
+    Title__c: 'Financial Aid',
+    Appointment_Category__c: 'Financial Aid Visit',
+    Appointment_Type__c: 'Financial Aid Counselor',
+    Appointment_Type_Status__c: 'Active',
+    Sort_Order__c: 99,
+  },
+  {
+    Title__c: 'Academic Advisor Meeting',
+    Appointment_Type_Status__c: 'Active',
+    Sort_Order__c: 99,
+  },
+  {
+    Title__c: 'Appointment 1',
+    Appointment_Category__c: 'Faculty Visit',
+    Appointment_Type_Status__c: 'Active',
+    Sort_Order__c: 99,
+    zBU_Start_Time__c: '11:00:00.000Z',
+    zBU_End_Time__c: '16:00:00.000Z',
+  },
+];
+
+// Existence check for one named appointment on a given event. Note this
+// object's parent-event lookup is Summit_Events__c, NOT Event__c — different
+// from Summit_Events_Instance__c and Summit_Events_Question__c.
+export async function checkSummitEventAppointmentExists(
+  eventId: string,
+  title: string
+): Promise<{ Id: string; Title__c: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(
+    `SELECT Id, Title__c FROM Summit_Events_Appointment_Type__c WHERE Summit_Events__c = '${eventId}'`,
+    accessToken
+  );
+  const matched = records.find((r: any) => r.Title__c?.toLowerCase() === title.toLowerCase());
+
+  return matched ?? null;
+}
+
+export async function createSummitEventAppointment(
+  eventId: string,
+  appointment: Record<string, any>
+): Promise<string> {
+  if (!eventId || String(eventId).trim() === '') {
+    throw new Error('createSummitEventAppointment requires the parent Summit_Events__c Id.');
+  }
+
+  const fields: Record<string, any> = { ...appointment, Summit_Events__c: eventId };
+  const accessToken = await getSFAccessToken();
+  const appointmentId = await createRecord('Summit_Events_Appointment_Type__c', fields, accessToken);
+
+  console.log(`✅ Created Summit_Events_Appointment_Type__c "${fields.Title__c}" for Event ${eventId} | Id: ${appointmentId}`);
+  return appointmentId;
+}
+
+// Ensures both appointments (Financial Aid, Academic Advisor Meeting) exist on
+// the given event. Idempotent: skips whichever already exists by Title__c.
+export async function ensureEventAppointments(eventId: string): Promise<string[]> {
+  const ids: string[] = [];
+
+  for (const appointment of EVENT_APPOINTMENTS) {
+    const existing = await checkSummitEventAppointmentExists(eventId, appointment.Title__c);
+    if (existing) {
+      console.log(`Appointment "${appointment.Title__c}" already exists for Event ${eventId} — skipping.`);
+      ids.push(existing.Id);
+      continue;
+    }
+    ids.push(await createSummitEventAppointment(eventId, appointment));
+  }
+
+  return ids;
+}
+
+// One-call setup entry point for a spec file: given the EventName a
+// registration row references, makes sure that event + at least one Active
+// instance exist in the backend and match what the "Summit Event Creation"
+// row expects — creating them from that row if they don't exist yet, or
+// reconciling (diffing + PATCHing drifted fields, self-healing stale dates)
+// if they already do — and, only when that row's Display_Guest_Registration__c
+// is true, its 2 Guest questions too. Every step underneath is
+// check-then-create-or-reconcile, so this is safe to call on every run: a
+// no-op once the event already matches, real setup/healing otherwise.
+// Reconciliation writes are gated by SELF_HEAL_ENVS — see
+// assertSelfHealAllowed. Call this before navigating to the events page, so a
+// freshly-created or freshly-healed event is already there when the page loads.
+export async function ensureSummitEventReady(eventName: string | undefined): Promise<string | null> {
+  if (!eventName || String(eventName).trim() === '') {
+    console.log('ensureSummitEventReady called without an eventName — skipping backend setup.');
+    return null;
+  }
+
+  const rows = getSummitEventCreationRows();
+  const row = rows.find((r: any) => r.Name === eventName);
+
+  if (!row) {
+    console.log(`No "Summit Event Creation" row found for "${eventName}" — skipping backend setup.`);
+    return null;
+  }
+
+  let event = await checkSummitEventExists(row.Name);
+  if (!event) {
+    const eventId = await createSummitEvent(row);
+    event = { Id: eventId, Name: row.Name };
+  } else {
+    await reconcileSummitEventFields(event, row);
+  }
+
+  const existingInstance = await checkSummitEventInstanceExists(event.Id);
+  if (!existingInstance) {
+    await createSummitEventInstance(event.Id, row);
+  } else {
+    await reconcileSummitEventInstanceFields(event.Id, existingInstance.Id, row);
+  }
+
+  if (String(row.Display_Guest_Registration__c).toUpperCase() === 'TRUE') {
+    await ensureGuestQuestions(event.Id);
+  }
+
+  return event.Id;
+}

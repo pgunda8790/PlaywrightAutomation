@@ -10,6 +10,10 @@ export class summitEventSF {
   printableView: Locator;
   all: Locator;
   summitEventRegistration: Locator;
+  summitEventsInstancesPanel: Locator;
+  summitEventsQuestionsPanel: Locator;
+  summitEventsAppointmentTypesPanel: Locator;
+  summitEventsRegistrationsPanel: Locator;
   editRegistrationStatus: Locator;
   registrationStatusField:Locator;
   cancelledStatusValue: Locator;
@@ -29,6 +33,18 @@ export class summitEventSF {
     this.all = page.locator("//span[@title='All']");
     this.printableView = page.locator("//div[@title='Printable View']");
     this.summitEventRegistration = page.locator("//slot[contains(text(),'Summit Events Registrations')]/ancestor::a");
+    // Right-panel related-list cards render their header as
+    // <h2 class="slds-card__header-title">Label\n(Count)</h2> — label and
+    // count are separate child nodes, so a plain XPath text() match (like
+    // summitEventRegistration above) only catches the "Related List Quick
+    // Links" bar higher up the page, which renders "Label (Count)" as one
+    // combined text node instead. hasText matches against full innerText
+    // across child nodes, so it correctly finds the actual card header
+    // instead. Live-verified each resolves to exactly 1 element.
+    this.summitEventsInstancesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Instances' });
+    this.summitEventsQuestionsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Questions' });
+    this.summitEventsAppointmentTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Appointment Types' });
+    this.summitEventsRegistrationsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Registrations' });
     this.editRegistrationStatus=page.locator("//button[@title='Edit Status']"); 
     this.registrationStatusField=page.locator("//button[@aria-label='Status']");
     this.cancelledStatusValue=page.locator("//lightning-base-combobox-item[@data-value='Cancelled']");

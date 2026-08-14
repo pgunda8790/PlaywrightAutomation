@@ -6,12 +6,16 @@ import axios from 'axios';
 const CLIENT_ID_MAP: Record<string, string | undefined> = {
   sptest: process.env.SF_SPTEST_CLIENT_ID,
   ueptest: process.env.SF_UEP_CLIENT_ID,
+  spdevint: process.env.SF_SPDEVINT_CLIENT_ID,
+  uepdevint: process.env.SF_UEPDEVINT_CLIENT_ID,
 };
 
 // Maps TARGET_ENV values (from environments.json) to their .env username var
 const USERNAME_MAP: Record<string, string | undefined> = {
   sptest: process.env.SF_SPTEST_USERNAME,
   ueptest: process.env.SF_UEPTEST_USERNAME,
+  spdevint: process.env.SF_SPDEVINT_USERNAME,
+  uepdevint: process.env.SF_UEPDEVINT_USERNAME,
 };
 
 function getClientId(): string {

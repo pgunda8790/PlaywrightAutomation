@@ -235,15 +235,21 @@ npx playwright install --with-deps chromium
 Create a `.env` file in the project root:
 
 ```env
-# Salesforce JWT OAuth
-SF_CLIENT_ID=<your-connected-app-client-id>
-SF_USERNAME=<salesforce-service-account-username>
+# Salesforce JWT OAuth (per sandbox)
+SF_SPTEST_USERNAME=<sptest-service-account-username>
+SF_SPTEST_CLIENT_ID=<sptest-connected-app-client-id>
+SF_UEPTEST_USERNAME=<ueptest-service-account-username>
+SF_UEP_CLIENT_ID=<ueptest-connected-app-client-id>
+SF_SPDEVINT_USERNAME=<spdevint-service-account-username>
+SF_SPDEVINT_CLIENT_ID=<spdevint-connected-app-client-id>
+SF_UEPDEVINT_USERNAME=<uepdevint-service-account-username>
+SF_UEPDEVINT_CLIENT_ID=<uepdevint-connected-app-client-id>
 
 # BU Portal credentials
 BUTestPassword=<student-portal-password>
 BUPasscode=<mfa-bypass-passcode>
 
-# Target sandbox (sptest or ueptest — defaults to sptest)
+# Target sandbox (sptest, ueptest, spdevint, or uepdevint — defaults to sptest)
 TEST_ENV=sptest
 ```
 
@@ -253,6 +259,8 @@ Environment URLs are resolved from [config/environments.json](config/environment
 |---|---|---|
 | `sptest` | `bostonuniversity-b--sptest.sandbox.my.salesforce.com` | `bostonuniversity-b--sptest.sandbox.my.site.com/MyBU/s/` |
 | `ueptest` | `bostonuniversity-b--ueptest.sandbox.my.salesforce.com` | `bostonuniversity-b--ueptest.sandbox.my.site.com/MyBU/s/` |
+| `spdevint` | `bostonuniversity-b--spdevint.sandbox.my.salesforce.com` | `bostonuniversity-b--spdevint.sandbox.my.site.com/MyBU/s/` |
+| `uepdevint` | `bostonuniversity-b--uepdevint.sandbox.my.salesforce.com` | `bostonuniversity-b--uepdevint.sandbox.my.site.com/MyBU/s/` |
 
 ---
 
@@ -274,6 +282,8 @@ npx playwright test tests/orientationSmoke/orientationAdmin.spec.ts
 
 # Target a different environment
 TEST_ENV=ueptest npx playwright test
+TEST_ENV=spdevint npx playwright test
+TEST_ENV=uepdevint npx playwright test
 
 # Run with Allure report generation
 npm run test:allure
