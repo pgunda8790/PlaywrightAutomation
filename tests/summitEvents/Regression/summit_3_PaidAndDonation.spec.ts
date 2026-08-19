@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { loginSF } from '../../utils/auth';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidAndDonationEvent');
@@ -13,9 +13,12 @@ test.describe('Summit Event Registration for various types', () => {
 
 let evrValue: string="";
 
-    test('Summit Paid Event Registration', async ({ page }) => {
-
+    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
         await ensureSummitEventReady(registerData?.EventName);
+    });
+
+    test('[UEP-SUMMIT-29][UEP-SUMMIT-55]Summit Paid Event Registration', async ({ page }) => {
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
@@ -40,7 +43,7 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+           // await selectNetworkingFormat(page, register);
            
 
         });
@@ -51,7 +54,7 @@ let evrValue: string="";
             await register.nextButton.click();
         });
 
-        await test.step('Verify the Payment Page', async () => {
+        await test.step('[UEP-SUMMIT-29] Verify the Payment Page', async () => {
 
             await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.paymentStep).toBeVisible();
@@ -89,7 +92,7 @@ let evrValue: string="";
 
         });
 
-        await test.step('Verify Summit Events Fee and Payment records', async () => {
+        await test.step('[UEP-SUMMIT-55] Verify Summit Events Fee and Payment records', async () => {
 
             const feeAndPaymentCreated = await verifySummitEventFeeAndPayment(registerData);
             expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);

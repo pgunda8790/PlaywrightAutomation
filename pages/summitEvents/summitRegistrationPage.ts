@@ -16,6 +16,7 @@ export class summitRegistrationPage
   dropdownButton:Locator;
   groupDiscussion:Locator;
   nextButton:Locator;
+  backButton:Locator;
   eventConfirmationMessage:Locator;
   appointmentStep:Locator;
   noOfGuests:Locator;
@@ -28,6 +29,7 @@ export class summitRegistrationPage
   donationCommunity:Locator
   donationDropdown: Locator;
   fundCampaign:Locator;
+  childSupportAllocation:Locator;
   donationAmount: Locator;
   paymentStep: Locator;
   paymentDue: Locator;
@@ -44,6 +46,7 @@ export class summitRegistrationPage
   lastNameError: Locator;
   emailError: Locator;
   otherDonation: Locator;
+  customDonationInput: Locator;
   cardNumberError: Locator;
   expiryDateError: Locator;
   cvcError: Locator;
@@ -54,6 +57,18 @@ export class summitRegistrationPage
   previousMonthButton:Locator;
   nextMonthButton:Locator;
   monthYearHeading:Locator;
+  description:Locator;
+
+  //Filter bar Locators
+  alumniFilterPill:Locator;
+  applyFilterButton:Locator;
+  clearFilterButton:Locator;
+
+  //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum) — filters
+  //live under a "Group" dropdown and apply immediately on click, no Apply button
+  groupFilterButton:Locator;
+  alumniGroupFilter:Locator;
+  publicGroupFilter:Locator;
 
 
  
@@ -69,12 +84,14 @@ export class summitRegistrationPage
     this.eventMonth=this.eventCard.locator("//span[@class='summit-events-date-month']");
     this.eventDate=this.eventCard.locator("//span[@class='summit-events-date-day']");
     this.eventYear=this.eventCard.locator("//span[@class='summit-events-date-year']");
+    this.description=this.eventCard.locator("//p[@class='summit-events-event-description']"); 
     this.firstName=page.locator("//label[text()='First Name']/following-sibling::div//input");
     this.lastName=page.locator("//label[text()='Last Name']/following-sibling::div//input");
     this.email=page.locator("//label[text()='Email']/following-sibling::div//input");
     this.dropdownButton=page.locator("//label[text()='What is your preferred networking format?']/parent::span//following-sibling::div//button");
     this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
     this.nextButton=page.locator("//button[text()='Next']");
+    this.backButton=page.locator("//Button[normalize-space()='Back']");
     this.eventConfirmationMessage=page.locator("//h1[text()='BU Event Confirmation']");
     this.firstNameError = page.locator("//div[span[text()='First Name'] and normalize-space(text())='Complete this field.']")
     this.lastNameError = page.locator("//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']")
@@ -85,6 +102,16 @@ export class summitRegistrationPage
     this.previousMonthButton=page.locator("//button[@aria-label='Previous month']");
     this.nextMonthButton=page.locator("//button[@aria-label='Next month']");
     this.monthYearHeading=page.locator("//h2[@class='se-month-title']");
+
+    //Filter bar Locators
+    this.alumniFilterPill=page.locator("//span[normalize-space()='Alumni']");
+    this.applyFilterButton=page.locator("//button[normalize-space()='Apply']");
+    this.clearFilterButton=page.locator("//button[normalize-space()='Clear']");
+
+    //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum)
+    this.groupFilterButton=page.locator("//button[@title='Group']");
+    this.alumniGroupFilter=page.locator("//input[@value='Alumni']");
+    this.publicGroupFilter=page.locator("//input[@value='Public']");
 
     //Appointment Locators
 
@@ -106,8 +133,10 @@ export class summitRegistrationPage
     this.donationCommunity = page.locator("//p[contains(normalize-space(),'Donation for Community')]");
     this.donationDropdown= page.getByRole('combobox', { name: 'Donation Fund' });
     this.fundCampaign=page.getByText('Green Earth Campaign');
+    this.childSupportAllocation=page.locator("//span[@title='Child Support']");
     this.donationAmount=page.locator(`//button[contains(@class,'se-btn se-donation-amt')and text()='$${registerData.donationFeeToAdd}']`);
     this.otherDonation=page.locator("//button[normalize-space(text())='Other']");
+    this.customDonationInput=page.locator("//label[normalize-space()='Donation Amount']/following-sibling::div/input");
 
    //Payment Locators
     this.paymentStep=page.locator("//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']");

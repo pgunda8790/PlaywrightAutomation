@@ -7,6 +7,9 @@ dotenv.config();
 type EnvName = keyof typeof environments;
 
 const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
+//sptest
+//ueptest
+//uepdevint
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {

@@ -14,6 +14,17 @@ export function getSummitRegistrationRows() {
   return allRows.filter((row: any) => row.execute === 'yes');
 }
 
+// Inserts a yyyyMMdd_HHmmss run stamp before the "@" so every execution
+// registers a brand-new email — no counter file to keep in sync between
+// local and CI/CD, and nothing that can collide on rerun/retry.
+export function makeUniqueEmail(baseEmail: string): string {
+  const [localPart, domain] = baseEmail.trim().split('@');
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `${localPart}_${stamp}@${domain}`;
+}
+
 const POLL_INTERVAL_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MONTH_ABBREVIATIONS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
@@ -173,7 +184,7 @@ export async function handleAlreadyRegisteredError(page: Page, register: summitR
 }
 
 export async function verifyRegistration(registerData: any) {
-  if (!registerData?.Email || !registerData?.FirstName || !registerData?.LastName) {
+  if (!registerData?.Email || !registerData?.FirstName || !registerData?.LastName || !registerData?.EventName) {
     console.error("verifyRegistration called with incomplete data:", registerData);
     return false;
   }
@@ -181,6 +192,7 @@ export async function verifyRegistration(registerData: any) {
   const email     = registerData.Email.trim().toLowerCase();
   const firstName = registerData.FirstName.trim();
   const lastName  = registerData.LastName.trim();
+  const eventName = registerData.EventName.trim();
 
   const query = `
     SELECT Status__c, Registrant_Email__c, Registrant_First_Name__c, Registrant_Last_Name__c, Event_Name__c
@@ -211,12 +223,16 @@ export async function verifyRegistration(registerData: any) {
 
   const record = result[0];
 
-  // Check each field individually and log exactly what doesn't match
+  // Check each field individually and log exactly what doesn't match.
+  // eventName uses the same "contains" semantics as verifyEventAvailabilityAndDate
+  // (registerData.EventName is a keyword, e.g. "Free Event", while the real
+  // Summit_Events__c.Name / Event_Name__c can be a longer variant like "Free Event Automation").
   const checks = {
     status:    { pass: record.Status__c === 'Registered',                                    expected: 'Registered',  received: record.Status__c },
     email:     { pass: record.Registrant_Email__c?.toLowerCase().trim() === email,           expected: email,         received: record.Registrant_Email__c },
     firstName: { pass: record.Registrant_First_Name__c?.trim() === firstName,               expected: firstName,     received: record.Registrant_First_Name__c },
     lastName:  { pass: record.Registrant_Last_Name__c?.trim() === lastName,                 expected: lastName,      received: record.Registrant_Last_Name__c },
+    eventName: { pass: !!record.Event_Name__c?.toLowerCase().includes(eventName.toLowerCase()), expected: `contains "${eventName}"`, received: record.Event_Name__c },
   };
 
   const failed = Object.entries(checks).filter(([_, v]) => !v.pass);
@@ -266,6 +282,45 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   await expect(page.getByRole("heading", { name: matchedEvent.Name, exact: false })).toBeVisible();
 }
 
+// UEP-SUMMIT UI update: ueptest (backed by the uepdevsum sandbox) moved the
+// Alumni/Public filter pills under a "Group" dropdown, and filters apply
+// immediately on click — no Apply button. sptest still uses the old pill +
+// Apply flow. Branch on TARGET_ENV rather than detecting the UI at runtime,
+// matching the existing env-gating pattern in summitEventSetupHelper.ts.
+//
+// Scope: only the filter-bar scenario (UEP-SUMMIT-34) exercises this Group
+// dropdown behavior, so applyAlumniFilter/usesNewFilterUI are only called
+// from that test — other ueptest tests are unaffected by this branch.
+const NEW_FILTER_UI_ENVS = new Set(['ueptest']);
+
+export function usesNewFilterUI(): boolean {
+  return NEW_FILTER_UI_ENVS.has(process.env.TARGET_ENV ?? '');
+}
+
+export async function applyAlumniFilter(register: summitRegistrationPage) {
+  if (usesNewFilterUI()) {
+    await register.groupFilterButton.click();
+    await register.alumniGroupFilter.click();
+    return;
+  }
+
+  await register.alumniFilterPill.click();
+  await register.applyFilterButton.click();
+}
+
+// New-UI only (see applyAlumniFilter above) — the Group dropdown is a
+// multi-select checklist, so switching to Public first unchecks Alumni
+// (left checked by applyAlumniFilter) to avoid stacking both filters.
+export async function applyPublicFilter(register: summitRegistrationPage) {
+  await register.groupFilterButton.click();
+
+  if (await register.alumniGroupFilter.isChecked().catch(() => false)) {
+    await register.alumniGroupFilter.click();
+  }
+
+  await register.publicGroupFilter.click();
+}
+
 // Opens the "preferred networking format" combobox and selects "Group Discussions".
 // Retries the click if the option didn't render in time (the dropdown occasionally
 // closes again before the option list finishes rendering).
@@ -312,7 +367,7 @@ export async function addGuests(page: Page, registerData: any) {
   const guests = registerData.GuestDetails.split('|').map((g: string) => g.trim());
 
   for (let i = 0; i < guests.length; i++) {
-    const [firstName, lastName, phone] = guests[i].split(',').map((f: string) => f.trim());
+    const [firstName, lastName, phone, relationship] = guests[i].split(',').map((f: string) => f.trim());
     const guestNumber = i + 1;
     const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
 
@@ -327,10 +382,54 @@ export async function addGuests(page: Page, registerData: any) {
     }
 
     if (phone) {
-      await guestCard.locator(`//label[normalize-space(text())='Guest Phone']/following-sibling::div//input`).fill(phone);
-      console.log(`Guest ${guestNumber} Phone: ${phone}`);
+      // No "Guest Phone" question is configured in GUEST_QUESTIONS, so this
+      // field doesn't render on every event — probe with a bounded wait
+      // instead of an unbounded fill() that hangs until the test timeout.
+      const guestPhoneInput = guestCard.locator(`//label[normalize-space(text())='Guest Phone']/following-sibling::div//input`);
+      const guestPhoneVisible = await guestPhoneInput.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
+      if (guestPhoneVisible) {
+        await guestPhoneInput.fill(phone);
+        console.log(`Guest ${guestNumber} Phone: ${phone}`);
+      } else {
+        console.log(`Guest Phone field not present for Guest ${guestNumber}, skipping...`);
+      }
     } else {
       console.log(`Phone not provided for Guest ${guestNumber}, skipping...`);
+    }
+
+    // [Summit 48.1] Relationship to Registrant — same lightning-base-combobox
+    // pattern as "Number of Guests" (see totalGuests above): target the
+    // button by its aria-label and the option by its own normalize-space()
+    // text, not a nested span — matching text inside the wrong shadow layer
+    // is what silently breaks this control.
+    //
+    // The button's first click right after the First/Last Name fields
+    // re-render (from being filled above) is reliably swallowed — the
+    // dropdown never opens (aria-expanded stays false) — while a second
+    // click opens it every time. Retry instead of a single fire-and-forget
+    // click.
+    if (relationship) {
+      const relationshipButton = guestCard.locator(`//button[@aria-label='Relationship to registrant']`);
+      // Scoped to guestCard, not page — with 2+ guests, each combobox carries
+      // its own full option set in the DOM (hidden until expanded), so an
+      // unscoped page-wide lookup can match another guest's collapsed
+      // instance first and report false negatives on isVisible().
+      const relationshipOption = guestCard.locator(`//lightning-base-combobox-item[normalize-space()='${relationship}']`);
+
+      let opened = false;
+      for (let attempt = 1; attempt <= 5 && !opened; attempt++) {
+        await relationshipButton.click();
+        opened = await relationshipOption.first().isVisible({ timeout: 1500 }).catch(() => false);
+        if (!opened) await page.waitForTimeout(300);
+      }
+      if (!opened) {
+        throw new Error(`Guest ${guestNumber}: "Relationship to registrant" dropdown never opened after 5 attempts`);
+      }
+
+      await relationshipOption.click();
+      console.log(`Guest ${guestNumber} Relationship: ${relationship}`);
+    } else {
+      console.log(`Relationship not provided for Guest ${guestNumber}, skipping...`);
     }
   }
 }
@@ -452,6 +551,34 @@ export async function checkPersonAccountExists(
   return { exists: !!match, accountId: match?.accountId ?? null, rule: match?.rule ?? null };
 }
 
+// Standalone duplicate guard: fails if more than one Person Account exists
+// for the given email. Shared by verifyPersonAccountCreatedOrTagged and
+// verifyRegistrationLinkedToExistingPersonAccount, and callable directly from
+// a test step when the duplicate check itself is what's being verified.
+export async function verifyNoDuplicatePersonAccountsForEmail(email: string): Promise<boolean> {
+  const accessToken = await getSFAccessToken();
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const accounts = await runSOQL(
+    `SELECT Id, FirstName, LastName, PersonEmail, CreatedDate
+     FROM Account
+     WHERE IsPersonAccount = true AND PersonEmail = '${normalizedEmail}'
+     ORDER BY CreatedDate ASC`,
+    accessToken
+  );
+
+  if (accounts.length > 1) {
+    console.error(`❌ Duplicate Person Accounts found for ${normalizedEmail} — Total: ${accounts.length}`);
+    accounts.forEach((a: any, i: number) =>
+      console.error(`  Duplicate ${i + 1}: Id=${a.Id} | Name=${a.FirstName} ${a.LastName} | CreatedDate=${a.CreatedDate}`)
+    );
+    return false;
+  }
+
+  console.log(`✅ No duplicate Person Accounts for ${normalizedEmail} — Total: ${accounts.length}`);
+  return true;
+}
+
 // Run AFTER registration. Summit_Events_Registration__c.Contact__c still
 // points at Contact (schema unchanged by EDF) — but under Person Accounts
 // every real person's Contact is the synthetic record sitting behind an
@@ -519,20 +646,7 @@ export async function verifyPersonAccountCreatedOrTagged(
   }
 
   // 3. Check for duplicate Person Accounts for this email
-  const duplicateQuery = `
-    SELECT Id, FirstName, PersonEmail, CreatedDate
-    FROM Account
-    WHERE IsPersonAccount = true AND PersonEmail = '${email}'
-    ORDER BY CreatedDate ASC
-  `;
-
-  const allAccounts = await runSOQL(duplicateQuery, accessToken);
-
-  if (allAccounts.length > 1) {
-    console.error(`❌ Duplicate Person Accounts found — Total: ${allAccounts.length}`);
-    allAccounts.forEach((a: any, i: number) => {
-      console.error(`  Duplicate ${i + 1}: Id=${a.Id} | CreatedDate=${a.CreatedDate}`);
-    });
+  if (!(await verifyNoDuplicatePersonAccountsForEmail(email))) {
     return false;
   }
 
@@ -557,6 +671,184 @@ export async function verifyPersonAccountCreatedOrTagged(
   }
 
   console.log(`✅ New Person Account created and marked Unverified | Account Id: ${account.Id}`);
+  return true;
+}
+
+// Run AFTER a second/subsequent registration for an email that already has a
+// Person Account (e.g. the same person registering again under a nickname /
+// first-name variant). verifyPersonAccountCreatedOrTagged assumes exactly one
+// Summit_Events_Registration__c row per email, which no longer holds once a
+// second legitimate registration exists — so this narrows the lookup to THIS
+// specific attempt (Email + First Name) instead.
+export async function verifyRegistrationLinkedToExistingPersonAccount(
+  registerData: any,
+  expectedAccountId: string
+) {
+  const email = registerData.Email.trim().toLowerCase();
+  const firstName = registerData.FirstName.trim();
+
+  const accessToken = await getSFAccessToken();
+
+  const registrationQuery = `
+    SELECT Id, Contact__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}'
+      AND Registrant_First_Name__c = '${firstName}'
+      AND Status__c = 'Registered'
+    ORDER BY CreatedDate DESC
+    LIMIT 1
+  `;
+
+  const registrations = await runSOQL(registrationQuery, accessToken);
+
+  if (registrations.length === 0) {
+    console.error(`❌ No Registered record found for ${firstName} (${email})`);
+    return false;
+  }
+
+  const registration = registrations[0];
+
+  if (!registration.Contact__c) {
+    console.error(`❌ Registration ${registration.Id} has no Contact__c linked`);
+    return false;
+  }
+
+  const contactRows = await runSOQL(
+    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
+     FROM Contact
+     WHERE Id = '${registration.Contact__c}'`,
+    accessToken
+  );
+
+  if (contactRows.length === 0) {
+    console.error(`❌ Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`);
+    return false;
+  }
+
+  const account = contactRows[0].Account;
+
+  if (!account || !account.IsPersonAccount) {
+    console.error(`❌ Registration's Contact is not backed by a Person Account | Contact: ${registration.Contact__c}`);
+    return false;
+  }
+
+  if (account.Id !== expectedAccountId) {
+    console.error(`❌ Registration linked to a different Person Account than expected | Expected: ${expectedAccountId} | Found: ${account.Id}`);
+    return false;
+  }
+
+  // No new/duplicate Person Account should exist for this email either
+  if (!(await verifyNoDuplicatePersonAccountsForEmail(email))) {
+    return false;
+  }
+
+  console.log(`✅ Registration for "${firstName}" correctly linked to existing Person Account | Account Id: ${account.Id}`);
+  return true;
+}
+
+// Confirms event metadata (event name + registration timestamp) is reachable
+// FROM the Contact/Person Account side, not just forward from the
+// registration's own Contact__c lookup. Resolves the synthetic Contact behind
+// the Person Account and queries registrations by that Contact__c — the same
+// path a "Summit Events Registrations" related list on the Contact page would
+// use — so this proves the association is real from either direction, not
+// just the direction verifyPersonAccountCreatedOrTagged already checks.
+export async function verifyEventMetadataAssociatedWithContact(
+  registerData: any,
+  accountId: string
+): Promise<boolean> {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const contactRows = await runSOQL(
+    `SELECT Id FROM Contact WHERE AccountId = '${accountId}'`,
+    accessToken
+  );
+
+  if (contactRows.length === 0) {
+    console.error(`❌ No Contact found under Person Account ${accountId} — cannot verify event metadata association`);
+    return false;
+  }
+
+  const contactIds = contactRows.map((c: any) => `'${c.Id}'`).join(',');
+
+  const registrations = await runSOQL(
+    `SELECT Id, Event_Name__c, CreatedDate
+     FROM Summit_Events_Registration__c
+     WHERE Contact__c IN (${contactIds})
+       AND Registrant_Email__c = '${email}'
+       AND Status__c = 'Registered'
+     ORDER BY CreatedDate DESC
+     LIMIT 1`,
+    accessToken
+  );
+
+  if (registrations.length === 0) {
+    console.error(`❌ No Summit_Events_Registration__c reachable from the Contact(s) under Person Account ${accountId} for ${email}`);
+    return false;
+  }
+
+  const registration = registrations[0];
+
+  if (!registration.Event_Name__c) {
+    console.error(`❌ Registration ${registration.Id} reachable from the Contact has no Event_Name__c metadata`);
+    return false;
+  }
+
+  if (!registration.CreatedDate) {
+    console.error(`❌ Registration ${registration.Id} reachable from the Contact has no CreatedDate (registration timestamp) metadata`);
+    return false;
+  }
+
+  console.log(`✅ Event metadata reachable from Contact record | Event: ${registration.Event_Name__c} | Registered: ${registration.CreatedDate}`);
+  return true;
+}
+
+// "Has created date/by recorded" — confirms both standard Salesforce audit
+// fields are populated on the registration AND on the Person Account
+// created/tagged for it. These are platform-managed fields Salesforce always
+// stamps on insert, so this guards against a broken data path (e.g. a
+// record actually created some other way that bypassed normal insert) rather
+// than a business rule that could plausibly fail on its own.
+export async function verifyCreatedAuditFields(
+  registerData: any,
+  accountId: string
+): Promise<boolean> {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const registrations = await runSOQL(
+    `SELECT Id, CreatedDate, CreatedById
+     FROM Summit_Events_Registration__c
+     WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
+     ORDER BY CreatedDate DESC
+     LIMIT 1`,
+    accessToken
+  );
+
+  if (registrations.length === 0) {
+    console.error(`❌ No Registered record found for ${email} — cannot verify audit fields`);
+    return false;
+  }
+
+  const registration = registrations[0];
+
+  if (!registration.CreatedDate || !registration.CreatedById) {
+    console.error(`❌ Registration ${registration.Id} missing audit fields | CreatedDate: ${registration.CreatedDate} | CreatedById: ${registration.CreatedById}`);
+    return false;
+  }
+
+  const [account] = await runSOQL(
+    `SELECT Id, CreatedDate, CreatedById FROM Account WHERE Id = '${accountId}'`,
+    accessToken
+  );
+
+  if (!account?.CreatedDate || !account?.CreatedById) {
+    console.error(`❌ Person Account ${accountId} missing audit fields | CreatedDate: ${account?.CreatedDate} | CreatedById: ${account?.CreatedById}`);
+    return false;
+  }
+
+  console.log(`✅ Audit fields recorded | Registration CreatedDate: ${registration.CreatedDate} by ${registration.CreatedById} | Account CreatedDate: ${account.CreatedDate} by ${account.CreatedById}`);
   return true;
 }
 
@@ -591,10 +883,10 @@ export async function verifyGuestRegistration(registerData: any) {
 
   // 2. Check each guest
   for (const guest of guests) {
-    const [firstName, lastName] = guest.split(',').map((f: string) => f.trim());
+    const [firstName, lastName, , relationship] = guest.split(',').map((f: string) => f.trim());
 
     const registrationQuery = `
-      SELECT Id, Registrant_First_Name__c, Registrant_Last_Name__c, Contact__c, CreatedDate
+      SELECT Id, Registrant_First_Name__c, Registrant_Last_Name__c, Contact__c, CreatedDate, Registrant_Other_Relationship__c
       FROM Summit_Events_Registration__c
       WHERE Registrant_First_Name__c = '${firstName}'
         AND Registrant_Last_Name__c = '${lastName}'
@@ -629,6 +921,18 @@ export async function verifyGuestRegistration(registerData: any) {
     }
 
     console.log(`✅ No contact created for guest: ${firstName} ${lastName} | Contact__c is null`);
+
+    // 5. [Summit 48.1] Verify the "Relationship to Registrant" answer landed on
+    // Registrant_Other_Relationship__c, when GuestDetails supplied one.
+    if (relationship) {
+      if (registration.Registrant_Other_Relationship__c !== relationship) {
+        console.error(
+          `❌ Relationship mismatch for guest ${firstName} ${lastName} | Expected: "${relationship}" | Found: "${registration.Registrant_Other_Relationship__c}"`
+        );
+        return false;
+      }
+      console.log(`✅ Relationship to Registrant verified for guest: ${firstName} ${lastName} | ${relationship}`);
+    }
   }
 
   return true;
@@ -643,7 +947,7 @@ export async function verifySummitEventFeeAndPayment(registerData: any) {
   const accessToken = await getSFAccessToken();
 
   const registrationQuery = `
-    SELECT Id
+    SELECT Id, Event__c
     FROM Summit_Events_Registration__c
     WHERE Registrant_Email__c = '${email}'
       AND Registrant_First_Name__c = '${firstName}'
@@ -670,6 +974,19 @@ export async function verifySummitEventFeeAndPayment(registerData: any) {
   }
 
   const registrationId = registrations[0].Id;
+  const eventId = registrations[0].Event__c;
+
+  // 0. Event currency — read from the event BEFORE validating the fee record,
+  // since the fee's amount is only meaningful in the context of the
+  // currency the event was configured with (zBU_Currency__c, e.g. "USD").
+  const [event] = await runSOQL(`SELECT Id, zBU_Currency__c FROM Summit_Events__c WHERE Id = '${eventId}'`, accessToken);
+  const eventCurrency = event?.zBU_Currency__c;
+
+  if (!eventCurrency) {
+    console.error(`❌ Event ${eventId} has no zBU_Currency__c configured — cannot validate fee currency`);
+    return false;
+  }
+  console.log(`ℹ️ Event ${eventId} currency: ${eventCurrency}`);
 
   // 1. Summit Events Fee — must be created once payment is submitted
   const feeQuery = `
@@ -684,6 +1001,17 @@ export async function verifySummitEventFeeAndPayment(registerData: any) {
     return false;
   }
   console.log(`✅ ${fees.length} Summit_Events_Fee__c record(s) created for registration ${registrationId}`);
+
+  // Validate every fee record actually carries a value in that currency —
+  // Event_Fee__c is the only currency-typed field on this object (the org
+  // has no separate CurrencyIsoCode field), so a populated amount is what
+  // "has a currency value" means here.
+  const feesMissingAmount = fees.filter((f: any) => f.Event_Fee__c === null || f.Event_Fee__c === undefined);
+  if (feesMissingAmount.length > 0) {
+    console.error(`❌ ${feesMissingAmount.length} Summit_Events_Fee__c record(s) missing a fee amount (currency: ${eventCurrency})`);
+    return false;
+  }
+  console.log(`✅ Summit_Events_Fee__c record(s) have a fee amount set | Currency: ${eventCurrency}`);
 
   // 2. Summit Events Payment — must be created, and only for a successful ("Received") payment
   const paymentQuery = `
@@ -778,6 +1106,60 @@ export async function verifyNoPaymentCreatedOnFailedPayment(registerData: any) {
   return true;
 }
 
+// [UEP-SUMMIT-56] Confirms the Registration record's Status__c is explicitly
+// "Cancelled" (not just "no longer Registered") once a cancellation has been saved.
+export async function verifyRegistrationCancelled(registerData: any) {
+  if (!registerData?.Email || !registerData?.FirstName || !registerData?.LastName) {
+    console.error("verifyRegistrationCancelled called with incomplete data:", registerData);
+    return false;
+  }
+
+  const email     = registerData.Email.trim().toLowerCase();
+  const firstName = registerData.FirstName.trim();
+  const lastName  = registerData.LastName.trim();
+
+  const query = `
+    SELECT Status__c, Registrant_Email__c, Registrant_First_Name__c, Registrant_Last_Name__c, Event_Name__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}'
+      AND Registrant_First_Name__c = '${firstName}'
+      AND Registrant_Last_Name__c = '${lastName}'
+    ORDER BY LastModifiedDate DESC
+    LIMIT 1
+  `;
+
+  const accessToken = await getSFAccessToken();
+
+  let result: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    result = await runSOQL(query, accessToken);
+
+    if (result.length > 0 && result[0].Status__c === 'Cancelled') {
+      console.log("Cancelled Record Found");
+      break;
+    }
+
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    }
+  }
+
+  if (result.length === 0) {
+    console.error(`No registration found for ${firstName} ${lastName} (${email}) after ${(MAX_ATTEMPTS * POLL_INTERVAL_MS) / 1000}s`);
+    return false;
+  }
+
+  const record = result[0];
+
+  if (record.Status__c !== 'Cancelled') {
+    console.error(`❌ Registration Status__c is "${record.Status__c}", expected "Cancelled" | ${firstName} ${lastName} | ${record.Event_Name__c}`);
+    return false;
+  }
+
+  console.log(`✅ Registration Status__c confirmed "Cancelled" for ${record.Registrant_First_Name__c} ${record.Registrant_Last_Name__c} | ${record.Event_Name__c}`);
+  return true;
+}
+
 export async function cancelRegistration(page:Page,registerData:any)
 {
         const summitSF = new summitEventSF(page,registerData);
@@ -830,26 +1212,52 @@ export async function clickPayButtonWithRetry(page: Page, register: summitRegist
   throw new Error(`Pay button click did not register after ${attempts} attempts`);
 }
 
-export async function verifyAllRequiredFieldErrors(page:Page) {
-  
+// Discovers every required field currently visible on the active registration
+// step and asserts each shows a "Complete this field." error. Covers the two
+// required-field patterns used on the registration form:
+//  - labeled inputs: <label>Field<abbr title="required">*</abbr></label>,
+//    error rendered as a sibling div containing the label span + error text
+//    (confirmed via summitRegistrationPage.firstNameError/lastNameError/emailError)
+//  - combobox/button fields (e.g. guest "Relationship to registrant"):
+//    marked via aria-required="true" on the button itself, error rendered
+//    inside the enclosing lightning-combobox (confirmed via summit_5_GuestEvent.spec.ts)
+export async function verifyAllRequiredFieldErrors(page: Page) {
+
   const requiredLabels = page.locator("//label[abbr[@title='required']]");
-  const count = await requiredLabels.count();
+  const labelCount = await requiredLabels.count();
+  let checked = 0;
 
-  for (let i = 0; i < count; i++) {
-    // Get field name for logging
-    const fieldName = await requiredLabels.nth(i).innerText();
+  for (let i = 0; i < labelCount; i++) {
+    const label = requiredLabels.nth(i);
+    if (!(await label.isVisible())) continue;
 
-    // Find the error message inside the ancestor lightning-primitive-input-simple
-    const errorMsg = requiredLabels.nth(i).locator(
-      "ancestor::lightning-primitive-input-simple//p[contains(@class,'form-error')]"
+    const fieldName = (await label.innerText()).replace('*', '').trim();
+    const errorMsg = page.locator(
+      `//div[span[text()='${fieldName}'] and normalize-space(text())='Complete this field.']`
     );
 
-    // Assert error is visible
-    await expect(errorMsg, `Error missing for required field: ${fieldName}`)
+    await expect(errorMsg, `Missing "Complete this field." error for required field: ${fieldName}`)
       .toBeVisible();
-
-    // Assert error text
-    await expect(errorMsg, `Wrong error text for: ${fieldName}`)
-      .toHaveText('Complete this field.');
+    checked++;
   }
+
+  const requiredButtons = page.locator("//button[@aria-required='true']");
+  const buttonCount = await requiredButtons.count();
+
+  for (let i = 0; i < buttonCount; i++) {
+    const button = requiredButtons.nth(i);
+    if (!(await button.isVisible())) continue;
+
+    const ariaLabel = await button.getAttribute('aria-label');
+    const errorMsg = page.locator(
+      `//button[@aria-label='${ariaLabel}']/ancestor::lightning-combobox//div[normalize-space(text())='Complete this field.']`
+    );
+
+    await expect(errorMsg, `Missing "Complete this field." error for required combobox: ${ariaLabel}`)
+      .toBeVisible();
+    checked++;
+  }
+
+  expect(checked, 'No visible required fields were found on the page — locator may need updating')
+    .toBeGreaterThan(0);
 }

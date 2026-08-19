@@ -25,9 +25,11 @@ interface StepRecord {
   base: string;
   index: number;
   action: string;
+  detail?: string;
   status: 'passed' | 'failed' | 'unknown';
   error: string | null;
   screenshotPath?: string;
+  consoleLogs?: string[];
 }
 
 interface TestEntry {
@@ -79,8 +81,10 @@ export default class WordReportReporter implements Reporter {
         try {
           const meta = JSON.parse(fs.readFileSync(path.join(testDir, fileName), 'utf-8')) as {
             action: string;
+            detail?: string | null;
             status: 'passed' | 'failed';
             error: string | null;
+            consoleLogs?: string[];
           };
           const rec: StepRecord = stepsMap.get(base) ?? {
             base,
@@ -90,8 +94,10 @@ export default class WordReportReporter implements Reporter {
             error: meta.error,
           };
           rec.action = meta.action;
+          rec.detail = meta.detail ?? undefined;
           rec.status = meta.status;
           rec.error = meta.error;
+          rec.consoleLogs = meta.consoleLogs;
           stepsMap.set(base, rec);
         } catch {
           // Malformed metadata; leave the step as 'unknown' rather than dropping the screenshot.
@@ -148,12 +154,36 @@ export default class WordReportReporter implements Reporter {
             }),
           );
 
+          // De-emphasized technical detail (the raw locator) under the
+          // friendly title above — kept for debugging, out of the way for a
+          // non-technical reader skimming the bold line.
+          if (step.detail) {
+            children.push(
+              new Paragraph({
+                children: [new TextRun({ text: step.detail, italics: true, size: 16, color: '888888' })],
+                spacing: { after: 60 },
+              }),
+            );
+          }
+
           if (step.status === 'failed' && step.error) {
             children.push(
               new Paragraph({
                 children: [new TextRun({ text: `Failed: ${step.error}`, italics: true, size: 20, color: FAIL_COLOR })],
                 spacing: { after: 100 },
               }),
+            );
+          }
+
+          if (step.consoleLogs && step.consoleLogs.length > 0) {
+            children.push(
+              ...step.consoleLogs.map(
+                line =>
+                  new Paragraph({
+                    children: [new TextRun({ text: line, font: 'Consolas', size: 18, color: '555555' })],
+                    spacing: { after: 20 },
+                  }),
+              ),
             );
           }
 

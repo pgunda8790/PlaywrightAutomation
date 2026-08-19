@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { loginSF } from '../../utils/auth';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
@@ -52,14 +52,14 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+           // await selectNetworkingFormat(page, register);
             await expect(register.appointmentStepNonActive).not.toBeVisible();
            
 
         });
 
         await test.step('Add Donation if required',async()=>{
-        
+
             await register.otherDonation.click();
             await register.nextButton.click();
         });
@@ -88,7 +88,7 @@ let evrValue: string="";
 
         });
 
-        await test.step('Verify the event confirmation', async () => {
+        await test.step('[UEP-SUMMIT-22] Verify the event confirmation', async () => {
 
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
             const eventFee = await register.paymentEventFee.innerText();
@@ -178,8 +178,13 @@ let evrValue: string="";
 
         });
 
-        await test.step('Validate Card validation — inline errors block submission', async () => {
- 
+        // Duplicate of the same scenario in summit_7_CardValidation.spec.ts — kept tagged
+        // here too since it currently runs for real, but one copy is redundant.
+        // NOTE: this test case's ID was recorded as UEP-SUMMIT-01 in the regression sheet,
+        // but that ID already belongs to the "Summit Event Setup" test case — a duplicate
+        // ID in the sheet, not a real match. Retag once QA assigns this a real number.
+        await test.step('[UEP-SUMMIT-PENDING-ID] Validate Card validation — inline errors block submission', async () => {
+
             await register.cardNumber.scrollIntoViewIfNeeded();
             await register.payButton.scrollIntoViewIfNeeded();
             await register.payButton.click();

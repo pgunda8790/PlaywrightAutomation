@@ -1,0 +1,224 @@
+import { test, expect } from '@playwright/test';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+
+const testDataRows = getSummitRegistrationRows();
+const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
+
+test.describe('Summit Event Registration for various types', () => {
+
+let evrValue: string="";
+
+    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
+        await ensureSummitEventReady(registerData?.EventName);
+    });
+
+    test('[UEP-SUMMIT-22][UEP-SUMMIT-45][UEP-SUMMIT-55][UEP-SUMMIT-58] Summit Paid Event Registration EVENT Confirmation', async ({ page }) => {
+
+        await cancelExistingRegistrationIfPresent(registerData);
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('networkidle');
+
+        const register = new summitRegistrationPage(page, registerData);
+        const summitSF = new summitEventSF(page,registerData);
+
+        await test.step('Navigate to Event', async () => {
+
+            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await expect(register.eventDate).toBeVisible();
+            await expect(register.eventMonth).toBeVisible();
+            await expect(register.eventYear).toBeVisible();
+            await register.registerButton.click();
+
+        });
+
+        
+        await test.step('Verify required field error messages for starred fields', async () => {
+        
+            // Click submit without filling required fields
+            await register.nextButton.click();
+
+            // Verify error messages are visible for all required fields on this step
+            await verifyAllRequiredFieldErrors(page);
+
+        });
+        
+        await test.step('Fill all the attendee details', async () => {
+
+            await register.firstName.fill(String(registerData.FirstName));
+            await register.lastName.fill(String(registerData.LastName));
+            await register.email.fill(String(registerData.Email));
+           // await selectNetworkingFormat(page, register);
+           
+
+        });
+
+        await test.step('Add Donation if required',async()=>{
+
+            await register.otherDonation.click();
+            await register.nextButton.click();
+        });
+
+        await test.step('Verify the Payment Page', async () => {
+
+            await handleAlreadyRegisteredError(page, register, registerData);
+            await expect(register.paymentStep).toBeVisible();
+            await expect(register.paymentEventFee).toBeVisible();
+            await expect(register.paymentAdditionalEventFee).toBeVisible();
+            await expect(register.paymentoptionalDonation).not.toBeVisible();
+
+        });
+
+        await test.step('Fill the card details', async () => {
+
+
+            await page.mouse.wheel(0, 300); // scrolls down 300px 
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.payButton.scrollIntoViewIfNeeded();
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill(registerData.expiryDate);
+            await register.cvc.fill(String(registerData.cvc));
+            await register.payButton.click();
+
+        });
+
+        await test.step('Verify the event confirmation', async () => {
+
+            await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+            const eventFee = await register.paymentEventFee.innerText();
+            const additionalEventFee = await register.paymentAdditionalEventFee.innerText();
+            await expect(register.paymentoptionalDonation).not.toBeVisible();
+            const totalCost = await register.paymenttotal.innerText();
+            expect(eventFee.trim()).toBe(`$${registerData.eventCost}`);
+            expect(additionalEventFee.trim()).toBe(`$${registerData.additionalFee}`);
+            expect(totalCost.trim()).toBe(`$${registerData.totalDue}`);
+            
+            const isRegistered = await verifyRegistration(registerData);
+            expect(isRegistered, 'Registration verification failed').toBe(true);
+
+        });
+
+        await test.step('[UEP-SUMMIT-55] Verify Summit Events Fee and Payment records', async () => {
+
+            const feeAndPaymentCreated = await verifySummitEventFeeAndPayment(registerData);
+            expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
+
+        });
+
+        await test.step('Login to SalesForce', async () => {
+        
+            await loginSF(page);
+            await page.waitForLoadState('domcontentloaded');
+            await page.waitForTimeout(5000);
+            await summitSF.appLauncher.click();
+        });
+        
+        await test.step('Navigate to SummitEventsTab', async () => {
+        
+            await summitSF.appSearch.fill("Summit");
+            await summitSF.summitEvents.first().click();
+            await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
+            await summitSF.summitEventsTab.click();
+            await page.waitForTimeout(3000);
+            await summitSF.recentView.waitFor({ state: 'visible', timeout: 10000 });
+            await page.waitForTimeout(1000);
+            await summitSF.recentView.click();
+            await page.waitForLoadState('domcontentloaded');
+            await summitSF.all.click();
+            await summitSF.printableView.waitFor({ state: 'visible', timeout: 10000 });
+        
+        });
+        
+        await test.step('open event and cancel the registration for Attendee', async () => {
+
+
+            await page.waitForLoadState('domcontentloaded');
+            await clickRequiredEvent(page,registerData);
+            await page.waitForLoadState('domcontentloaded');
+            await cancelRegistration(page,registerData);
+        });
+
+        
+
+    });
+
+    test('[UEP-SUMMIT-18] [UEP-SUMMIT-28] Summit Payment Card validations check', async ({ page }) => {
+
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('networkidle');
+
+        const register = new summitRegistrationPage(page, registerData);
+
+        await test.step('Navigate to Event', async () => {
+
+            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await expect(register.eventDate).toBeVisible();
+            await expect(register.eventMonth).toBeVisible();
+            await expect(register.eventYear).toBeVisible();
+            await register.registerButton.click();
+
+        });
+
+    
+        await test.step('Fill all the attendee details', async () => {
+
+            await register.firstName.fill(String(registerData.FirstName));
+            await register.lastName.fill(String(registerData.LastName));
+            await register.email.fill(String(registerData.Email));
+            await selectNetworkingFormat(page, register);
+            await register.nextButton.click();
+
+        });
+
+        // Duplicate of the same scenario in summit_7_CardValidation.spec.ts — kept tagged
+        // here too since it currently runs for real, but one copy is redundant.
+        // NOTE: this test case's ID was recorded as UEP-SUMMIT-01 in the regression sheet,
+        // but that ID already belongs to the "Summit Event Setup" test case — a duplicate
+        // ID in the sheet, not a real match. Retag once QA assigns this a real number.
+        await test.step('Validate Card validation — inline errors block submission', async () => {
+
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.payButton.scrollIntoViewIfNeeded();
+            await register.payButton.click();
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await expect(register.cardNumberError).toBeVisible();
+            await expect(register.expiryDateError).toBeVisible();
+            await expect(register.cvcError).toBeVisible();
+            await register.cardNumber.click();
+            await register.cardNumber.fill('4242');
+            await register.payButton.click();
+            await expect(register.cardNumberError).toBeVisible();
+
+
+            // 3. Enter valid card number + expired date + valid CVC — verify expiry error shown
+
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill('01/20'); // expired date
+            await register.cvc.click();
+            await register.cvc.fill(String(registerData.cvc));
+            await register.payButton.click();
+            await expect(register.cardExpiredBannerError).toBeVisible();
+
+            //4. Enter valid card number + valid expiry + 1-digit CVC — verify CVC error shown
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill(registerData.expiryDate);
+            await register.cvc.fill('1'); // 1-digit invalid CVC
+            await register.payButton.click();
+            await expect(register.cvcError).toBeVisible();
+
+
+        });
+
+    });
+
+});

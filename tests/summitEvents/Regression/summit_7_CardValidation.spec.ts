@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { loginSF } from '../../utils/auth';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'cardValidation');
@@ -13,9 +13,12 @@ test.describe('Summit Event Registration for various types', () => {
 
 let evrValue: string="";
 
-    test('Summit Payment Card validations check', async ({ page }) => {
-
+    test('UEP-SUMMIT-18 Summit Event needs to  created', async () => {
         await ensureSummitEventReady(registerData?.EventName);
+    });
+
+    test('[UEP-SUMMIT-18] [UEP-SUMMIT-28] Summit Payment Card validations check', async ({ page }) => {
+
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('networkidle');
 
@@ -38,11 +41,14 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+            //await selectNetworkingFormat(page, register);
             await register.nextButton.click();
 
         });
 
+        // NOTE: this test case's ID was recorded as UEP-SUMMIT-01 in the regression sheet,
+        // but that ID already belongs to the "Summit Event Setup" test case — a duplicate
+        // ID in the sheet, not a real match. Retag once QA assigns this a real number.
         await test.step('Validate Card validation — inline errors block submission', async () => {
 
             await page.mouse.wheel(0, 300); // scrolls down 300px
@@ -80,6 +86,7 @@ let evrValue: string="";
 
 
         });
+
 
     });
 

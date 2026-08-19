@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady, ensureEventAppointments } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { loginSF } from '../../utils/auth';
-import { summitEventSF} from '../../pages/summitEvents/summitEventPage';
-import { createFlowState } from '../../utils/flowStateManager';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
@@ -14,19 +14,22 @@ const flow = createFlowState('summitAllFeaturesFlowState.json');
 
 test.describe('Summit Event Registration', () => {
 
-    test('Registering for Summit', async ({ page }) => {
+    test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        if (eventId) await ensureEventAppointments(eventId);
+    });
+
+    test('[UEP-SUMMIT-63][UEP-SUMMIT-68][UEP-SUMMIT-70][UEP-SUMMIT-76]Registering for Summit', async ({ page }) => {
 
         flow.resetState();
 
-        const eventId = await ensureSummitEventReady(registerData?.EventName);
-        if (eventId) await ensureEventAppointments(eventId);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
         await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
-        
+
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
@@ -38,8 +41,8 @@ test.describe('Summit Event Registration', () => {
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
-            await selectNetworkingFormat(page, register);
-            
+            //await selectNetworkingFormat(page, register);
+
         });
 
         await test.step('Validate Event Cost',async()=>{
@@ -50,19 +53,19 @@ test.describe('Summit Event Registration', () => {
             expect(actualCost.trim()).toBe(`$${parseFloat(registerData.eventCost).toFixed(2)}`);
             const additionalFee = await register.additionalFeeCost.innerText();
             expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
-            
+
 
         });
 
         await test.step('Validate donation fields and add Donation if required',async()=>{
-        
+
             await expect(register.donationCommunity).toBeVisible();
             await register.donationDropdown.click();
             await register.donationCommunity.click();
             await register.donationAmount.click();
             await register.nextButton.click();
         });
-        
+
 
         await test.step('Guest Registration Screen', async () => {
             await expect(register.guestStep).toBeVisible();
@@ -81,7 +84,7 @@ test.describe('Summit Event Registration', () => {
 
         });
 
-         await test.step('Payment screen validation',async()=>
+         await test.step('[UEP-SUMMIT-55][UEP-SUMMIT-61] Payment screen validation',async()=>
         {
             await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.paymentStep).toBeVisible();
@@ -106,8 +109,8 @@ test.describe('Summit Event Registration', () => {
             await clickPayButtonWithRetry(page, register);
         });
 
-        
-        await test.step('Verify the event confirmation', async () => {
+
+        await test.step('[UEP-SUMMIT-56] Verify the event confirmation', async () => {
             await expect(register.eventConfirmationMessage).toBeVisible();
             const eventFee = await register.paymentEventFee.innerText();
             const additionalEventFee = await register.paymentAdditionalEventFee.innerText();
@@ -121,7 +124,7 @@ test.describe('Summit Event Registration', () => {
             await expect(isRegistered, 'Registration verification failed').toBe(true);
         });
 
-        await test.step('Verify Summit Events Fee and Payment records', async () => {
+        await test.step('[UEP-SUMMIT-54] Verify Summit Events Fee and Payment records', async () => {
 
             const feeAndPaymentCreated = await verifySummitEventFeeAndPayment(registerData);
             expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
@@ -185,14 +188,88 @@ test.describe('Summit Event Registration', () => {
 
             // Instances/Questions/Appointment Types are fixed, idempotent
             // config for this event (ensureSummitEventReady/ensureEventAppointments
-            // always leave exactly 1/2/3), so an exact count is safe to assert.
+            // always leave exactly 1/3/3), so an exact count is safe to assert.
             // Registrations accumulates across every past run of this spec
             // (cancelling only changes Status__c, it never deletes the
             // record), so only presence is checked there, not an exact count.
             await expect(summitSF.summitEventsInstancesPanel).toContainText('Summit Events Instances (1)');
-            await expect(summitSF.summitEventsQuestionsPanel).toContainText('Summit Events Questions (2)');
+            await expect(summitSF.summitEventsQuestionsPanel).toContainText('Summit Events Questions (3)');
             await expect(summitSF.summitEventsAppointmentTypesPanel).toContainText('Summit Events Appointment Types (3)');
             await expect(summitSF.summitEventsRegistrationsPanel).toBeVisible();
+
+        });
+
+    });
+
+    test('[UEP-SUMMIT-02] [UEP-SUMMIT-04][UEP-SUMMIT-79] Summit Questions Visibility for Guests', async ({ page }) => {
+
+        flow.resetState();
+
+        await cancelExistingRegistrationIfPresent(registerData);
+        await page.goto(process.env.summitEventUrl!);
+        await checkPersonAccountExists(registerData);
+        await page.waitForLoadState('domcontentloaded');
+
+        const register = new summitRegistrationPage(page, registerData);
+
+        await test.step('Fill Attendee Registration details', async () => {
+
+            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await expect(register.eventDate).toBeVisible();
+            await expect(register.eventMonth).toBeVisible();
+            await expect(register.eventYear).toBeVisible();
+            await register.registerButton.click();
+            await register.firstName.fill(registerData.FirstName);
+            await register.lastName.fill(registerData.LastName);
+            await register.email.fill(registerData.Email);
+            //await selectNetworkingFormat(page, register);
+
+        });
+
+        await test.step('Validate Event Cost',async()=>{
+
+            await expect(register.eventCost).toBeVisible();
+            await expect(register.additionalFee).toBeVisible();
+            const actualCost = await register.eventCostValue.innerText();
+            expect(actualCost.trim()).toBe(`$${parseFloat(registerData.eventCost).toFixed(2)}`);
+            const additionalFee = await register.additionalFeeCost.innerText();
+            expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
+
+
+        });
+
+        await test.step('Validate donation fields and add Donation if required',async()=>{
+
+            await expect(register.donationCommunity).toBeVisible();
+            await register.donationDropdown.click();
+            await register.donationCommunity.click();
+            await register.donationAmount.click();
+            await register.nextButton.click();
+        });
+
+
+        await test.step('[UEP-SUMMIT-02] Guest Registration Screen - Summit Questions Visibility', async () => {
+            await expect(register.guestStep).toBeVisible();
+            await page.waitForLoadState('domcontentloaded');
+            await register.noOfGuests.click();
+
+            const guestCount = Number(registerData.GuestCount) || (registerData.GuestDetails?.split('|').length ?? 0);
+            expect(guestCount, 'Test data must define GuestCount or GuestDetails to validate guest question visibility').toBeGreaterThan(0);
+
+            for (let i = 1; i <= guestCount; i++) {
+                const guestCard = page.locator(`//h4[text()='Guest ${i}']/ancestor::div[@class='se-guest-card']`);
+                await expect(guestCard, `Guest ${i} card should be visible`).toBeVisible();
+                await expect(guestCard.locator("//label[normalize-space(text())='First Name']"), `Guest ${i} "First Name" question should be visible`).toBeVisible();
+                await expect(guestCard.locator("//label[normalize-space(text())='Last Name']"), `Guest ${i} "Last Name" question should be visible`).toBeVisible();
+
+                const relationshipButton = guestCard.locator(`//button[@aria-label='Relationship to registrant']`);
+                await expect(relationshipButton, `Guest ${i} "Relationship to registrant" question should be visible`).toBeVisible();
+                await expect(relationshipButton, `Guest ${i} "Relationship to registrant" question should be required`).toHaveAttribute('aria-required', 'true');
+            }
+
+            await addGuests(page,registerData);
+            await register.nextButton.click();
 
         });
 

@@ -1,20 +1,20 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
-import { loginSF } from '../../utils/auth';
-import { createFlowState } from '../../utils/flowStateManager';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import { loginSF } from '../../../utils/auth';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
-const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent');
+const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEventWithDonation');
 
-const flow = createFlowState('summitFreeEventFlowState.json');
+const flow = createFlowState('summitFreeWithDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
-    test('Summit Free Event Registration', async ({ page }) => {
+    test('Summit Free Event Registration', async ({ page,context}) => {
 
         flow.resetState();
         await ensureSummitEventReady(registerData?.EventName);
@@ -23,7 +23,7 @@ test.describe('Summit Event Registration for various types', () => {
         await page.waitForLoadState('networkidle');
 
         const register = new summitRegistrationPage(page, registerData);
-        const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
+
         await test.step('Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
@@ -35,49 +35,56 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+           // await selectNetworkingFormat(page, register);
             await expect(register.appointmentStepNonActive).not.toBeVisible();
             await register.donationAmount.click()
             await register.nextButton.click();
+            await handleAlreadyRegisteredError(page, register, registerData);
+
+        });
+
+        await test.step('Fill the card details', async () => {
+
+
+            await page.mouse.wheel(0, 300); // scrolls down 300px
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.payButton.scrollIntoViewIfNeeded();
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill(registerData.expiryDate);
+            await register.cvc.fill(String(registerData.cvc));
+            await register.payButton.click();
 
         });
 
         await test.step('Verify the event confirmation', async () => {
 
-            await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
-            await expect(register.paymentoptionalDonation).not.toBeVisible();
+            await expect(register.paymentoptionalDonation).toBeVisible();
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
 
         });
 
-        await test.step('Verify the Person Account Creation or tagged',async()=>{
-                await page.waitForTimeout(15000);
-                const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
-                expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
-
-                });
-
         flow.markPassed('test1');
 
     });
 
-    test('Cancel the registration for Attendee', async ({ page }) => {
+    test('Cancel the registration for Attendee', async ({ page,context }) => {
             test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
 
             const summitSF = new summitEventSF(page,registerData);
-    
+
             await test.step('Login to SalesForce', async () => {
-    
+
                 await loginSF(page);
                 await page.waitForLoadState('domcontentloaded');
                 await page.waitForTimeout(5000);
                 await summitSF.appLauncher.click();
             });
-    
+
             await test.step('Navigate to SummitEventsTab', async () => {
-    
+
                 await summitSF.appSearch.fill("Summit");
                 await summitSF.summitEvents.first().click();
                 await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
@@ -89,17 +96,36 @@ test.describe('Summit Event Registration for various types', () => {
                 await page.waitForLoadState('domcontentloaded');
                 await summitSF.all.click();
                 await summitSF.printableView.waitFor({ state: 'visible', timeout: 10000 });
-    
+
             });
-    
+
             await test.step('open event and cancel the registration for Attendee', async () => {
-    
+
                 await page.waitForLoadState('domcontentloaded');
                 await clickRequiredEvent(page,registerData);
                 await page.waitForLoadState('domcontentloaded');
-                await cancelRegistration(page,registerData);
+                await summitSF.summitEventRegistration.click({ timeout: 5000 });
+                const evrLink = await summitSF.getEVRLinkByName(registerData.FirstName,registerData.LastName);
+                await evrLink.click();
+                const [newPage] = await Promise.all([
+                       context.waitForEvent('page'),
+                       summitSF.cancelRegistrationLink.click(),
+                       ]);
+
+                const summitCancel = new summitEventSF(newPage, registerData);
+
+                await newPage.waitForLoadState('domcontentloaded');
+                await summitCancel.cancelRegistrationButton.click();
+                await newPage.waitForLoadState('domcontentloaded');
+                await summitCancel.cancelConfirmationtext.click();
+                await newPage.waitForLoadState('domcontentloaded');
+                await newPage.close();
+                await page.waitForLoadState('domcontentloaded');
+                const isRegistered = await verifyRegistration(registerData);
+                expect(isRegistered, 'Registration verification failed').toBe(false);
+
             });
-    
+
         });
 
 });

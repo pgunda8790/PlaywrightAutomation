@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent');
@@ -18,7 +18,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         const register = new summitRegistrationPage(page, registerData);
 
-        await test.step('Fill Attendee Registration details', async () => {
+        await test.step('[UEP-SUMMIT-39] Fill Attendee Registration details', async () => {
 
             await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
@@ -29,14 +29,14 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+            //await selectNetworkingFormat(page, register);
             await expect(register.donationAmount).not.toBeVisible();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, registerData);
 
         });
 
-        await test.step('Guest step is displayed',async()=>{
+        await test.step('[UEP-SUMMIT-04][UEP-SUMMIT-48][UEP-SUMMIT-73][UEP-SUMMIT-76] Guest step is displayed',async()=>{
         
             await expect(register.guestStep).toBeVisible();
             await register.noOfGuests.click();
@@ -46,8 +46,8 @@ test.describe('Summit Event Registration for various types', () => {
             await expect(register.fieldValidationError).toBeVisible();
             await addGuests(page,registerData);
             await register.nextButton.click();
-            
-        
+
+
         });
 
 

@@ -14,9 +14,11 @@ export const STEP_BRIDGE_DIR = path.join(process.cwd(), 'reports', '.word-tmp');
 export interface StepRecord {
   index: number;
   action: string;
+  detail?: string;
   status: 'passed' | 'failed';
   error: string | null;
   screenshot?: Buffer;
+  consoleLogs?: string[];
 }
 
 const MAX_IMAGE_WIDTH = 600;
@@ -57,12 +59,39 @@ export async function buildWordReportBuffer(
       }),
     );
 
+    // De-emphasized technical detail (the raw locator) under the friendly
+    // title above — kept for debugging, out of the way for a non-technical
+    // reader skimming the bold line.
+    if (step.detail) {
+      children.push(
+        new Paragraph({
+          children: [new TextRun({ text: step.detail, italics: true, size: 16, color: '888888' })],
+          spacing: { after: 60 },
+        }),
+      );
+    }
+
     if (step.status === 'failed' && step.error) {
       children.push(
         new Paragraph({
           children: [new TextRun({ text: `Failed: ${step.error}`, italics: true, size: 20, color: FAIL_COLOR })],
           spacing: { after: 100 },
         }),
+      );
+    }
+
+    // Console output captured since the previous step/action — the only
+    // signal available for backend-only checks (a SOQL query, a record
+    // diff, …) where the screenshot itself doesn't change.
+    if (step.consoleLogs && step.consoleLogs.length > 0) {
+      children.push(
+        ...step.consoleLogs.map(
+          line =>
+            new Paragraph({
+              children: [new TextRun({ text: line, font: 'Consolas', size: 18, color: '555555' })],
+              spacing: { after: 20 },
+            }),
+        ),
       );
     }
 
