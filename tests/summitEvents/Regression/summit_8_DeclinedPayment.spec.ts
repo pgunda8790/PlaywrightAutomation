@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { verifyNoPaymentCreatedOnFailedPayment, selectNetworkingFormat } from '../../utils/summitHelpers/summitRegistrationHelper';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { verifyNoPaymentCreatedOnFailedPayment, selectNetworkingFormat } from '../../../utils/summitHelpers/summitRegistrationHelper';
 
 // This event's Instance_Start_Date__c has already passed, so it no longer appears on the
 // public events-home listing (even though registration stays open until Instance_End_Date__c).
@@ -22,14 +22,14 @@ test.describe('Summit Event Registration - declined payment', () => {
         const register = new summitRegistrationPage(page, registerData);
 
         await page.goto(`https://bostonuniversity-b--sptest.sandbox.my.site.com/s/registerforevent?instanceId=${instanceId}`);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         await test.step('Fill attendee details', async () => {
 
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
-            await selectNetworkingFormat(page, register);
+            //await selectNetworkingFormat(page, register);
             await register.otherDonation.click();
             await register.nextButton.click();
 

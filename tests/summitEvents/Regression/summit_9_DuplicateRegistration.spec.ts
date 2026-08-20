@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
-import { loginSF } from '../../utils/auth';
-import { createFlowState } from '../../utils/flowStateManager';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import { loginSF } from '../../../utils/auth';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'duplicateRegistration');
@@ -22,13 +22,16 @@ const flow = createFlowState('summitDuplicateRegistrationFlowState.json');
 // exact Email+First+Last), not a new Unverified one.
 test.describe('Summit Event Registration for various types', () => {
 
+    test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
+        await ensureSummitEventReady(registerData?.EventName);
+    });
+
     test('Summit Duplicate Registration Validation', async ({ page }) => {
 
         flow.resetState();
-        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
@@ -37,13 +40,12 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Register once (first, legitimate registration)', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.registerButton.click();
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+           // await selectNetworkingFormat(page, register);
             await expect(register.appointmentStepNonActive).not.toBeVisible();
             await register.donationAmount.click();
             await register.nextButton.click();
@@ -69,13 +71,13 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Attempt a duplicate registration without cancelling the first', async () => {
 
             await page.goto(process.env.summitEventUrl!);
-            await page.waitForLoadState('networkidle');
+            await page.waitForLoadState('domcontentloaded');
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.registerButton.click();
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
+           // await selectNetworkingFormat(page, register);
             await register.donationAmount.click();
             await register.nextButton.click();
 

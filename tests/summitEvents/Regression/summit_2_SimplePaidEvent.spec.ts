@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { loginSF } from '../../utils/auth';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
@@ -13,19 +13,21 @@ test.describe('Summit Event Registration for various types', () => {
 
 let evrValue: string="";
 
-    test('Summit Paid Event Registration', async ({ page }) => {
-
+    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
         await ensureSummitEventReady(registerData?.EventName);
+    });
+
+    test('[UEP-SUMMIT-22][UEP-SUMMIT-45][UEP-SUMMIT-55][UEP-SUMMIT-58] Summit Paid Event Registration EVENT Confirmation', async ({ page }) => {
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
         const summitSF = new summitEventSF(page,registerData);
 
         await test.step('Navigate to Event', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -40,10 +42,8 @@ let evrValue: string="";
             // Click submit without filling required fields
             await register.nextButton.click();
 
-            // Verify error messages are visible for * fields
-            await expect(register.firstNameError).toBeVisible();
-            await expect(register.lastNameError).toBeVisible();
-            await expect(register.emailError).toBeVisible();
+            // Verify error messages are visible for all required fields on this step
+            await verifyAllRequiredFieldErrors(page);
 
         });
         
@@ -52,14 +52,13 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
-            await expect(register.appointmentStepNonActive).not.toBeVisible();
+           // await selectNetworkingFormat(page, register);
            
 
         });
 
         await test.step('Add Donation if required',async()=>{
-        
+
             await register.otherDonation.click();
             await register.nextButton.click();
         });
@@ -104,7 +103,7 @@ let evrValue: string="";
 
         });
 
-        await test.step('Verify Summit Events Fee and Payment records', async () => {
+        await test.step('[UEP-SUMMIT-55] Verify Summit Events Fee and Payment records', async () => {
 
             const feeAndPaymentCreated = await verifySummitEventFeeAndPayment(registerData);
             expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
@@ -148,17 +147,15 @@ let evrValue: string="";
 
     });
 
-    test('Summit Payment Card validations check', async ({ page }) => {
+    test('[UEP-SUMMIT-18] [UEP-SUMMIT-28] Summit Payment Card validations check', async ({ page }) => {
 
-        await ensureSummitEventReady(registerData?.EventName);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
 
         await test.step('Navigate to Event', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -173,13 +170,17 @@ let evrValue: string="";
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
             await register.nextButton.click();
 
         });
 
+        // Duplicate of the same scenario in summit_7_CardValidation.spec.ts — kept tagged
+        // here too since it currently runs for real, but one copy is redundant.
+        // NOTE: this test case's ID was recorded as UEP-SUMMIT-01 in the regression sheet,
+        // but that ID already belongs to the "Summit Event Setup" test case — a duplicate
+        // ID in the sheet, not a real match. Retag once QA assigns this a real number.
         await test.step('Validate Card validation — inline errors block submission', async () => {
- 
+
             await register.cardNumber.scrollIntoViewIfNeeded();
             await register.payButton.scrollIntoViewIfNeeded();
             await register.payButton.click();

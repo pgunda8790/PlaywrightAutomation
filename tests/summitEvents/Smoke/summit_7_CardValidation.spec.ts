@@ -1,0 +1,88 @@
+import { test, expect } from '@playwright/test';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+
+const testDataRows = getSummitRegistrationRows();
+const registerData = testDataRows.find(row => row.Type?.trim() === 'cardValidation');
+
+test.describe('Summit Event Registration for various types', () => {
+
+let evrValue: string="";
+
+    test('Summit Payment Card validations check', async ({ page }) => {
+
+        await ensureSummitEventReady(registerData?.EventName);
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('domcontentloaded');
+
+        const register = new summitRegistrationPage(page, registerData);
+
+        await test.step('Navigate to Event', async () => {
+
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await expect(register.eventDate).toBeVisible();
+            await expect(register.eventMonth).toBeVisible();
+            await expect(register.eventYear).toBeVisible();
+            await register.registerButton.click();
+
+        });
+
+    
+        await test.step('Fill all the attendee details', async () => {
+
+            await register.firstName.fill(String(registerData.FirstName));
+            await register.lastName.fill(String(registerData.LastName));
+            await register.email.fill(String(registerData.Email));
+            //await selectNetworkingFormat(page, register);
+            await register.nextButton.click();
+
+        });
+
+        // NOTE: this test case's ID was recorded as UEP-SUMMIT-01 in the regression sheet,
+        // but that ID already belongs to the "Summit Event Setup" test case — a duplicate
+        // ID in the sheet, not a real match. Retag once QA assigns this a real number.
+        await test.step('[UEP-SUMMIT-PENDING-ID] Validate Card validation — inline errors block submission', async () => {
+
+            await page.mouse.wheel(0, 300); // scrolls down 300px
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.payButton.scrollIntoViewIfNeeded();
+            await register.payButton.click();
+            await register.cardNumberError.scrollIntoViewIfNeeded();
+            await expect(register.cardNumberError).toBeVisible();
+            await expect(register.expiryDateError).toBeVisible();
+            await expect(register.cvcError).toBeVisible();
+            await register.cardNumber.click();
+            await register.cardNumber.fill('4242');
+            await register.payButton.click();
+            await expect(register.cardNumberError).toBeVisible();
+
+
+            // 3. Enter valid card number + expired date + valid CVC — verify expiry error shown
+
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill('01/20'); // expired date
+            await register.cvc.click();
+            await register.cvc.fill(String(registerData.cvc));
+            await register.payButton.click();
+            await expect(register.expiryDateError).toBeVisible();
+
+            //4. Enter valid card number + valid expiry + 1-digit CVC — verify CVC error shown
+            await register.cardNumber.scrollIntoViewIfNeeded();
+            await register.cardNumber.click();
+            await register.cardNumber.fill(registerData.cardNumber);
+            await register.expiryDate.fill(registerData.expiryDate);
+            await register.cvc.fill('1'); // 1-digit invalid CVC
+            await register.payButton.click();
+            await expect(register.cvcError).toBeVisible();
+
+
+        });
+
+    });
+
+});

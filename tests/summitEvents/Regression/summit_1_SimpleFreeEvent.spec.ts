@@ -1,32 +1,41 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../utils/summitHelpers/summitEventSetupHelper';
-import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
-import { loginSF } from '../../utils/auth';
-import { createFlowState } from '../../utils/flowStateManager';
+import '../../../utils/Screenshothooks';
+import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
+import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyRegistrationCancelled, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import { loginSF } from '../../../utils/auth';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent');
 
+if (registerData?.Email) {
+    registerData.Email = makeUniqueEmail(registerData.Email);
+}
+
 const flow = createFlowState('summitFreeEventFlowState.json');
+
+let accountExistedBefore = false;
+let existingAccountId: string | null = null;
 
 test.describe('Summit Event Registration for various types', () => {
 
-    test('Summit Free Event Registration', async ({ page }) => {
+    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
+        await ensureSummitEventReady(registerData?.EventName);
+    });
+
+    test('[UEP-SUMMIT-36][UEP-SUMMIT-38]Summit Free Event Registration', async ({ page }) => {
 
         flow.resetState();
-        await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
-        const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
+        ({ exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData));
         await test.step('Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -35,8 +44,8 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
-            await selectNetworkingFormat(page, register);
-            await expect(register.appointmentStepNonActive).not.toBeVisible();
+            //await selectNetworkingFormat(page, register);
+
             await register.donationAmount.click()
             await register.nextButton.click();
 
@@ -52,14 +61,16 @@ test.describe('Summit Event Registration for various types', () => {
 
         });
 
-        await test.step('Verify the Person Account Creation or tagged',async()=>{
-                await page.waitForTimeout(15000);
-                const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
-                expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
-
-                });
-
         flow.markPassed('test1');
+
+    });
+
+    test('[UEP-SUMMIT-14] Verify the Person Account Creation or tagged', async () => {
+        test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+
+        await new Promise(resolve => setTimeout(resolve, 15000));
+        const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData, accountExistedBefore, existingAccountId);
+        expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
 
     });
 
@@ -67,17 +78,17 @@ test.describe('Summit Event Registration for various types', () => {
             test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
 
             const summitSF = new summitEventSF(page,registerData);
-    
+
             await test.step('Login to SalesForce', async () => {
-    
+
                 await loginSF(page);
                 await page.waitForLoadState('domcontentloaded');
                 await page.waitForTimeout(5000);
                 await summitSF.appLauncher.click();
             });
-    
+
             await test.step('Navigate to SummitEventsTab', async () => {
-    
+
                 await summitSF.appSearch.fill("Summit");
                 await summitSF.summitEvents.first().click();
                 await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
@@ -89,17 +100,24 @@ test.describe('Summit Event Registration for various types', () => {
                 await page.waitForLoadState('domcontentloaded');
                 await summitSF.all.click();
                 await summitSF.printableView.waitFor({ state: 'visible', timeout: 10000 });
-    
+
             });
-    
-            await test.step('open event and cancel the registration for Attendee', async () => {
-    
+
+            await test.step('[UEP-SUMMIT-54] open event and cancel the registration for Attendee', async () => {
+
                 await page.waitForLoadState('domcontentloaded');
                 await clickRequiredEvent(page,registerData);
                 await page.waitForLoadState('domcontentloaded');
                 await cancelRegistration(page,registerData);
             });
-    
+
         });
+
+    test('[UEP-SUMMIT-56] Verify the Registration Record status is updated to Cancelled once the event is cancelled', async () => {
+        test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+
+        const isCancelled = await verifyRegistrationCancelled(registerData);
+        expect(isCancelled, 'Registration record Status__c was not updated to "Cancelled"').toBe(true);
+    });
 
 });

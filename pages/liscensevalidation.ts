@@ -4,10 +4,7 @@ export class LoginPage {
 
   
   moreTabs:Locator;
-  accounts:Locator;
-
  
-      await page.click('//a[normalize-space()="Accounts"]');
 
   constructor(private page: Page) {
 

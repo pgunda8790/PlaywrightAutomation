@@ -6,7 +6,7 @@ import { getSFAccessToken } from '../sfJwtAuth';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function studentOrientationEligibilityCheck(registerData: any, email: string, buid :string ,retries = 3, interval = 3000) {
+export async function studentOrientationEligibilityCheck(registerData: any, email: string, buid: string, retries = 3, interval = 3000) {
 
   const admitTerm: string[] = typeof registerData.admitTerm === 'string'
     ? registerData.admitTerm.split('|').map((t: string) => t.trim())
@@ -20,7 +20,10 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
   // that every __pc field below exists on Account in ueptest.
   const isPersonAccountEnv = process.env.TARGET_ENV === 'ueptest';
 
-  const query = isPersonAccountEnv
+  // attendeeCount is parameterized so we can check both the "not yet
+  // attended" (0) and "already attended" (1) cases without duplicating
+  // the query bodies.
+  const buildQuery = (attendeeCount: number) => isPersonAccountEnv
     ? `SELECT
         hed__Chosen_Full_Name__pc,
         PersonEmail,
@@ -36,7 +39,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
       WHERE IsPersonAccount = true
       AND PersonEmail = '${email}'
       AND zBU_BUID__pc != null
-      AND zBU_UGO_Attendee_Count__pc = 0
+      AND zBU_UGO_Attendee_Count__pc = ${attendeeCount}
       AND zBU_Orientation_Eligible__pc = true
       AND zBU_BUID__pc IN ('${buid}')
       AND zBU_Admit_Term__pc IN (${terms})
@@ -55,26 +58,40 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
         zBU_SchoolCollegeAudience__c
       FROM Contact
       WHERE Email = '${email}'
-      AND zBU_UGO_Attendee_Count__c = 0
+      AND zBU_UGO_Attendee_Count__c = ${attendeeCount}
       AND zBU_Orientation_Eligible__c = true
       AND zBU_Admit_Term__c IN (${terms})
       AND zBU_Admit_Type_Audience__c = 'Freshman'
       AND zBU_CareerAudience__c = 'Undergraduate'
       AND zBU_SchoolCollegeAudience__c IN ('CAS','COM','CGS','UPAR')`;
 
+  const notYetAttendedQuery = buildQuery(0);
+  const alreadyAttendedQuery = buildQuery(1);
+
   for (let attempt = 1; attempt <= retries; attempt++) {
     const accessToken = await getSFAccessToken();
-    const records = await runSOQL(query, accessToken);
 
-    if (records && records.length > 0) {
+    const notYetAttendedRecords = await runSOQL(notYetAttendedQuery, accessToken);
+    if (notYetAttendedRecords && notYetAttendedRecords.length > 0) {
       console.log(`Eligible student found for email: ${email}`);
       return true;
     }
+
+    const alreadyAttendedRecords = await runSOQL(alreadyAttendedQuery, accessToken);
+    if (alreadyAttendedRecords && alreadyAttendedRecords.length > 0) {
+      console.log(`No eligible student found for email: ${email}`);
+      return false;
+    }
+
     if (attempt < retries) await sleep(interval);
   }
 
-  console.log(`No eligible student found for email: ${email}`);
-  return false;
+  // Neither the "not yet attended" nor the "already attended" query
+  // returned a matching record after all retries — this means the
+  // student record itself is missing or otherwise inconsistent, which
+  // is a different (and more serious) condition than simply having
+  // already attended, so we stop execution instead of returning false.
+  throw new Error('The user trying to register is not found or data inconsistency');
 }
 
 export async function clickRequiredEvent(page: Page, registerData: any) {

@@ -25,7 +25,9 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   Location_Address__c: 'Boston University',
   Building__c: "O'Shaghnessy-Frey Library Center",
 
-  Filter_Category__c: 'Public',
+  // Filter_Category__c is deliberately NOT defaulted here — it varies per
+  // scenario (Public/Alumni/Graduate/Undergraduate), so every "Summit Event
+  // Creation" row must supply its own value instead of silently inheriting one.
 
   Event_description__c:
     'The BU Summit Event is a collaborative gathering designed to bring teams, leaders, and stakeholders together to share insights, discuss business strategies, and strengthen cross-functional collaboration. The event features engaging sessions, knowledge sharing, networking opportunities, and discussions focused on innovation, growth, and achieving organizational goals.',
@@ -56,16 +58,17 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   // Lead_matching_rules__c is deliberately omitted — leaving it unset keeps
   // Lead matching disabled, which is required for the Contact-matching values
   // below to pass Must_Skip_Contact_Create_to_match_Lead.
-  Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule',
-  Contact_Creation_Duplicate_Rule__c: 'Summit Events Contact Creation',
+  Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule (Person Account)',
+  Contact_Creation_Duplicate_Rule__c: 'Summit Events Person Account Creation',
   Custom_Metadata_Contact_Matching_Method__c: 'Admissions',
   Contact_Matching_No_Match_Behavior__c: 'Create Contact',
   Contact_Matching_Multiple_Match_Behavior__c: 'Match with most recently modified',
 
+  // [UEP-SUMMIT-26] Verify addition of Stripe configuration during creation of summit events.
   Payment_Gateway__c: 'Stripe Payment',
 
   Display_Optional_Donation__c: true,
-  Donation_Suggested_Amount_List__c: '10\n20\n30',
+  Donation_Suggested_Amount_List__c: '0\n10\n20\n30',
   Donation_Title__c: 'Donation for Community Support Initiatives',
 };
 
@@ -252,6 +255,8 @@ export async function createSummitEventFeeAllocation(name: string): Promise<stri
   return id;
 }
 
+// [UEP-SUMMIT-67] Verify Donation section fields are populated and Summit Events Fee
+// Allocation records are created successfully.
 // Check-then-create entry point for a named Fee Allocation — reuses an
 // existing record by exact name instead of minting a duplicate, so multiple
 // events sharing the same allocation name (e.g. two events both donating to
@@ -274,20 +279,18 @@ const DONATION_ALLOCATION_FIELD_NAMES = [
   'Donation_Allocation_5__c',
 ];
 
-// Every donation-enabled event defaults to exactly 1 allocation, named
-// "<EventName> - Donation Allocation" (matching the single "New Summit
-// Events Fee Allocation" flow shown in the UI). Listed here are the
-// exceptions that need specific, named allocations instead — e.g. real fund
-// names like "Green Earth Campaign" (already used elsewhere in the donation
-// flow) — proving multi-allocation wiring works for at least one real
-// scenario, per user request.
+// Every donation-enabled event defaults to exactly 1 allocation, the shared
+// "Child Support" record — reused across events instead of minting a
+// uniquely-named allocation per event, so every scenario points at the same
+// fund. Listed here are the exceptions that need additional named
+// allocations beyond the shared default — e.g. proving multi-allocation
+// wiring works for at least one real scenario, per user request.
 const DONATION_ALLOCATION_NAME_OVERRIDES: Record<string, string[]> = {
   'All Features Event Automation': ['Child Support', 'Scholarship Fund'],
-  'Paid Event Automation': ['Child Support'],
 };
 
 function getDonationAllocationNames(eventName: string): string[] {
-  return DONATION_ALLOCATION_NAME_OVERRIDES[eventName] ?? [`${eventName} - Donation Allocation`];
+  return DONATION_ALLOCATION_NAME_OVERRIDES[eventName] ?? ['Child Support'];
 }
 
 // Creates a Summit_Events__c record from an Excel row (see getSummitEventCreationRows).
@@ -343,6 +346,7 @@ const RECONCILABLE_EVENT_FIELDS = [
   'Event_Fee__c',
   'Event_Fee_Additional__c',
   'Payment_Gateway__c',
+  'Filter_Category__c',
   'Display_Optional_Donation__c',
   'Donation_Suggested_Amount_List__c',
   'Display_Guest_Registration__c',
@@ -555,7 +559,7 @@ export async function reconcileSummitEventInstanceFields(
   }
 }
 
-// The two questions every guest-enabled event needs, asked of the Guest
+// The questions every guest-enabled event needs, asked of the Guest
 // registrant type. Fixed/reusable across events, same as Instance_Title__c —
 // duplicates across events are fine, only Event__c differs.
 const GUEST_QUESTIONS: Record<string, any>[] = [
@@ -576,6 +580,19 @@ const GUEST_QUESTIONS: Record<string, any>[] = [
     Required__c: true,
     Is_Visible__c: true,
     Map_to_Field__c: 'Registrant_Last_Name__c',
+  },
+  // [Summit 48.1] Relationship to registrant — Picklist question added to
+  // every guest-enabled event so a guest's relationship to the registrant
+  // can be captured during registration.
+  {
+    Name: 'Guest Relationship to Registrant',
+    Question_Field_Type__c: 'Picklist',
+    Question_Label__c: 'Relationship to registrant',
+    Registrant_Type__c: 'Guest',
+    Required__c: true,
+    Is_Visible__c: true,
+    Map_to_Field__c: 'Registrant_Other_Relationship__c',
+    Picklist_Values__c: 'Spouse/Partner\nChild\nParent\nColleague\nFriend\nOther',
   },
 ];
 
@@ -612,9 +629,10 @@ export async function createSummitEventQuestion(
   return questionId;
 }
 
-// Ensures both Guest questions exist on the given event — call this for any
-// event whose Display_Guest_Registration__c is true. Idempotent: skips
-// whichever of the two already exists.
+// [UEP-SUMMIT-73][UEP-SUMMIT-76] Guest-specific, Required questions created for the event.
+// Ensures every Guest question in GUEST_QUESTIONS exists on the given event —
+// call this for any event whose Display_Guest_Registration__c is true.
+// Idempotent: skips whichever ones already exist.
 export async function ensureGuestQuestions(eventId: string): Promise<string[]> {
   const ids: string[] = [];
 
@@ -721,7 +739,7 @@ export async function ensureEventAppointments(eventId: string): Promise<string[]
 // row expects — creating them from that row if they don't exist yet, or
 // reconciling (diffing + PATCHing drifted fields, self-healing stale dates)
 // if they already do — and, only when that row's Display_Guest_Registration__c
-// is true, its 2 Guest questions too. Every step underneath is
+// is true, its Guest questions too. Every step underneath is
 // check-then-create-or-reconcile, so this is safe to call on every run: a
 // no-op once the event already matches, real setup/healing otherwise.
 // Reconciliation writes are gated by SELF_HEAL_ENVS — see

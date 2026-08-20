@@ -6,7 +6,10 @@ dotenv.config();
 
 type EnvName = keyof typeof environments;
 
-const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
+const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
+//sptest
+//ueptest
+//uepdevint
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {
@@ -43,12 +46,16 @@ export default defineConfig({
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
     ['./utils/WordreportReporter.ts'],
   ],
+  expect: {
+    timeout: 10000,               // 🔧 added: max wait for expect(locator).toBeVisible() etc.
+  },
   use: {
     trace: 'on-first-retry',
     screenshot: 'on',
     video: 'on',
     navigationTimeout: 30000,
-    headless: !!process.env.CI,                       // ✅ headless in CI, headed locally
+    actionTimeout: 10000,          // 🔧 added: max wait for click/fill/etc. to find a visible, actionable element
+    headless: !!process.env.CI,   // ✅ headless in CI, headed locally
     launchOptions: {
       args: commonArgs,
     },
