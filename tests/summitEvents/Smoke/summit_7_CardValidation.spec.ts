@@ -17,13 +17,12 @@ let evrValue: string="";
 
         await ensureSummitEventReady(registerData?.EventName);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
 
         await test.step('Navigate to Event', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();

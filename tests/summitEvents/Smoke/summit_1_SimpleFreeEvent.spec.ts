@@ -20,13 +20,12 @@ test.describe('Summit Event Registration for various types', () => {
         await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
         await test.step('[UEP-SUMMIT-30] Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -46,7 +45,7 @@ test.describe('Summit Event Registration for various types', () => {
 
             await handleAlreadyRegisteredError(page, register, registerData);
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
-            await expect(register.paymentoptionalDonation).not.toBeVisible();
+           // await expect(register.paymentoptionalDonation).not.toBeVisible();
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
 

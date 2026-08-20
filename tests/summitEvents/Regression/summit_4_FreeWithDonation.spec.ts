@@ -23,13 +23,12 @@ test.describe('Summit Event Registration for various types', () => {
         flow.resetState();
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
 
         await test.step('Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();

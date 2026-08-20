@@ -58,8 +58,8 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   // Lead_matching_rules__c is deliberately omitted — leaving it unset keeps
   // Lead matching disabled, which is required for the Contact-matching values
   // below to pass Must_Skip_Contact_Create_to_match_Lead.
-  Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule',
-  Contact_Creation_Duplicate_Rule__c: 'Summit Events Contact Creation',
+  Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule (Person Account)',
+  Contact_Creation_Duplicate_Rule__c: 'Summit Events Person Account Creation',
   Custom_Metadata_Contact_Matching_Method__c: 'Admissions',
   Contact_Matching_No_Match_Behavior__c: 'Create Contact',
   Contact_Matching_Multiple_Match_Behavior__c: 'Match with most recently modified',

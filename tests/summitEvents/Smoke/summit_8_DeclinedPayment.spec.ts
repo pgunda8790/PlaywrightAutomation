@@ -22,7 +22,7 @@ test.describe('Summit Event Registration - declined payment', () => {
         const register = new summitRegistrationPage(page, registerData);
 
         await page.goto(`https://bostonuniversity-b--sptest.sandbox.my.site.com/s/registerforevent?instanceId=${instanceId}`);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         await test.step('Fill attendee details', async () => {
 

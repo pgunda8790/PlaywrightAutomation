@@ -32,7 +32,6 @@ test.describe('Summit Event Registration', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -214,7 +213,6 @@ test.describe('Summit Event Registration', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();

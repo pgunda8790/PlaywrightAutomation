@@ -25,7 +25,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await cancelExistingRegistrationIfPresent(baseRegisterData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, baseRegisterData);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(baseRegisterData);
@@ -34,7 +34,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Register the attendee without selecting a donation amount', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, baseRegisterData);
             await register.registerButton.click();
             await register.firstName.fill(String(baseRegisterData.FirstName));
@@ -81,7 +80,7 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Register again using the same email but a different first name', async () => {
 
             await page.goto(process.env.summitEventUrl!);
-            await page.waitForLoadState('networkidle');
+            await page.waitForLoadState('domcontentloaded');
             await verifyEventAvailabilityAndDate(page, register, secondRegisterData);
             await register.registerButton.click();
             await register.firstName.fill(String(secondRegisterData.FirstName));

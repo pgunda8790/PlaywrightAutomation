@@ -21,29 +21,51 @@ export async function getAccessToken(page: Page): Promise<string> {
 export async function runSOQL(soqlQuery: string, accessToken: string) {
   const url = `${process.env.orgURL}/services/data/v59.0/query?q=${encodeURIComponent(soqlQuery)}`;
 
-  const response = await axios.get(url, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
+  try {
+    const response = await axios.get(url, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
 
- // console.log(soqlQuery);
-
-  return response.data.records;
+    return response.data.records;
+  } catch (error: any) {
+    if (axios.isAxiosError(error) && error.response?.data) {
+      console.error(`❌ SOQL query failed: ${soqlQuery}`);
+      console.error(`❌ Salesforce error response: ${JSON.stringify(error.response.data)}`);
+    }
+    throw error;
+  }
 }
 
 export async function updateRecord(objectApiName: string, recordId: string, fields: Record<string, any>, accessToken: string) {
   const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}/${recordId}`;
 
-  await axios.patch(url, fields, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
+  try {
+    await axios.patch(url, fields, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+  } catch (error: any) {
+    if (axios.isAxiosError(error) && error.response?.data) {
+      console.error(`❌ updateRecord failed for ${objectApiName}/${recordId}: ${JSON.stringify(fields)}`);
+      console.error(`❌ Salesforce error response: ${JSON.stringify(error.response.data)}`);
+    }
+    throw error;
+  }
 }
 
 export async function createRecord(objectApiName: string, fields: Record<string, any>, accessToken: string): Promise<string> {
   const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}`;
 
-  const response = await axios.post(url, fields, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
+  try {
+    const response = await axios.post(url, fields, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
 
-  return response.data.id;
+    return response.data.id;
+  } catch (error: any) {
+    if (axios.isAxiosError(error) && error.response?.data) {
+      console.error(`❌ createRecord failed for ${objectApiName}: ${JSON.stringify(fields)}`);
+      console.error(`❌ Salesforce error response: ${JSON.stringify(error.response.data)}`);
+    }
+    throw error;
+  }
 }

@@ -627,7 +627,7 @@ export async function verifyPersonAccountCreatedOrTagged(
 
   // 2. Resolve Contact__c -> its parent Account (the Person Account)
   const contactRows = await runSOQL(
-    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount, Account.zBU_Unverified_Contact__pc
+    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
      FROM Contact
      WHERE Id = '${registration.Contact__c}'`,
     accessToken
@@ -664,13 +664,9 @@ export async function verifyPersonAccountCreatedOrTagged(
     return true;
   }
 
-  // 4b. No match — confirm a NEW Person Account was created and marked Unverified
-  if (account.zBU_Unverified_Contact__pc !== true) {
-    console.error(`❌ New Person Account was not marked Unverified | Account Id: ${account.Id} | zBU_Unverified_Contact__pc: ${account.zBU_Unverified_Contact__pc}`);
-    return false;
-  }
-
-  console.log(`✅ New Person Account created and marked Unverified | Account Id: ${account.Id}`);
+  // 4b. No match — confirm a NEW Person Account was created
+  // (zBU_Unverified_Contact__pc check removed — field not yet deployed to this org)
+  console.log(`✅ New Person Account created | Account Id: ${account.Id}`);
   return true;
 }
 

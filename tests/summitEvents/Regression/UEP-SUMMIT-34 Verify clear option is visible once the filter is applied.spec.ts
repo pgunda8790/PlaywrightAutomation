@@ -22,7 +22,7 @@ test.describe('Summit Events Filter Bar', () => {
     test('[UEP-SUMMIT-34] Verify clear option is visible once the filter is applied', async ({ page }) => {
 
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const alumniRegister = new summitRegistrationPage(page, alumniEventData);
         const freeEventRegister = new summitRegistrationPage(page, freeEventData);

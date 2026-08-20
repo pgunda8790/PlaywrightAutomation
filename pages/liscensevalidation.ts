@@ -4,7 +4,7 @@ export class LoginPage {
 
   
   moreTabs:Locator;
-  accounts:Locator;
+ 
 
   constructor(private page: Page) {
 

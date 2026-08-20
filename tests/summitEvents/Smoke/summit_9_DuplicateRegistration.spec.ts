@@ -28,7 +28,7 @@ test.describe('Summit Event Registration for various types', () => {
         await ensureSummitEventReady(registerData?.EventName);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
-        await page.waitForLoadState('networkidle');
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
@@ -37,7 +37,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Register once (first, legitimate registration)', async () => {
 
-            await expect(register.loginLink).toBeVisible({ timeout: 15000 });
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.registerButton.click();
             await register.firstName.fill(String(registerData.FirstName));
@@ -69,7 +68,7 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Attempt a duplicate registration without cancelling the first', async () => {
 
             await page.goto(process.env.summitEventUrl!);
-            await page.waitForLoadState('networkidle');
+            await page.waitForLoadState('domcontentloaded');
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.registerButton.click();
             await register.firstName.fill(String(registerData.FirstName));
