@@ -14,10 +14,17 @@ const flow = createFlowState('summitFreeWithDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
+    test('Summit Event needs to be created', async () => {
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
+    });
+
     test('Summit Free Event Registration', async ({ page,context}) => {
 
-        flow.resetState();
-        await ensureSummitEventReady(registerData?.EventName);
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');

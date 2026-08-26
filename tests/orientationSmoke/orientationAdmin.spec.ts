@@ -149,7 +149,7 @@ test.describe('Admin Orientation Event Flow', () => {
   });
 
   // ─── TEST 4 — needs test 1 only ───────────────────────────────────────────
-  test('Attendee is set to No Show Cancelled @test', async ({ page }) => {
+  test('Attendee is set to No Show Cancelled', async ({ page }) => {
     test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
     test.setTimeout(180000);
 

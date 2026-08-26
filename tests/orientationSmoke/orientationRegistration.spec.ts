@@ -190,27 +190,78 @@ test.describe('Registration Creation and Cancellation validations', () => {
     const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
+      // Locator.isVisible() never waits (its `timeout` option is ignored by design),
+      // so it can read stale state a moment before/after a click actually lands.
+      // waitFor(...).then/catch is the pattern used elsewhere in this codebase
+      // (see BuLogin.ts) and actually polls.
+      const waitVisible = (locator: import('@playwright/test').Locator, timeout = 5000) =>
+        locator.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
+
+      // The Session Registration tab can silently revert back to My Agenda after
+      // being clicked, so re-check/re-click until it's confirmed active.
+      const ensureTabActive = async (maxAttempts = 3) => {
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (await waitVisible(attendee.sessionRegistrationTabActive, 3000)) {
+            return true;
+          }
+          console.log(`Session Registration tab not active (attempt ${attempt}/${maxAttempts}), clicking...`);
+          await attendee.sessionRegistrationTab.click();
+          await page.waitForLoadState('domcontentloaded');
+        }
+        return waitVisible(attendee.sessionRegistrationTabActive, 5000);
+      };
+
       await attendee.sessionRegistrationTab.waitFor({ state: 'visible', timeout: 60000 });
       await attendee.sessionRegistrationTab.scrollIntoViewIfNeeded();
       await page.waitForLoadState('domcontentloaded');
-      await attendee.sessionRegistrationTab.click(); 
-      //
-      //await attendee.sessionRegistrationTab.click();    
+      await attendee.sessionRegistrationTab.click();
       await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(2000);
+
+      if (!(await ensureTabActive())) {
+        throw new Error('Session Registration tab never became active');
+      }
+
+      // --- Check the session that should be added ---
       await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();
-      await page.waitForTimeout(1000);
       await attendee.sessionToAdd.first().click();
+
+      let sessionChecked = await waitVisible(attendee.sessionAddedChecked.first());
+      if (!sessionChecked) {
+        console.log(`Session "${registerData.addedSession}" did not register as checked, re-confirming tab and retrying click...`);
+        await ensureTabActive();
+        await attendee.sessionToAdd.first().click().catch(() => {});
+        sessionChecked = await waitVisible(attendee.sessionAddedChecked.first(), 8000);
+      }
+      if (!sessionChecked) {
+        throw new Error(`Session "${registerData.addedSession}" checkbox never became checked after retry`);
+      }
       console.log(`Checked session: "${registerData.addedSession}"`);
 
-      
+      // --- Uncheck the session that should be removed ---
+      if (!(await ensureTabActive())) {
+        throw new Error('Session Registration tab reverted before the unchecked-session step could run');
+      }
+
       const uncheckedSession = attendee.uncheckedSession.first();
-      if (await uncheckedSession.isVisible()) {
+      const hasCheckedSessionToRemove = await waitVisible(uncheckedSession);
+      if (hasCheckedSessionToRemove) {
         await uncheckedSession.scrollIntoViewIfNeeded();
         await uncheckedSession.click();
+
+        // Same locator (filtered on the checked class) still resolving means the click didn't take.
+        let stillChecked = await waitVisible(uncheckedSession, 3000);
+        if (stillChecked) {
+          console.log(`Session "${registerData.uncheckedSession}" did not register as unchecked, re-confirming tab and retrying click...`);
+          await ensureTabActive();
+          await uncheckedSession.click().catch(() => {});
+          stillChecked = await waitVisible(uncheckedSession, 8000);
+        }
+        if (stillChecked) {
+          throw new Error(`Session "${registerData.uncheckedSession}" checkbox never became unchecked after retry`);
+        }
         console.log(`Unchecked session: "${registerData.uncheckedSession}"`);
       } else {
-        console.log('No unchecked session found');
+        console.log(`No checked "${registerData.uncheckedSession}" session found to uncheck`);
       }
     });
 

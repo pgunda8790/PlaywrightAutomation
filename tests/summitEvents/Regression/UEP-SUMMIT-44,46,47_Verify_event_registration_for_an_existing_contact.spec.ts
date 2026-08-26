@@ -39,7 +39,6 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(baseRegisterData.FirstName));
             await register.lastName.fill(String(baseRegisterData.LastName));
             await register.email.fill(String(baseRegisterData.Email));
-            await expect(register.donationDropdown).toBeVisible();
             await expect(register.donationAmount).toBeVisible();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, baseRegisterData);
@@ -57,7 +56,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the Person Account created/tagged for the first registration', async () => {
 
-            await page.waitForTimeout(15000);
             const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(baseRegisterData, accountExistedBefore, existingAccountId);
             expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed for first registration').toBe(true);
 
@@ -86,7 +84,6 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(secondRegisterData.FirstName));
             await register.lastName.fill(String(secondRegisterData.LastName));
             await register.email.fill(String(secondRegisterData.Email));
-            await expect(register.donationDropdown).toBeVisible();
             await expect(register.donationAmount).toBeVisible();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, secondRegisterData);

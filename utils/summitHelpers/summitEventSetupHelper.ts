@@ -1,5 +1,5 @@
 import { getSFAccessToken } from "../sfJwtAuth";
-import { runSOQL, createRecord, updateRecord } from "../apiHelper";
+import { runSOQL, createRecord, updateRecord, describeObject } from "../apiHelper";
 import { readExcelData } from "../excelReader";
 
 // Fields confirmed field-by-field against the "Edit BU Summit Events" layout.
@@ -59,13 +59,13 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   // Lead matching disabled, which is required for the Contact-matching values
   // below to pass Must_Skip_Contact_Create_to_match_Lead.
   Contact_Matching_Rules__c: 'Use Salesforce Duplicate Rule (Person Account)',
-  Contact_Creation_Duplicate_Rule__c: 'Summit Events Person Account Creation',
+  Contact_Creation_Duplicate_Rule__c: 'Person Account Creation',
   Custom_Metadata_Contact_Matching_Method__c: 'Admissions',
   Contact_Matching_No_Match_Behavior__c: 'Create Contact',
   Contact_Matching_Multiple_Match_Behavior__c: 'Match with most recently modified',
 
   // [UEP-SUMMIT-26] Verify addition of Stripe configuration during creation of summit events.
-  Payment_Gateway__c: 'Stripe Payment',
+  Payment_Gateway__c: 'SummitEventsStripePayment',
 
   Display_Optional_Donation__c: true,
   Donation_Suggested_Amount_List__c: '0\n10\n20\n30',
@@ -121,6 +121,88 @@ function assertSelfHealAllowed(context: string): void {
       `Self-heal blocked: TARGET_ENV "${targetEnv}" is not in the self-heal allow-list ` +
         `(${[...SELF_HEAL_ENVS].join(', ')}). Refusing to write (${context}). ` +
         `Add this env to SELF_HEAL_ENVS in summitEventSetupHelper.ts if that's intentional.`
+    );
+  }
+}
+
+// Picklist fields where a write must match an existing active picklist value
+// exactly. Salesforce doesn't reject an unrestricted picklist write that
+// doesn't match — it silently adds the submitted text as a new value with
+// whatever label was sent, which is how a Payment_Gateway__c write ends up
+// producing a second "Stripe Payment" entry in the dropdown that isn't wired
+// to the org's real, working Stripe configuration. Validate before every
+// write instead of letting Salesforce mint a duplicate.
+const VALIDATED_PICKLIST_FIELDS: Record<string, string[]> = {
+  Summit_Events__c: ['Payment_Gateway__c'],
+};
+
+// For fields whose exact active-picklist label can vary by org/environment,
+// a keyword to fall back to matching by substring (case-insensitive) instead
+// of requiring an exact match — e.g. one org's Stripe gateway option might be
+// labeled "Stripe Payment", another's "SummitEventsStripePayment".
+const PICKLIST_FUZZY_KEYWORDS: Record<string, string> = {
+  'Summit_Events__c.Payment_Gateway__c': 'stripe',
+};
+
+const activePicklistValueCache = new Map<string, string[]>();
+
+async function getActivePicklistValues(objectApiName: string, fieldName: string, accessToken: string): Promise<string[]> {
+  const cacheKey = `${objectApiName}.${fieldName}`;
+  const cached = activePicklistValueCache.get(cacheKey);
+  if (cached) return cached;
+
+  const describe = await describeObject(objectApiName, accessToken);
+  const field = describe.fields.find((f: any) => f.name === fieldName);
+  if (!field) {
+    throw new Error(`Field "${fieldName}" not found on ${objectApiName} describe — check the field API name.`);
+  }
+
+  const values = (field.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+  activePicklistValueCache.set(cacheKey, values);
+  return values;
+}
+
+// Refuses to write any VALIDATED_PICKLIST_FIELDS entry that isn't already an
+// existing active picklist value on the org, instead of letting Salesforce
+// silently add a duplicate. If the configured value isn't an exact match but
+// a PICKLIST_FUZZY_KEYWORDS entry exists for this field, resolves to whichever
+// active value contains that keyword and mutates `fields` in place to use it
+// — e.g. a hardcoded "Stripe Payment" default resolves to this org's actual
+// "SummitEventsStripePayment" label instead of failing outright. Call this
+// immediately before createRecord/updateRecord for any object listed in
+// VALIDATED_PICKLIST_FIELDS.
+async function assertValidPicklistValues(
+  objectApiName: string,
+  fields: Record<string, any>,
+  accessToken: string
+): Promise<void> {
+  const fieldsToCheck = VALIDATED_PICKLIST_FIELDS[objectApiName];
+  if (!fieldsToCheck) return;
+
+  for (const fieldName of fieldsToCheck) {
+    if (!(fieldName in fields)) continue;
+
+    const value = fields[fieldName];
+    const validValues = await getActivePicklistValues(objectApiName, fieldName, accessToken);
+    if (validValues.includes(value)) continue;
+
+    const keyword = PICKLIST_FUZZY_KEYWORDS[`${objectApiName}.${fieldName}`];
+    const fuzzyMatch = keyword
+      ? validValues.find((v) => v.toLowerCase().includes(keyword.toLowerCase()))
+      : undefined;
+
+    if (fuzzyMatch) {
+      console.log(
+        `ℹ️ ${objectApiName}.${fieldName} value "${value}" not found — using active picklist value "${fuzzyMatch}" (matched by "${keyword}") instead.`
+      );
+      fields[fieldName] = fuzzyMatch;
+      continue;
+    }
+
+    throw new Error(
+      `${objectApiName}.${fieldName} value "${value}" is not an existing active picklist value on this org ` +
+        `(active values: ${validValues.join(', ') || '<none>'}). Refusing to write — this would silently create ` +
+        `a duplicate picklist entry in Salesforce instead of using the real, already-configured one.`
     );
   }
 }
@@ -316,6 +398,7 @@ export async function createSummitEvent(row: Record<string, any> = {}): Promise<
   }
 
   const accessToken = await getSFAccessToken();
+  await assertValidPicklistValues('Summit_Events__c', fields, accessToken);
   const eventId = await createRecord('Summit_Events__c', fields, accessToken);
 
   console.log(`✅ Created Summit_Events__c "${fields.Name}" | Id: ${eventId}`);
@@ -419,6 +502,7 @@ export async function reconcileSummitEventFields(event: { Id: string }, row: Rec
     changes[fieldName] = await ensureSummitEventFeeAllocation(expectedName);
   }
 
+  await assertValidPicklistValues('Summit_Events__c', changes, accessToken);
   await updateRecord('Summit_Events__c', event.Id, changes, accessToken);
   console.log(`🔧 Reconciled Summit_Events__c ${event.Id} — updated: ${Object.keys(changes).join(', ')}`);
 }

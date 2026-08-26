@@ -5,19 +5,27 @@ import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummi
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidAndDonationEvent');
+
+const flow = createFlowState('summitPaidAndDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
 let evrValue: string="";
 
     test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
-        await ensureSummitEventReady(registerData?.EventName);
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
     });
 
     test('[UEP-SUMMIT-29][UEP-SUMMIT-55]Summit Paid Event Registration', async ({ page }) => {
+
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);

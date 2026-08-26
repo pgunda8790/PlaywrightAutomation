@@ -52,7 +52,7 @@ export class EventsPage {
     this.ticketSelction = page.locator(`//*[contains(@aria-label,'${registerData.ticketName}')]`);
     this.addAttendee=page.locator("//span[normalize-space()='Add Attendee']");
     this.userSearch=page.locator("//input[contains(@aria-label,'Search for records')]");
-    this.userResult=page.locator(`//div[@data-name='${registerData.userName}']`);
+    this.userResult=page.locator(`//span[@data-name='${registerData.userName}']/following-sibling::span[normalize-space()='${registerData.studentEmail}']`);
     this.email=page.locator("//*[@name='conference360__Email2__c']")
     this.emailOptIn =page.locator("//input[@name='conference360__Email_Opt_In__c']");
     this.nextButton=page.locator("//button[@name='Next']");

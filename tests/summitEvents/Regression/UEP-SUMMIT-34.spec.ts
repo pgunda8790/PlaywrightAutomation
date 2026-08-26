@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyEventAvailabilityAndDate, getSummitRegistrationRows, applyAlumniFilter, applyPublicFilter, usesNewFilterUI } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { verifyEventAvailabilityAndDate, getSummitRegistrationRows, applyAlumniFilter, clearCategoryFilter, usesNewFilterUI } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -19,7 +19,7 @@ test.describe('Summit Events Filter Bar', () => {
         await ensureSummitEventReady(freeEventData?.EventName);
     });
 
-    test('[UEP-SUMMIT-34] Verify clear option is visible once the filter is applied', async ({ page }) => {
+    test('[UEP-SUMMIT-34] Verify clear option is visible once the filter is applied.', async ({ page }) => {
 
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');
@@ -57,16 +57,17 @@ test.describe('Summit Events Filter Bar', () => {
             await expect(freeEventRegister.eventCard).not.toBeVisible();
         });
 
-        // New Group-dropdown UI only (ueptest/uepdevsum) — Free Event Automation is
-        // configured Filter_Category__c = "Public", Alumni Event is "Alumni", so
-        // switching the filter should flip which of the two is visible.
+        // New Category-dropdown UI only (ueptest/uepdevsum) — "Public" is not a
+        // real Filter_Category__c value any more, so there's no "Public" option
+        // to switch to. Clearing the filter instead should bring every event
+        // (Alumni included) back into view.
         if (usesNewFilterUI()) {
-            await test.step('Apply the Public filter and verify Public events are displayed instead of Alumni events', async () => {
+            await test.step('Clear the Category filter and verify other events are visible again', async () => {
 
-                await applyPublicFilter(alumniRegister);
+                await clearCategoryFilter(alumniRegister);
 
-                await expect(freeEventRegister.eventCard, 'Public event "Free Event Automation" not visible after applying the Public filter').toBeVisible();
-                await expect(alumniRegister.eventCard, 'Alumni Event still visible after switching to the Public filter').not.toBeVisible();
+                await expect(freeEventRegister.eventCard, 'Free Event Automation not visible after clearing the Category filter').toBeVisible();
+                await expect(alumniRegister.eventCard, 'Alumni Event not visible after clearing the Category filter').toBeVisible();
             });
         }
 

@@ -299,8 +299,8 @@ export function usesNewFilterUI(): boolean {
 
 export async function applyAlumniFilter(register: summitRegistrationPage) {
   if (usesNewFilterUI()) {
-    await register.groupFilterButton.click();
-    await register.alumniGroupFilter.click();
+    await register.categoryFilterButton.click();
+    await register.allAlumniCategoryOption.click();
     return;
   }
 
@@ -308,17 +308,18 @@ export async function applyAlumniFilter(register: summitRegistrationPage) {
   await register.applyFilterButton.click();
 }
 
-// New-UI only (see applyAlumniFilter above) — the Group dropdown is a
-// multi-select checklist, so switching to Public first unchecks Alumni
-// (left checked by applyAlumniFilter) to avoid stacking both filters.
-export async function applyPublicFilter(register: summitRegistrationPage) {
-  await register.groupFilterButton.click();
-
-  if (await register.alumniGroupFilter.isChecked().catch(() => false)) {
-    await register.alumniGroupFilter.click();
-  }
-
-  await register.publicGroupFilter.click();
+// New-UI only. "Public" is not a real Filter_Category__c value any more (the
+// field was restricted after some events were already saved with it — see
+// buildSummitEventFields' Filter_Category__c comment), so there's no "Public"
+// checkbox to select. Clearing the Category filter is the equivalent check:
+// it removes the All-Alumni filter left active by applyAlumniFilter, so every
+// event — Alumni included — is expected to be visible again.
+export async function clearCategoryFilter(register: summitRegistrationPage) {
+  // applyAlumniFilter leaves the Category checklist open (it's a multi-select
+  // dropdown that doesn't auto-close on selection) — its backdrop otherwise
+  // intercepts the Clear button click, so toggle it closed first.
+  await register.categoryFilterButton.click();
+  await register.clearFilterButton.click();
 }
 
 // Opens the "preferred networking format" combobox and selects "Group Discussions".
@@ -594,7 +595,7 @@ export async function verifyPersonAccountCreatedOrTagged(
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Get the Registered record
+  // Get the Registered record
   const registrationQuery = `
     SELECT Id, Contact__c, CreatedDate
     FROM Summit_Events_Registration__c
@@ -603,54 +604,67 @@ export async function verifyPersonAccountCreatedOrTagged(
     ORDER BY CreatedDate DESC
   `;
 
-  const registrations = await runSOQL(registrationQuery, accessToken);
+  // Contact__c (and the Person Account behind it) is populated by backend
+  // Salesforce automation after the registration record is created, on its
+  // own schedule — poll instead of trusting one fixed wait to always be
+  // enough. A genuine duplicate (>1 registration) is a real failure, not a
+  // propagation delay, so that case returns immediately without retrying.
+  let account: { Id: string; IsPersonAccount: boolean } | null = null;
+  let lastError = '';
 
-  if (registrations.length === 0) {
-    console.error(`❌ No Registered record found for ${firstName} (${email})`);
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const registrations = await runSOQL(registrationQuery, accessToken);
+
+    if (registrations.length > 1) {
+      console.error(`❌ Duplicate registrations found for ${email} — Total: ${registrations.length}`);
+      registrations.forEach((r: any, i: number) => {
+        console.error(`  Duplicate ${i + 1}: Id=${r.Id} | CreatedDate=${r.CreatedDate}`);
+      });
+      return false;
+    }
+
+    if (registrations.length === 0) {
+      lastError = `No Registered record found for ${firstName} (${email})`;
+    } else {
+      const registration = registrations[0];
+
+      if (!registration.Contact__c) {
+        lastError = `Registration ${registration.Id} has no Contact__c linked yet`;
+      } else {
+        const contactRows = await runSOQL(
+          `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
+           FROM Contact
+           WHERE Id = '${registration.Contact__c}'`,
+          accessToken
+        );
+
+        if (contactRows.length === 0) {
+          lastError = `Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`;
+        } else if (!contactRows[0].Account || !contactRows[0].Account.IsPersonAccount) {
+          lastError = `Registration's Contact is not backed by a Person Account yet | Contact: ${registration.Contact__c} | AccountId: ${contactRows[0].AccountId ?? 'none'}`;
+        } else {
+          account = contactRows[0].Account;
+        }
+      }
+    }
+
+    if (account) break;
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    }
+  }
+
+  if (!account) {
+    console.error(`❌ ${lastError} (gave up after ${(MAX_ATTEMPTS * POLL_INTERVAL_MS) / 1000}s)`);
     return false;
   }
 
-  if (registrations.length > 1) {
-    console.error(`❌ Duplicate registrations found for ${email} — Total: ${registrations.length}`);
-    registrations.forEach((r: any, i: number) => {
-      console.error(`  Duplicate ${i + 1}: Id=${r.Id} | CreatedDate=${r.CreatedDate}`);
-    });
-    return false;
-  }
-
-  const registration = registrations[0];
-
-  if (!registration.Contact__c) {
-    console.error(`❌ Registration ${registration.Id} has no Contact__c linked`);
-    return false;
-  }
-
-  // 2. Resolve Contact__c -> its parent Account (the Person Account)
-  const contactRows = await runSOQL(
-    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
-     FROM Contact
-     WHERE Id = '${registration.Contact__c}'`,
-    accessToken
-  );
-
-  if (contactRows.length === 0) {
-    console.error(`❌ Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`);
-    return false;
-  }
-
-  const account = contactRows[0].Account;
-
-  if (!account || !account.IsPersonAccount) {
-    console.error(`❌ Registration's Contact is not backed by a Person Account | Contact: ${registration.Contact__c} | AccountId: ${contactRows[0].AccountId ?? 'none'}`);
-    return false;
-  }
-
-  // 3. Check for duplicate Person Accounts for this email
+  // Check for duplicate Person Accounts for this email
   if (!(await verifyNoDuplicatePersonAccountsForEmail(email))) {
     return false;
   }
 
-  // 4a. Pre-existing match — confirm the SAME Person Account was reused, not duplicated
+  // Pre-existing match — confirm the SAME Person Account was reused, not duplicated
   if (accountExistedBefore) {
     if (!existingAccountId) {
       console.error(`❌ Person Account existed before registration but no pre-existing Account Id was captured to compare against`);
@@ -695,36 +709,47 @@ export async function verifyRegistrationLinkedToExistingPersonAccount(
     LIMIT 1
   `;
 
-  const registrations = await runSOQL(registrationQuery, accessToken);
+  // Same propagation-delay concern as verifyPersonAccountCreatedOrTagged —
+  // poll for Contact__c/Account tagging instead of trusting one fixed wait.
+  let account: { Id: string; IsPersonAccount: boolean } | null = null;
+  let lastError = '';
 
-  if (registrations.length === 0) {
-    console.error(`❌ No Registered record found for ${firstName} (${email})`);
-    return false;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const registrations = await runSOQL(registrationQuery, accessToken);
+
+    if (registrations.length === 0) {
+      lastError = `No Registered record found for ${firstName} (${email})`;
+    } else {
+      const registration = registrations[0];
+
+      if (!registration.Contact__c) {
+        lastError = `Registration ${registration.Id} has no Contact__c linked yet`;
+      } else {
+        const contactRows = await runSOQL(
+          `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
+           FROM Contact
+           WHERE Id = '${registration.Contact__c}'`,
+          accessToken
+        );
+
+        if (contactRows.length === 0) {
+          lastError = `Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`;
+        } else if (!contactRows[0].Account || !contactRows[0].Account.IsPersonAccount) {
+          lastError = `Registration's Contact is not backed by a Person Account yet | Contact: ${registration.Contact__c}`;
+        } else {
+          account = contactRows[0].Account;
+        }
+      }
+    }
+
+    if (account) break;
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    }
   }
 
-  const registration = registrations[0];
-
-  if (!registration.Contact__c) {
-    console.error(`❌ Registration ${registration.Id} has no Contact__c linked`);
-    return false;
-  }
-
-  const contactRows = await runSOQL(
-    `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount
-     FROM Contact
-     WHERE Id = '${registration.Contact__c}'`,
-    accessToken
-  );
-
-  if (contactRows.length === 0) {
-    console.error(`❌ Contact__c (${registration.Contact__c}) on registration ${registration.Id} does not resolve to a real Contact`);
-    return false;
-  }
-
-  const account = contactRows[0].Account;
-
-  if (!account || !account.IsPersonAccount) {
-    console.error(`❌ Registration's Contact is not backed by a Person Account | Contact: ${registration.Contact__c}`);
+  if (!account) {
+    console.error(`❌ ${lastError} (gave up after ${(MAX_ATTEMPTS * POLL_INTERVAL_MS) / 1000}s)`);
     return false;
   }
 

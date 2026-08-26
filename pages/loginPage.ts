@@ -15,7 +15,6 @@ export class LoginPage {
   loginSandbox:Locator;
   enterByPassCode:Locator;
   otherOptions:Locator;
-  bypassCodeOption:Locator;
 
   
 
@@ -37,7 +36,6 @@ export class LoginPage {
     this.loginSandbox=page.locator("//input[@id='Login']")
     this.enterByPassCode=page.locator("//button[normalize-space()='Enter bypass code']");
     this.otherOptions=page.locator("//button[normalize-space()='Other Options']");
-    this.bypassCodeOption=page.locator("//button[normalize-space()='Enter bypass code']");
 
     } 
 }

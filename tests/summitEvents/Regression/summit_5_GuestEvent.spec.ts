@@ -3,17 +3,25 @@ import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { addGuests, verifyRegistration, verifyGuestRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent');
 
+const flow = createFlowState('summitGuestEventFlowState.json');
+
 test.describe('Summit Event Registration for various types', () => {
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
-        await ensureSummitEventReady(registerData?.EventName);
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
     });
 
     test('[UEP-SUMMIT-36] Summit Guest Event Registration', async ({ page }) => {
+
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
