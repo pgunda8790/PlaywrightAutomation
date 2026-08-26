@@ -22,10 +22,17 @@ const flow = createFlowState('summitDuplicateRegistrationFlowState.json');
 // exact Email+First+Last), not a new Unverified one.
 test.describe('Summit Event Registration for various types', () => {
 
+    test('Summit Event needs to be created', async () => {
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
+    });
+
     test('Summit Duplicate Registration Validation', async ({ page }) => {
 
-        flow.resetState();
-        await ensureSummitEventReady(registerData?.EventName);
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');
@@ -55,7 +62,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the Person Account created/tagged for the first registration', async () => {
 
-            await page.waitForTimeout(15000);
             const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData, accountExistedBefore, existingAccountId);
             expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed for first registration').toBe(true);
 

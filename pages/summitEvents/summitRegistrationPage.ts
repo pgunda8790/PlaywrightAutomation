@@ -66,9 +66,8 @@ export class summitRegistrationPage
 
   //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum) — filters
   //live under a "Group" dropdown and apply immediately on click, no Apply button
-  groupFilterButton:Locator;
-  alumniGroupFilter:Locator;
-  publicGroupFilter:Locator;
+  categoryFilterButton:Locator;
+  allAlumniCategoryOption:Locator;
 
 
  
@@ -108,10 +107,13 @@ export class summitRegistrationPage
     this.applyFilterButton=page.locator("//button[normalize-space()='Apply']");
     this.clearFilterButton=page.locator("//button[normalize-space()='Clear']");
 
-    //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum)
-    this.groupFilterButton=page.locator("//button[@title='Group']");
-    this.alumniGroupFilter=page.locator("//input[@value='Alumni']");
-    this.publicGroupFilter=page.locator("//input[@value='Public']");
+    //Filter bar Locators - Category dropdown (new UI: ueptest/uepdevsum).
+    //Filter_Category__c is a restricted picklist; the checklist options here
+    //are exactly its active values (Affinity/Shared Interest, All-Alumni,
+    //Annual Giving, ...). "Public" is NOT one of them and never shows as a
+    //checkbox anymore.
+    this.categoryFilterButton=page.locator("//span[normalize-space()='Category']");
+    this.allAlumniCategoryOption=page.locator("//span[normalize-space()='All-Alumni']");
 
     //Appointment Locators
 

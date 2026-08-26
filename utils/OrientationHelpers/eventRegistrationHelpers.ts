@@ -74,7 +74,7 @@ export async function validateSessions(context: BrowserContext, attendeePage: Pa
 
   // Get all checked session names from UI
   const uiLocator = attendeePage.locator(
-    `//*[contains(@class,'mat-checkbox-checked')]/ancestor::div[@class='product-item__eventDetails']//h2`
+    `//*[contains(@class,'checkbox-checked')]/ancestor::div[@class='product-item__eventDetails']//h2`
   );
 
   const uiCount = await uiLocator.count();

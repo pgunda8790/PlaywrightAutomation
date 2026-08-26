@@ -22,12 +22,16 @@ let existingAccountId: string | null = null;
 test.describe('Summit Event Registration for various types', () => {
 
     test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
-        await ensureSummitEventReady(registerData?.EventName);
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
     });
 
     test('[UEP-SUMMIT-36][UEP-SUMMIT-38]Summit Free Event Registration', async ({ page }) => {
 
-        flow.resetState();
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
+
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');
@@ -68,7 +72,6 @@ test.describe('Summit Event Registration for various types', () => {
     test('[UEP-SUMMIT-14] Verify the Person Account Creation or tagged', async () => {
         test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
 
-        await new Promise(resolve => setTimeout(resolve, 15000));
         const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData, accountExistedBefore, existingAccountId);
         expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
 

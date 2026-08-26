@@ -14,12 +14,18 @@ const flow = createFlowState('summitAllFeaturesFlowState.json');
 
 test.describe('Summit Event Registration', () => {
 
+    test('Summit Event needs to be created', async () => {
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        await ensureEventAppointments(eventId!);
+        flow.markPassed('eventCreated');
+    });
+
     test('Registering for Summit', async ({ page }) => {
 
-        flow.resetState();
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
-        const eventId = await ensureSummitEventReady(registerData?.EventName);
-        if (eventId) await ensureEventAppointments(eventId);
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         const { exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData);
@@ -128,7 +134,6 @@ test.describe('Summit Event Registration', () => {
         });
 
         await test.step('Verify the Person Account Creation or tagged',async()=>{
-            await page.waitForTimeout(15000);
             const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
             expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
 

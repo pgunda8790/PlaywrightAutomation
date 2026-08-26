@@ -52,6 +52,24 @@ export async function updateRecord(objectApiName: string, recordId: string, fiel
   }
 }
 
+export async function describeObject(objectApiName: string, accessToken: string) {
+  const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}/describe/`;
+
+  try {
+    const response = await axios.get(url, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+
+    return response.data;
+  } catch (error: any) {
+    if (axios.isAxiosError(error) && error.response?.data) {
+      console.error(`❌ describeObject failed for ${objectApiName}`);
+      console.error(`❌ Salesforce error response: ${JSON.stringify(error.response.data)}`);
+    }
+    throw error;
+  }
+}
+
 export async function createRecord(objectApiName: string, fields: Record<string, any>, accessToken: string): Promise<string> {
   const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}`;
 

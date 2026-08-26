@@ -45,7 +45,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
       AND zBU_Admit_Term__pc IN (${terms})
       AND zBU_Admit_Type_Audience__pc = 'Freshman'
       AND zBU_CareerAudience__pc = 'Undergraduate'
-      AND zBU_SchoolCollegeAudience__pc IN ('CAS','COM','CGS','UPAR')`
+      AND zBU_SchoolCollegeAudience__pc IN ('CAS','MET','COM','CGS','UPAR')`
     : `SELECT
         hed__Chosen_Full_Name__c,
         Email,
@@ -63,7 +63,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
       AND zBU_Admit_Term__c IN (${terms})
       AND zBU_Admit_Type_Audience__c = 'Freshman'
       AND zBU_CareerAudience__c = 'Undergraduate'
-      AND zBU_SchoolCollegeAudience__c IN ('CAS','COM','CGS','UPAR')`;
+      AND zBU_SchoolCollegeAudience__c IN ('CAS','MET','COM','CGS','UPAR')`;
 
   const notYetAttendedQuery = buildQuery(0);
   const alreadyAttendedQuery = buildQuery(1);
@@ -122,7 +122,7 @@ export async function fillRegistrationDetailsByAdmin(page: Page, registerData: a
   await event.userSearch.click();
   await event.userSearch.pressSequentially(registerData.userName, { delay: 150 });
   await page.waitForTimeout(3000);
-  await expect(event.userResult).toContainText(registerData.userName, { timeout: 10000 });
+  await expect(event.userResult).toContainText(registerData.studentEmail, { timeout: 10000 });
   await event.userResult.click();
   console.log("Selected the Desired User");
 

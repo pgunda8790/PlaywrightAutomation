@@ -13,7 +13,9 @@ export class AttendeePage {
   sessionContent:Locator;
   descriptionDropdown:Locator;
   sessionRegistrationTab:Locator;
+  sessionRegistrationTabActive:Locator;
   sessionToAdd:Locator;
+  sessionAddedChecked:Locator;
   uncheckedSession:Locator;
   submit:Locator;
   
@@ -34,8 +36,10 @@ this.filterSession=page.locator("//span[contains(normalize-space(),'Filter by')]
 this.sessionContent=page.locator("(//div[@class='content'])[1]");
 this.descriptionDropdown=page.locator("//*[@aria-label='Expand session information']");
 this.sessionRegistrationTab=page.locator("//button[normalize-space()='Session Registration']");
-this.sessionToAdd = page.locator(`//span[normalize-space()='${registerData.addedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'mat-checkbox-checked')) and not(contains(@class,'mat-checkbox-disabled'))]`);
-this.uncheckedSession=page.locator(`//h2[normalize-space()='${registerData.uncheckedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[contains(@class,'mat-checkbox-checked')]`);
+this.sessionRegistrationTabActive=page.locator("//button[normalize-space()='Session Registration' and @aria-selected='true']");
+this.sessionToAdd = page.locator(`//span[normalize-space()='${registerData.addedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'checkbox-checked')) and not(contains(@class,'checkbox-disabled'))]`);
+this.sessionAddedChecked = page.locator(`//span[normalize-space()='${registerData.addedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[contains(@class,'checkbox-checked')]`);
+this.uncheckedSession=page.locator(`//h2[normalize-space()='${registerData.uncheckedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[contains(@class,'checkbox-checked')]`);
 this.submit=page.locator("//span[contains(normalize-space(),'CONFIRM')]");
 
 }}

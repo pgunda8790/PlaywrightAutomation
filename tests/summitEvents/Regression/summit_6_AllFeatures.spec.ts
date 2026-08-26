@@ -15,13 +15,16 @@ const flow = createFlowState('summitAllFeaturesFlowState.json');
 test.describe('Summit Event Registration', () => {
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
+        flow.resetState();
         const eventId = await ensureSummitEventReady(registerData?.EventName);
-        if (eventId) await ensureEventAppointments(eventId);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        await ensureEventAppointments(eventId!);
+        flow.markPassed('eventCreated');
     });
 
     test('[UEP-SUMMIT-63][UEP-SUMMIT-68][UEP-SUMMIT-70][UEP-SUMMIT-76]Registering for Summit', async ({ page }) => {
 
-        flow.resetState();
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
@@ -131,7 +134,6 @@ test.describe('Summit Event Registration', () => {
         });
 
         await test.step('Verify the Person Account Creation or tagged',async()=>{
-            await page.waitForTimeout(15000);
             const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData,accountExistedBefore,existingAccountId);
             expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
 
@@ -202,7 +204,7 @@ test.describe('Summit Event Registration', () => {
 
     test('[UEP-SUMMIT-02] [UEP-SUMMIT-04][UEP-SUMMIT-79] Summit Questions Visibility for Guests', async ({ page }) => {
 
-        flow.resetState();
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);

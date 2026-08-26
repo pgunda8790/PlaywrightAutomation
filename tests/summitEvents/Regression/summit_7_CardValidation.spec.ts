@@ -5,19 +5,27 @@ import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEvent
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
+import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'cardValidation');
+
+const flow = createFlowState('summitCardValidationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
 
 let evrValue: string="";
 
     test('UEP-SUMMIT-18 Summit Event needs to  created', async () => {
-        await ensureSummitEventReady(registerData?.EventName);
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
     });
 
     test('[UEP-SUMMIT-18] [UEP-SUMMIT-28] Summit Payment Card validations check', async ({ page }) => {
+
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');

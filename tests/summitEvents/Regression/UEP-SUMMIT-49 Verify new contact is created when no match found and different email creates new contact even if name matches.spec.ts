@@ -69,7 +69,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify a new Person Account was created for the first registration', async () => {
 
-            await page.waitForTimeout(15000);
             const accountCreated = await verifyPersonAccountCreatedOrTagged(baseRegisterData, false, null);
             expect(accountCreated, 'New Person Account creation verification failed for the first registration').toBe(true);
 
@@ -121,7 +120,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify a second, independent Person Account was created for the different email', async () => {
 
-            await page.waitForTimeout(15000);
             const accountCreated = await verifyPersonAccountCreatedOrTagged(secondRegisterData, false, null);
             expect(accountCreated, 'New Person Account creation verification failed for the second registration').toBe(true);
 
