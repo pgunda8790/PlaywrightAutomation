@@ -22,6 +22,7 @@ export class summitRegistrationPage
   noOfGuests:Locator;
   guestStep:Locator;
   totalGuests:Locator;
+  addGuestButton:Locator;
   eventCost: Locator;
   additionalFee: Locator;
   eventCostValue: Locator;
@@ -124,6 +125,10 @@ export class summitRegistrationPage
     this.guestStep=page.locator("//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']")
     this.noOfGuests=page.locator("//button[@aria-label='Number of Guests']");
     this.totalGuests=page.locator(`//*[normalize-space(text())='Number of Guests']/ancestor::lightning-combobox//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']`);
+    // [Guest+Email scenario] Some guest-enabled events (e.g. "Guest Registration
+    // Event") use a "+ Add Guest" button that appends one guest card per click,
+    // instead of the "Number of Guests" preset-count combobox above.
+    this.addGuestButton=page.locator("//button[contains(text(),'Add Guest')]");
     this.fieldValidationError=page.locator("(//div[normalize-space(text())='Complete this field.'])[1]");
 
     //Donation Locators

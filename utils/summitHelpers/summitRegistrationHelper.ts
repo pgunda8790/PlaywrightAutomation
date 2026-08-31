@@ -435,6 +435,60 @@ export async function addGuests(page: Page, registerData: any) {
   }
 }
 
+// [Guest+Email scenario] For events like "Guest Registration Event" whose
+// Guest questions are just First Name / Last Name / Guest Email (no Phone or
+// Relationship), the Guests step uses a "+ Add Guest" button that appends one
+// card per click, instead of the "Number of Guests" preset-count combobox
+// addGuests() above drives. GuestDetails format here is deliberately simpler
+// than addGuests()'s (firstName,lastName,phone,relationship) — just
+// "firstName,lastName,email" per guest, pipe-separated for multiple guests —
+// since this event has no Phone/Relationship questions to leave placeholders
+// for. Leaving a field blank (e.g. "Noah,Bennett," with no email) is how a
+// scenario deliberately submits an incomplete guest, to prove the backend
+// does NOT create a registration/Person Account for it — see
+// verifyGuestPersonAccountCreated.
+export async function addGuestsWithEmail(page: Page, registerData: any) {
+  if (!registerData?.GuestDetails) {
+    console.log("No guest details provided, skipping...");
+    return;
+  }
+
+  const guests = registerData.GuestDetails.split('|').map((g: string) => g.trim());
+
+  for (let i = 0; i < guests.length; i++) {
+    const [firstName, lastName, email] = guests[i].split(',').map((f: string) => f.trim());
+    const guestNumber = i + 1;
+
+    await page.locator("//button[contains(text(),'Add Guest')]").click();
+    await page.waitForSelector(`//*[normalize-space(text())='GUEST ${guestNumber}']`);
+
+    // Same guest-card component as addGuests() above (class 'se-guest-card'),
+    // just reached via a different add-mechanism — see comment above.
+    const guestCard = page.locator(`//*[normalize-space(text())='GUEST ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
+
+    if (firstName) {
+      await guestCard.locator(`//label[normalize-space(text())='First Name']/following-sibling::div//input`).fill(firstName);
+      console.log(`Guest ${guestNumber} FirstName: ${firstName}`);
+    } else {
+      console.log(`First name not provided for Guest ${guestNumber}, skipping...`);
+    }
+
+    if (lastName) {
+      await guestCard.locator(`//label[normalize-space(text())='Last Name']/following-sibling::div//input`).fill(lastName);
+      console.log(`Guest ${guestNumber} LastName: ${lastName}`);
+    } else {
+      console.log(`Last name not provided for Guest ${guestNumber}, skipping...`);
+    }
+
+    if (email) {
+      await guestCard.locator(`//label[normalize-space(text())='Guest Email']/following-sibling::div//input`).fill(email);
+      console.log(`Guest ${guestNumber} Email: ${email}`);
+    } else {
+      console.log(`Email not provided for Guest ${guestNumber}, skipping...`);
+    }
+  }
+}
+
 
 export async function appointmentSelection(page: Page, registerData: any) {
   if (!registerData?.appointmentCheckBox) {
@@ -957,6 +1011,134 @@ export async function verifyGuestRegistration(registerData: any) {
   }
 
   return true;
+}
+
+// [Guest+Email scenario] Run AFTER a "Guest Registration Event"-style
+// registration (addGuestsWithEmail) is submitted. Unlike verifyGuestRegistration
+// above — which asserts every guest's Contact__c stays null, since those
+// events never collect a guest email — this event's Guest Email question
+// means a *complete* guest (First + Last + Email all present) is expected to
+// get its own Person Account, the same Contact__c -> Account.IsPersonAccount
+// linkage verifyPersonAccountCreatedOrTagged checks for the main registrant.
+// An *incomplete* guest (missing any one of the three) must NOT create a
+// registration record at all — none of these questions are Required__c on
+// this event, so the UI happily submits an incomplete guest; the guard has
+// to be a backend one, which is what this asserts.
+//
+// GuestDetails guests are identified by First+Last Name (both must be
+// supplied); Email is the field a scenario leaves blank to model "missing a
+// field" — see addGuestsWithEmail's comment for the data format.
+export async function verifyGuestPersonAccountCreated(registerData: any): Promise<boolean> {
+  if (!registerData?.GuestDetails) {
+    console.log("No guest details provided, skipping...");
+    return true;
+  }
+
+  const accessToken = await getSFAccessToken();
+  const guests = registerData.GuestDetails.split('|').map((g: string) => g.trim());
+  let allPassed = true;
+
+  for (const guest of guests) {
+    const [firstName, lastName, emailRaw] = guest.split(',').map((f: string) => f.trim());
+    const email = emailRaw ? emailRaw.toLowerCase() : '';
+
+    if (!firstName || !lastName) {
+      console.error(`❌ verifyGuestPersonAccountCreated requires First+Last Name to identify a guest record, got: "${guest}"`);
+      allPassed = false;
+      continue;
+    }
+
+    if (email) {
+      // Complete guest — poll for the registration to appear and its
+      // Contact__c to resolve to a real Person Account (async backend
+      // automation, same propagation-delay concern as the main registrant's
+      // verifyPersonAccountCreatedOrTagged).
+      const registrationQuery = `
+        SELECT Id, Contact__c
+        FROM Summit_Events_Registration__c
+        WHERE Registrant_First_Name__c = '${firstName}'
+          AND Registrant_Last_Name__c = '${lastName}'
+          AND Registrant_Email__c = '${email}'
+        ORDER BY CreatedDate DESC
+        LIMIT 1
+      `;
+
+      let account: { Id: string; PersonEmail: string } | null = null;
+      let lastError = '';
+
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const registrations = await runSOQL(registrationQuery, accessToken);
+
+        if (registrations.length === 0) {
+          lastError = `No registration record found for guest ${firstName} ${lastName} (${email})`;
+        } else {
+          const registration = registrations[0];
+
+          if (!registration.Contact__c) {
+            lastError = `Guest registration ${registration.Id} (${firstName} ${lastName}) has no Contact__c linked yet`;
+          } else {
+            const contactRows = await runSOQL(
+              `SELECT Id, AccountId, Account.Id, Account.IsPersonAccount, Account.PersonEmail
+               FROM Contact
+               WHERE Id = '${registration.Contact__c}'`,
+              accessToken
+            );
+
+            if (contactRows.length === 0) {
+              lastError = `Contact__c (${registration.Contact__c}) on guest registration ${registration.Id} does not resolve to a real Contact`;
+            } else if (!contactRows[0].Account || !contactRows[0].Account.IsPersonAccount) {
+              lastError = `Guest registration's Contact is not backed by a Person Account yet | Contact: ${registration.Contact__c}`;
+            } else {
+              account = contactRows[0].Account;
+            }
+          }
+        }
+
+        if (account) break;
+        if (attempt < MAX_ATTEMPTS) {
+          await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+        }
+      }
+
+      if (!account) {
+        console.error(`❌ ${lastError} (gave up after ${(MAX_ATTEMPTS * POLL_INTERVAL_MS) / 1000}s)`);
+        allPassed = false;
+        continue;
+      }
+
+      if (account.PersonEmail && account.PersonEmail.toLowerCase() !== email) {
+        console.error(`❌ Guest Person Account email mismatch for ${firstName} ${lastName} | Expected: ${email} | Found: ${account.PersonEmail}`);
+        allPassed = false;
+        continue;
+      }
+
+      console.log(`✅ Person Account created/tagged for guest ${firstName} ${lastName} | Account Id: ${account.Id}`);
+    } else {
+      // Incomplete guest (missing Email) — wait the same total window a
+      // legitimate guest would take to appear, then confirm it never did.
+      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS * MAX_ATTEMPTS));
+
+      const registrations = await runSOQL(
+        `SELECT Id
+         FROM Summit_Events_Registration__c
+         WHERE Registrant_First_Name__c = '${firstName}'
+           AND Registrant_Last_Name__c = '${lastName}'
+         ORDER BY CreatedDate DESC
+         LIMIT 1`,
+        accessToken
+      );
+
+      if (registrations.length > 0) {
+        console.error(`❌ Incomplete guest ${firstName} ${lastName} (missing a required field) was still created — registration Id: ${registrations[0].Id}`);
+        allPassed = false;
+        continue;
+      }
+
+      console.log(`✅ Incomplete guest ${firstName} ${lastName} correctly did NOT create a registration record`);
+    }
+  }
+
+  return allPassed;
 }
 
 // Run AFTER a paid registration is submitted

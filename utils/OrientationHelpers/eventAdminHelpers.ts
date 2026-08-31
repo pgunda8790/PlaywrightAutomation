@@ -14,17 +14,15 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
 
   const terms = admitTerm.map((t: string) => `'${t}'`).join(',');
 
-  // EDF migration: ueptest has moved these fields from Contact (__c) onto
-  // Person Account (Account, __pc) — sptest hasn't gotten the migration yet,
-  // so it still needs the Contact-based query. Confirmed live via describe
-  // that every __pc field below exists on Account in ueptest.
-  const isPersonAccountEnv = process.env.TARGET_ENV === 'ueptest';
-
+  // EDF migration is now live in every org (ueptest, sptest, uepdevint,
+  // spdevint) — these fields all live on Person Account (Account, __pc)
+  // rather than Contact (__c). Confirmed live via describe that every
+  // __pc field below exists on Account in ueptest.
+  //
   // attendeeCount is parameterized so we can check both the "not yet
   // attended" (0) and "already attended" (1) cases without duplicating
-  // the query bodies.
-  const buildQuery = (attendeeCount: number) => isPersonAccountEnv
-    ? `SELECT
+  // the query body.
+  const buildQuery = (attendeeCount: number) => `SELECT
         hed__Chosen_Full_Name__pc,
         PersonEmail,
         zBU_BUID__pc,
@@ -45,25 +43,7 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
       AND zBU_Admit_Term__pc IN (${terms})
       AND zBU_Admit_Type_Audience__pc = 'Freshman'
       AND zBU_CareerAudience__pc = 'Undergraduate'
-      AND zBU_SchoolCollegeAudience__pc IN ('CAS','MET','COM','CGS','UPAR')`
-    : `SELECT
-        hed__Chosen_Full_Name__c,
-        Email,
-        zBU_UGO_Attendee_Count__c,
-        zBU_Orientation_Eligible__c,
-        zBU_Admit_Term__c,
-        zBU_Admit_Type_Audience__c,
-        zBU_CareerAudience__c,
-        zBU_EnrollmentStatusAudience__c,
-        zBU_SchoolCollegeAudience__c
-      FROM Contact
-      WHERE Email = '${email}'
-      AND zBU_UGO_Attendee_Count__c = ${attendeeCount}
-      AND zBU_Orientation_Eligible__c = true
-      AND zBU_Admit_Term__c IN (${terms})
-      AND zBU_Admit_Type_Audience__c = 'Freshman'
-      AND zBU_CareerAudience__c = 'Undergraduate'
-      AND zBU_SchoolCollegeAudience__c IN ('CAS','MET','COM','CGS','UPAR')`;
+      AND zBU_SchoolCollegeAudience__pc IN ('CAS','MET','COM','CGS','UPAR')`;
 
   const notYetAttendedQuery = buildQuery(0);
   const alreadyAttendedQuery = buildQuery(1);
@@ -122,8 +102,13 @@ export async function fillRegistrationDetailsByAdmin(page: Page, registerData: a
   await event.userSearch.click();
   await event.userSearch.pressSequentially(registerData.userName, { delay: 150 });
   await page.waitForTimeout(3000);
-  await expect(event.userResult).toContainText(registerData.studentEmail, { timeout: 10000 });
+  /*await expect(event.userResult).toContainText(registerData.studentEmail, { timeout: 10000 });
   await event.userResult.click();
+
+*/
+  await expect(event.userResult).toContainText(registerData.studentEmail, { timeout: 10000 });
+  await page.keyboard.press('Enter');
+  
   console.log("Selected the Desired User");
 
   await event.emailOptIn.waitFor({ state: 'visible', timeout: 10000 });
