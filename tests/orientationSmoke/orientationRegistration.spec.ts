@@ -135,18 +135,21 @@ test.describe('Registration Creation and Cancellation validations', () => {
       await userLoginByPassMFA(page, registerData.LoginName);
     });
 
-    await test.step('Select the New orientation Tile and Click on attendee Link', async () => {
+    await test.step('Select the New orientation Tile', async () => {
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
       await register.attendeeLink.click();
     });
 
-    await test.step('Verify Blackthorn page is opened and validate the mandatory Ui elements in attendee link', async () => {
-      const newPage = await context.waitForEvent('page',
-        page => page.url().includes('events.blackthorn.io')
-      );
+    await test.step('Click on Attendee link and Verify Blackthorn page is opened and validate the mandatory Ui elements in attendee link', async () => {
+      // Start listening BEFORE the click, so the 'page' event can't be missed
+      const newPagePromise = context.waitForEvent('page', { timeout: 30000 });
+      await register.attendeeLink.click();
+      const newPage = await newPagePromise;
+
       await newPage.waitForLoadState('domcontentloaded');
+      expect(newPage.url()).toContain('events.blackthorn.io');
       const attendee = new AttendeePage(newPage, registerData);
 
       await attendee.dateLocator.waitFor({ state: 'visible' });
@@ -174,20 +177,22 @@ test.describe('Registration Creation and Cancellation validations', () => {
     await userLoginByPassMFA(page, registerData.LoginName);
   });
 
-  await test.step('Select orientation tile and click attendee link', async () => {
+  await test.step('Select orientation tile', async () => {
     await page.waitForLoadState('domcontentloaded');
     await page.waitForTimeout(1000);
     await register.newStudentOrientation.click();
-    await register.attendeeLink.click();
+    
   });
 
-  await test.step('Wait for Blackthorn page to load', async () => {
-    const newPage = await context.waitForEvent('page',
-      page => page.url().includes('events.blackthorn.io')
-    );
-    await newPage.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(5000);
-    const attendee = new AttendeePage(newPage, registerData);
+  await test.step('Click for Attendee Link and wait for Blackthorn page to load', async () => {
+    const newPagePromise = context.waitForEvent('page', { timeout: 30000 });
+  await register.attendeeLink.click();
+  const newPage = await newPagePromise;
+
+  await newPage.waitForLoadState('domcontentloaded');
+  expect(newPage.url()).toContain('events.blackthorn.io');
+  await page.waitForTimeout(5000);
+  const attendee = new AttendeePage(newPage, registerData);
 
     await test.step('Add and remove sessions', async () => {
       // Locator.isVisible() never waits (its `timeout` option is ignored by design),

@@ -191,8 +191,9 @@ BU Test Automation/
 │       ├── orientationAdmin.spec.ts       # 4 admin registration tests
 │       ├── orientationEvent.spec.ts       # 1 event group creation test
 │       └── orientationRegistration.spec.ts # 6 student registration tests
-├── adminFlowState.json                    # Runtime: admin test dependency state
-├── studentFlowState.json                  # Runtime: student test dependency state
+├── flowState/                              # Runtime: cross-test pass/fail state files
+│   ├── adminFlowState.json                # Runtime: admin test dependency state
+│   └── studentFlowState.json              # Runtime: student test dependency state
 ├── playwright.config.ts                   # Playwright config (serial, Allure, dotenv)
 ├── tsconfig.json                          # TypeScript config
 └── package.json                           # Scripts and dependencies

@@ -138,7 +138,7 @@ test.describe('Admin Orientation Event Flow', () => {
 
     await test.step('Verify Blackthorn attendee page is opened', async () => {
       const newPage = await context.waitForEvent('page',
-        page => page.url().includes('events.blackthorn.io')
+        { predicate: page => page.url().includes('events.blackthorn.io'), timeout: 30000 }
       );
       await newPage.waitForLoadState('domcontentloaded');
       const attendee = new AttendeePage(newPage, registerData);

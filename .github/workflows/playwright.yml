@@ -122,6 +122,7 @@ jobs:
         continue-on-error: true
 
       - name: 📥 Download uepdevint Allure report
+        if: false # Temporarily disabled — do not publish UEPDevInt reports to GitHub Pages yet
         uses: actions/download-artifact@v4
         with:
           name: allure-report-uepdevint
@@ -129,6 +130,7 @@ jobs:
         continue-on-error: true
 
       - name: 📥 Download spdevint Allure report
+        if: false # Temporarily disabled — do not publish SPDevInt reports to GitHub Pages yet
         uses: actions/download-artifact@v4
         with:
           name: allure-report-spdevint
@@ -146,8 +148,7 @@ jobs:
               <ul>
                 <li><a href="./ueptest/">UEPTest</a></li>
                 <li><a href="./sptest/">SPTest</a></li>
-                <li><a href="./uepdevint/">UEPDevInt</a></li>
-                <li><a href="./spdevint/">SPDevInt</a></li>
+                <!-- UEPDevInt and SPDevInt publishing temporarily disabled -->
               </ul>
             </body>
           </html>

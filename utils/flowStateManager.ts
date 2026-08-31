@@ -3,7 +3,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export function createFlowState(stateFileName: string) {
-  const STATE_FILE = path.join(process.cwd(), stateFileName);
+  const STATE_DIR = path.join(process.cwd(), 'flowState');
+  const STATE_FILE = path.join(STATE_DIR, stateFileName);
+
+  if (!fs.existsSync(STATE_DIR)) {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
+  }
 
   function readState(): Record<string, boolean> {
     try {
