@@ -7,7 +7,11 @@ import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 
 const testDataRows = getSummitRegistrationRows();
-const registerData = testDataRows.find(row => row.Type?.trim() === 'cardValidation');
+// Card validation needs a Payment page to actually reach — "cardValidation"
+// pointed at "Free Event Automation" (a free event), which skips straight to
+// confirmation with no card fields to validate. Reuse the "PaidEvent" row
+// ("Paid Event Automation") instead, same as summit_2_SimplePaidEvent.spec.ts.
+const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 
 test.describe('Summit Event Registration for various types', () => {
 
@@ -38,7 +42,22 @@ let evrValue: string="";
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             //await selectNetworkingFormat(page, register);
+
+        });
+
+        await test.step('Add Donation if required', async () => {
+
+            // "Paid Event Automation" has Display_Optional_Donation__c enabled,
+            // so the "Other" donation option must be acknowledged before Next
+            // will proceed to the Payment page — see summit_2_SimplePaidEvent.spec.ts.
+            await register.otherDonation.click();
             await register.nextButton.click();
+
+        });
+
+        await test.step('Verify the Payment Page', async () => {
+
+            await expect(register.paymentStep).toBeVisible();
 
         });
 

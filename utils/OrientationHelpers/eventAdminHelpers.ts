@@ -170,6 +170,15 @@ export async function cancelAttendeeRegistration(page: Page, registerData: any){
 
     await test.step('Open attendee record and edit registration status', async () => {
     await event.attendeeLink.click();
+    // mouse.wheel() dispatches at the current cursor position, which defaults
+    // to (0,0) — on a Lightning record page that's inside the fixed global
+    // header, not the scrollable related-list pane, so the wheel event never
+    // reaches the list and nothing scrolls. Move the cursor into the content
+    // area first.
+    const viewport = page.viewportSize();
+    if (viewport) {
+      await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    }
     await expect(async () => {
     await page.mouse.wheel(0, 300);
     await page.waitForTimeout(1000);

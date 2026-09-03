@@ -9,20 +9,34 @@ import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent');
-
-if (registerData?.Email) {
-    registerData.Email = makeUniqueEmail(registerData.Email);
-}
+const baseEmail = registerData?.Email;
 
 const flow = createFlowState('summitFreeEventFlowState.json');
+
+// Playwright spawns a brand-new worker process — re-running this module-level
+// code — whenever an earlier test in this file fails and gets retried. Always
+// regenerating the email here would disconnect later tests from the record a
+// prior worker already created/registered in Salesforce, so reuse whatever
+// email test1 persisted for this run; only test1's own first attempt (below)
+// mints a fresh one.
+if (baseEmail && registerData) {
+    const persistedEmail = flow.getValue('registrationEmail');
+    registerData.Email = typeof persistedEmail === 'string' ? persistedEmail : makeUniqueEmail(baseEmail);
+}
 
 let accountExistedBefore = false;
 let existingAccountId: string | null = null;
 
 test.describe('Summit Event Registration for various types', () => {
 
-    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
-        flow.resetState();
+    test('[UEP-SUMMIT-01] Summit Event needs to  created', async ({}, testInfo) => {
+        if (testInfo.retry === 0) {
+            flow.resetState();
+            if (baseEmail && registerData) {
+                registerData.Email = makeUniqueEmail(baseEmail);
+                flow.setValue('registrationEmail', registerData.Email);
+            }
+        }
         const eventId = await ensureSummitEventReady(registerData?.EventName);
         expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
         flow.markPassed('eventCreated');

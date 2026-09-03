@@ -269,6 +269,15 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   // The events list sometimes only renders an event further down the page after
   // scrolling, so retry with a wait + scroll between attempts instead of failing
   // on the first miss.
+  // mouse.wheel() dispatches at the current cursor position, which defaults to
+  // (0,0) — on a Lightning record page that's inside the fixed global header,
+  // not the scrollable content pane, so the wheel event never reaches the list
+  // and nothing scrolls. Move the cursor into the content area first.
+  const viewport = page.viewportSize();
+  if (viewport) {
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+  }
+
   for (let attempt = 0; attempt < 5 && !(await eventLocator.isVisible()); attempt++) {
     await page.waitForTimeout(1500);
     await page.mouse.wheel(0, 1000);

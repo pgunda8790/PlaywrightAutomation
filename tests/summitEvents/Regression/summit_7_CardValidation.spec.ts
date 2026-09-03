@@ -1,14 +1,18 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
-const registerData = testDataRows.find(row => row.Type?.trim() === 'cardValidation');
+// Card validation needs a Payment page to actually reach — "cardValidation"
+// pointed at "Free Event Automation" (a free event), which skips straight to
+// confirmation with no card fields to validate. Reuse the "PaidEvent" row
+// ("Paid Event Automation") instead, same as summit_2_SimplePaidEvent.spec.ts.
+const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 
 const flow = createFlowState('summitCardValidationFlowState.json');
 
@@ -27,6 +31,7 @@ let evrValue: string="";
 
         test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
 
+        await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
         await page.waitForLoadState('domcontentloaded');
 
@@ -49,7 +54,23 @@ let evrValue: string="";
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             //await selectNetworkingFormat(page, register);
+
+        });
+
+        await test.step('Add Donation if required', async () => {
+
+            // "Paid Event Automation" has Display_Optional_Donation__c enabled,
+            // so the "Other" donation option must be acknowledged before Next
+            // will proceed to the Payment page — see summit_2_SimplePaidEvent.spec.ts.
+            await register.otherDonation.click();
             await register.nextButton.click();
+            await handleAlreadyRegisteredError(page, register, registerData);
+
+        });
+
+        await test.step('Verify the Payment Page', async () => {
+
+            await expect(register.paymentStep).toBeVisible();
 
         });
 

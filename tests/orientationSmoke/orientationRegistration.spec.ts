@@ -181,6 +181,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
     await page.waitForLoadState('domcontentloaded');
     await page.waitForTimeout(1000);
     await register.newStudentOrientation.click();
+    //await register.Orientation.click();
     
   });
 
