@@ -166,7 +166,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
   });
 
   // ─── TEST 4 ───────────────────────────────────────────────────────────────
-  test('Update Non mandatory sessions and validate backend @test', async ({ page, context }) => {
+  test('Update Non mandatory sessions and validate backend', async ({ page, context }) => {
   test.skip(!flow.hasPassed('test1', 'test2'), 'Skipping: Test 1 or 2 did not pass');
   test.setTimeout(300000);
 

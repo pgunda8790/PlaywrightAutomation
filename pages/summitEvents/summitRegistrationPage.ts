@@ -157,9 +157,9 @@ export class summitRegistrationPage
     this.cvc=frame.locator("//input[@id='payment-cvcInput']");
     this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
     this.cardNumberError=frame.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
-    this.expiryDateError=frame.locator("//label[contains(text(),'Expiration date')]/parent::div//p[@id='Field-expiryError']");
+    this.expiryDateError=frame.locator("//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']");
     this.cvcError=frame.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
-    
+    this.paymentDeclinedError=page.locator("//p[contains(normalize-space(),'Your card has been declined.')]");
     
 
     

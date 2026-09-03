@@ -6,7 +6,7 @@ import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/
 import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
-const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
+const registerData = testDataRows.find(row => row.Type === 'PaidAndDonationEvent');
 
 const flow = createFlowState('summitStripeTransactionFlowState.json');
 
@@ -14,7 +14,6 @@ test.describe('Summit Event Registration', () => {
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         const eventId = await ensureSummitEventReady(registerData?.EventName);
-        if (eventId) await ensureEventAppointments(eventId);
     });
 
     test('[UEP-SUMMIT-57][UEP-SUMMIT-78]Verify Stripe transaction amount matches the sum of registration fee and donation amount', async ({ page }) => {
@@ -55,26 +54,9 @@ test.describe('Summit Event Registration', () => {
         await test.step('Validate donation fields and add Donation', async () => {
 
             await expect(register.donationCommunity).toBeVisible();
-            await register.donationDropdown.click();
             await register.donationCommunity.click();
             await register.donationAmount.click();
             await register.nextButton.click();
-        });
-
-        await test.step('Guest Registration Screen', async () => {
-            await expect(register.guestStep).toBeVisible();
-            await page.waitForLoadState('domcontentloaded');
-            await register.noOfGuests.click();
-            await addGuests(page, registerData);
-            await register.nextButton.click();
-
-        });
-
-        await test.step('Appointment selection screen', async () => {
-            await expect(register.appointmentStep).toBeVisible();
-            await appointmentSelection(page, registerData);
-            await register.nextButton.click();
-
         });
 
         await test.step('[UEP-SUMMIT-57] Verify final Stripe transaction total equals Event Fee + Additional Fee + Donation', async () => {

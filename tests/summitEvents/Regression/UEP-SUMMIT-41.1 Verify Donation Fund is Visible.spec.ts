@@ -9,7 +9,7 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 
 test.describe('Summit Event Registration for various types', () => {
 
-    test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
+    test('[UEP-SUMMIT-01] Summit Event needs to created', async () => {
         await ensureSummitEventReady(registerData?.EventName);
     });
 

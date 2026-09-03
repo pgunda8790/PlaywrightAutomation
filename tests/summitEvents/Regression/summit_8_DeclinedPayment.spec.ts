@@ -1,37 +1,54 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyNoPaymentCreatedOnFailedPayment, selectNetworkingFormat } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { createFlowState } from '../../../utils/flowStateManager';
 
-// This event's Instance_Start_Date__c has already passed, so it no longer appears on the
-// public events-home listing (even though registration stays open until Instance_End_Date__c).
-// We navigate straight to its registration URL instead of clicking through the homepage.
-const instanceId = 'a3Rdi000000jp3BEAQ'; // "Paid Event Automation" / "Chess Competition"
+const testDataRows = getSummitRegistrationRows();
+// Declined-payment needs a Payment page to actually reach — reuse the "PaidEvent" row
+// ("Paid Event Automation"), same as summit_2_SimplePaidEvent.spec.ts / summit_7_CardValidation.spec.ts.
+const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 
-const registerData = {
-    FirstName: 'DeclineTest',
-    LastName: 'PaymentUser',
-    Email: `declinepaymenttest+${Date.now()}@bu.edu`,
-    eventDisplayName: 'Paid Event Automation - Chess Competition',
-};
+const flow = createFlowState('summitDeclinedPaymentFlowState.json');
 
 test.describe('Summit Event Registration - declined payment', () => {
 
+    test('Summit Event needs to be created', async () => {
+        flow.resetState();
+        const eventId = await ensureSummitEventReady(registerData?.EventName);
+        expect(eventId, `ensureSummitEventReady returned no Id for "${registerData?.EventName}" — event was not created/verified`).toBeTruthy();
+        flow.markPassed('eventCreated');
+    });
+
     test('Declined card must not create a Summit Events Payment record', async ({ page }) => {
+
+        test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
+
+        await cancelExistingRegistrationIfPresent(registerData);
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('domcontentloaded');
 
         const register = new summitRegistrationPage(page, registerData);
 
-        await page.goto(`https://bostonuniversity-b--sptest.sandbox.my.site.com/s/registerforevent?instanceId=${instanceId}`);
-        await page.waitForLoadState('domcontentloaded');
+        await test.step('Navigate to Event', async () => {
+
+            await verifyEventAvailabilityAndDate(page, register, registerData);
+            await expect(register.eventDate).toBeVisible();
+            await expect(register.eventMonth).toBeVisible();
+            await expect(register.eventYear).toBeVisible();
+            await register.registerButton.click();
+
+        });
 
         await test.step('Fill attendee details', async () => {
 
-            await register.firstName.fill(registerData.FirstName);
-            await register.lastName.fill(registerData.LastName);
-            await register.email.fill(registerData.Email);
-            //await selectNetworkingFormat(page, register);
+            await register.firstName.fill(String(registerData.FirstName));
+            await register.lastName.fill(String(registerData.LastName));
+            await register.email.fill(String(registerData.Email));
             await register.otherDonation.click();
             await register.nextButton.click();
+            await handleAlreadyRegisteredError(page, register, registerData);
 
         });
 

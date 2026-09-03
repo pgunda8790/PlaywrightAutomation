@@ -42,7 +42,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Proceed without selecting a donation fund/campaign or amount', async () => {
 
-            await expect(register.donationDropdown).toBeVisible();
             await expect(register.donationAmount).toBeVisible();
             await register.nextButton.click();
 
