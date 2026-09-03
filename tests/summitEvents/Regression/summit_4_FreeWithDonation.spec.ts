@@ -59,6 +59,10 @@ test.describe('Summit Event Registration for various types', () => {
             await register.expiryDate.fill(registerData.expiryDate);
             await register.cvc.fill(String(registerData.cvc));
             await register.payButton.click();
+            if(await register.payButton.isVisible())
+            {
+                await register.payButton.click();
+            }
 
         });
 
@@ -85,7 +89,10 @@ test.describe('Summit Event Registration for various types', () => {
                 await loginSF(page);
                 await page.waitForLoadState('domcontentloaded');
                 await page.waitForTimeout(5000);
-                await summitSF.appLauncher.click();
+                await expect(async () => {
+                    await summitSF.appLauncher.click();
+                    await expect(summitSF.appSearch).toBeVisible({ timeout: 3000 });
+                }).toPass({ timeout: 15000 });
             });
 
             await test.step('Navigate to SummitEventsTab', async () => {

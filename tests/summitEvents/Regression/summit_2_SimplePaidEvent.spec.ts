@@ -92,6 +92,10 @@ let evrValue: string="";
             await register.expiryDate.fill(registerData.expiryDate);
             await register.cvc.fill(String(registerData.cvc));
             await register.payButton.click();
+            if(await register.payButton.isVisible())
+            {
+                await register.payButton.click();
+            }
 
         });
 
