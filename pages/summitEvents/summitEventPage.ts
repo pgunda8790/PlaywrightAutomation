@@ -21,6 +21,7 @@ export class summitEventSF {
   cancelRegistrationLink:Locator;
   cancelRegistrationButton:Locator;
   cancelConfirmationtext:Locator;
+  eventLinkOnRegistration:Locator;
 
   constructor(private page: Page, registerData: any) {
     
@@ -52,7 +53,12 @@ export class summitEventSF {
     this.cancelRegistrationLink=page.locator("//records-record-layout-item[@field-label='Experience Cancel Link']//a");
     this.cancelRegistrationButton=page.locator("//button[normalize-space()='Cancel My Registration']");
     this.cancelConfirmationtext=page.locator("//h1[normalize-space()='Registration Cancelled']");
-    
+    // Cancelling lands on the Registration's own record page (cancelRegistration
+    // clicks into it via the EVR link), not back on the parent Event record —
+    // this is the "Event" field's link on that Registration page, used to
+    // navigate back before checking the event's related-list panels.
+    this.eventLinkOnRegistration=page.locator("//records-record-layout-item[@field-label='Event']//a");
+
   }
 
   

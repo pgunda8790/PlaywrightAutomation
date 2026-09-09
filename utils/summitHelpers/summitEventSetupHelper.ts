@@ -133,7 +133,7 @@ function assertSelfHealAllowed(context: string): void {
 // to the org's real, working Stripe configuration. Validate before every
 // write instead of letting Salesforce mint a duplicate.
 const VALIDATED_PICKLIST_FIELDS: Record<string, string[]> = {
-  Summit_Events__c: ['Payment_Gateway__c'],
+  Summit_Events__c: ['Payment_Gateway__c', 'Filter_Category__c'],
 };
 
 // For fields whose exact active-picklist label can vary by org/environment,
@@ -142,6 +142,10 @@ const VALIDATED_PICKLIST_FIELDS: Record<string, string[]> = {
 // labeled "Stripe Payment", another's "SummitEventsStripePayment".
 const PICKLIST_FUZZY_KEYWORDS: Record<string, string> = {
   'Summit_Events__c.Payment_Gateway__c': 'stripe',
+  // "All-Alumni" (the Excel row's configured value) is valid on ueptest but
+  // not on uepdevint, whose active picklist only has "Young Alumni" — same
+  // org-to-org label drift as Payment_Gateway__c above.
+  'Summit_Events__c.Filter_Category__c': 'alumni',
 };
 
 const activePicklistValueCache = new Map<string, string[]>();
@@ -628,19 +632,25 @@ export async function reconcileSummitEventInstanceFields(
   }
 
   assertSelfHealAllowed(`update Summit_Events_Instance__c ${instanceId}`);
-  await updateRecord('Summit_Events_Instance__c', instanceId, changes, accessToken);
-  console.log(`🔧 Reconciled Summit_Events_Instance__c ${instanceId} — updated: ${Object.keys(changes).join(', ')}`);
 
+  // If the instance's dates need healing, widen the parent event's own
+  // Start_Date__c/End_Date__c FIRST. A validation rule requires the
+  // instance's End Date to fall within the parent event's date window, so
+  // patching the instance first — while the parent still has its old,
+  // narrower/stale window — gets rejected with "Instance End Date must fall
+  // between the parent event's Start Date and End Date."
   if (changes.Instance_Start_Date__c) {
-    assertSelfHealAllowed(`update Summit_Events__c ${eventId} dates`);
     await updateRecord(
       'Summit_Events__c',
       eventId,
       { Start_Date__c: changes.Instance_Start_Date__c, End_Date__c: changes.Instance_End_Date__c },
       accessToken
     );
-    console.log(`🔧 Synced Summit_Events__c ${eventId} Start_Date__c/End_Date__c to match healed instance dates.`);
+    console.log(`🔧 Synced Summit_Events__c ${eventId} Start_Date__c/End_Date__c ahead of instance date heal.`);
   }
+
+  await updateRecord('Summit_Events_Instance__c', instanceId, changes, accessToken);
+  console.log(`🔧 Reconciled Summit_Events_Instance__c ${instanceId} — updated: ${Object.keys(changes).join(', ')}`);
 }
 
 // The questions every guest-enabled event needs, asked of the Guest
@@ -844,18 +854,28 @@ export async function ensureSummitEventReady(eventName: string | undefined): Pro
   }
 
   let event = await checkSummitEventExists(row.Name);
+  const eventExisted = event !== null;
   if (!event) {
     const eventId = await createSummitEvent(row);
     event = { Id: eventId, Name: row.Name };
-  } else {
-    await reconcileSummitEventFields(event, row);
   }
 
+  // Heal the instance (and, transitively, the parent event's Start_Date__c/
+  // End_Date__c — see reconcileSummitEventInstanceFields) BEFORE reconciling
+  // the event's other fields below. Salesforce re-validates the whole
+  // Summit_Events__c record on every PATCH, so a stale Start_Date__c left
+  // over from a previous run rejects that field reconciliation with
+  // "Event Start Date cannot be prior to Today" even though it never
+  // touches the date fields itself.
   const existingInstance = await checkSummitEventInstanceExists(event.Id);
   if (!existingInstance) {
     await createSummitEventInstance(event.Id, row);
   } else {
     await reconcileSummitEventInstanceFields(event.Id, existingInstance.Id, row);
+  }
+
+  if (eventExisted) {
+    await reconcileSummitEventFields(event, row);
   }
 
   if (String(row.Display_Guest_Registration__c).toUpperCase() === 'TRUE') {

@@ -250,7 +250,7 @@ export async function verifyRegistration(registerData: any) {
 }
 export async function clickRequiredEvent(page: Page,registerData:any) {
 
-  const query = `SELECT Name, OwnerID FROM Summit_Events__c`;
+  const query = `SELECT Id, Name, OwnerID FROM Summit_Events__c`;
   const accessToken = await getSFAccessToken();
   const records = await runSOQL(query, accessToken);
 
@@ -264,28 +264,15 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
 
   console.log(`Event found: ${matchedEvent.Name}`);
 
-  const eventLocator = page.getByText(matchedEvent.Name, { exact: false }).first();
-
-  // The events list sometimes only renders an event further down the page after
-  // scrolling, so retry with a wait + scroll between attempts instead of failing
-  // on the first miss.
-  // mouse.wheel() dispatches at the current cursor position, which defaults to
-  // (0,0) — on a Lightning record page that's inside the fixed global header,
-  // not the scrollable content pane, so the wheel event never reaches the list
-  // and nothing scrolls. Move the cursor into the content area first.
-  const viewport = page.viewportSize();
-  if (viewport) {
-    await page.mouse.move(viewport.width / 2, viewport.height / 2);
-  }
-
-  for (let attempt = 0; attempt < 5 && !(await eventLocator.isVisible()); attempt++) {
-    await page.waitForTimeout(1500);
-    await page.mouse.wheel(0, 1000);
-    await page.waitForTimeout(1500);
-  }
-
-  await expect(eventLocator, `Event "${matchedEvent.Name}" never became visible after scrolling`).toBeVisible();
-  await eventLocator.click();
+  // The list view only renders whatever page/window of rows it currently has
+  // loaded, so scrolling/clicking the row is at the mercy of sort order,
+  // pagination, and virtualized rendering — it can miss the row entirely even
+  // with a working scroll (confirmed live: 0 DOM matches for the event name
+  // and zero page scroll height change across 5 wheel attempts, i.e. the row
+  // was never rendered, not just off-screen). Since we already have the
+  // record's Id from SOQL, navigate straight to it instead of hunting for it
+  // in the list UI.
+  await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events__c/${matchedEvent.Id}/view`);
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(2000);
   await expect(page.getByRole("heading", { name: matchedEvent.Name, exact: false })).toBeVisible();
@@ -347,26 +334,33 @@ export async function selectNetworkingFormat(page: Page, register: summitRegistr
   await register.groupDiscussion.click();
 }
 
+// Selects a guest count from the open "Number of Guests" combobox and waits
+// for the guest cards to render. No-ops if Guest 1's card is already visible
+// (the combobox item is gone from the DOM once the dropdown closes, so
+// re-clicking it would hang) — safe to call up front, before addGuests(),
+// when a caller needs the cards rendered first (e.g. to assert per-guest
+// field visibility before filling them in).
+export async function selectGuestCount(page: Page, guestCount: string | number) {
+  const guestCardAlreadyVisible = await page.locator("//h4[text()='Guest 1']").isVisible().catch(() => false);
+
+  if (guestCardAlreadyVisible) {
+    console.log(`Guest count already selected, skipping re-selection`);
+    return;
+  }
+
+  await page.locator(`//lightning-base-combobox-item[@data-value='${guestCount}']`).click();
+  console.log(`Selected guest count: ${guestCount}`);
+  await page.waitForSelector("//h4[text()='Guest 1']");
+}
+
 export async function addGuests(page: Page, registerData: any) {
   if (!registerData?.GuestCount && !registerData?.GuestDetails) {
     console.log("No guest data provided, skipping...");
     return;
   }
 
-  // Select number of guests (skip if the caller already selected it — the combobox
-  // item is gone from the DOM once the dropdown closes, so re-clicking it would hang)
   if (registerData?.GuestCount) {
-    const guestCardAlreadyVisible = await page.locator("//h4[text()='Guest 1']").isVisible().catch(() => false);
-
-    if (!guestCardAlreadyVisible) {
-      await page.locator(`//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']`).click();
-      console.log(`Selected guest count: ${registerData.GuestCount}`);
-
-      // Wait for guest cards to appear
-      await page.waitForSelector("//h4[text()='Guest 1']");
-    } else {
-      console.log(`Guest count already selected, skipping re-selection`);
-    }
+    await selectGuestCount(page, registerData.GuestCount);
   }
 
   if (!registerData?.GuestDetails) {
@@ -1392,13 +1386,18 @@ export async function cancelRegistration(page:Page,registerData:any)
         await summitSF.saveEdit.click();
         console.log(`Saved cancellation for ${registerData.FirstName} ${registerData.LastName}, verifying against Salesforce...`);
 
-        const isNotRegistered = await verifyRegistration(registerData);
-        if (isNotRegistered) {
-          console.error(`❌ Cancellation not reflected — ${registerData.FirstName} ${registerData.LastName} is still "Registered" in Salesforce`);
+        // verifyRegistration polls for a *present* "Registered" row, so it returns
+        // true the instant it sees one — it can't tell a genuinely-still-registered
+        // record apart from a save that hasn't propagated to the query API yet.
+        // verifyRegistrationCancelled polls the other direction (waits for
+        // Status__c to actually become "Cancelled"), which is what this check needs.
+        const isCancelled = await verifyRegistrationCancelled(registerData);
+        if (isCancelled) {
+          console.log(`✅ Cancellation confirmed for ${registerData.FirstName} ${registerData.LastName}`);
         } else {
-          console.log(`✅ Cancellation confirmed — no "Registered" record remains for ${registerData.FirstName} ${registerData.LastName}`);
+          console.error(`❌ Cancellation not reflected — ${registerData.FirstName} ${registerData.LastName} is still "Registered" in Salesforce`);
         }
-        expect(isNotRegistered, 'Registration still exists in Salesforce — cancellation not reflected yet').toBe(false);
+        expect(isCancelled, 'Registration was not reflected as Cancelled in Salesforce').toBe(true);
 
 }
 
