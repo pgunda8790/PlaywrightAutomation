@@ -227,27 +227,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
         throw new Error('Session Registration tab never became active');
       }
 
-      // --- Check the session that should be added ---
-      await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();
-      await attendee.sessionToAdd.first().click();
-
-      let sessionChecked = await waitVisible(attendee.sessionAddedChecked.first());
-      if (!sessionChecked) {
-        console.log(`Session "${registerData.addedSession}" did not register as checked, re-confirming tab and retrying click...`);
-        await ensureTabActive();
-        await attendee.sessionToAdd.first().click().catch(() => {});
-        sessionChecked = await waitVisible(attendee.sessionAddedChecked.first(), 8000);
-      }
-      if (!sessionChecked) {
-        throw new Error(`Session "${registerData.addedSession}" checkbox never became checked after retry`);
-      }
-      console.log(`Checked session: "${registerData.addedSession}"`);
-
       // --- Uncheck the session that should be removed ---
-      if (!(await ensureTabActive())) {
-        throw new Error('Session Registration tab reverted before the unchecked-session step could run');
-      }
-
       const uncheckedSession = attendee.uncheckedSession.first();
       const hasCheckedSessionToRemove = await waitVisible(uncheckedSession);
       if (hasCheckedSessionToRemove) {
@@ -269,6 +249,26 @@ test.describe('Registration Creation and Cancellation validations', () => {
       } else {
         console.log(`No checked "${registerData.uncheckedSession}" session found to uncheck`);
       }
+
+      // --- Check the session that should be added ---
+      if (!(await ensureTabActive())) {
+        throw new Error('Session Registration tab reverted before the checked-session step could run');
+      }
+
+      await attendee.sessionToAdd.first().scrollIntoViewIfNeeded();
+      await attendee.sessionToAdd.first().click();
+
+      let sessionChecked = await waitVisible(attendee.sessionAddedChecked.first());
+      if (!sessionChecked) {
+        console.log(`Session "${registerData.addedSession}" did not register as checked, re-confirming tab and retrying click...`);
+        await ensureTabActive();
+        await attendee.sessionToAdd.first().click().catch(() => {});
+        sessionChecked = await waitVisible(attendee.sessionAddedChecked.first(), 8000);
+      }
+      if (!sessionChecked) {
+        throw new Error(`Session "${registerData.addedSession}" checkbox never became checked after retry`);
+      }
+      console.log(`Checked session: "${registerData.addedSession}"`);
     });
 
     await test.step('Submit and validate sessions in SF', async () => {

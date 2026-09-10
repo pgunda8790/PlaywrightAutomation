@@ -227,7 +227,7 @@ test.describe('Summit Event Registration', () => {
             // either with \s*.
             await expect(summitSF.summitEventsInstancesPanel).toBeVisible();
             await expect(summitSF.summitEventsQuestionsPanel).toContainText(/Summit Events Questions\s*\(3\)/);
-            await expect(summitSF.summitEventsAppointmentTypesPanel).toContainText(/Summit Events Appointment Types\s*\(3\)/);
+            await expect(summitSF.summitEventsSessionTypesPanel).toContainText(/Summit Events Session Types\s*\(3\)/);
             await expect(summitSF.summitEventsRegistrationsPanel).toBeVisible();
 
         });

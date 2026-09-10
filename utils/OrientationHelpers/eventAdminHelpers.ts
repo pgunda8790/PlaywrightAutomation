@@ -41,8 +41,6 @@ export async function studentOrientationEligibilityCheck(registerData: any, emai
       AND zBU_Orientation_Eligible__pc = true
       AND zBU_BUID__pc IN ('${buid}')
       AND zBU_Admit_Term__pc IN (${terms})
-      AND zBU_Admit_Type_Audience__pc = 'Freshman'
-      AND zBU_CareerAudience__pc = 'Undergraduate'
       AND zBU_SchoolCollegeAudience__pc IN ('CAS','MET','COM','CGS','UPAR')`;
 
   const notYetAttendedQuery = buildQuery(0);

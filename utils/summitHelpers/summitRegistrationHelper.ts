@@ -26,7 +26,13 @@ export function makeUniqueEmail(baseEmail: string): string {
 }
 
 const POLL_INTERVAL_MS = 15_000;
-const MAX_ATTEMPTS = 3;
+// 4 x 15s = 60s total. Live runs on 2026-09-10 observed the actual
+// Contact__c/Person Account linkage delay growing from ~127s to ~261s across
+// two consecutive runs — this timeout does NOT reliably cover that; lowered
+// back to 60s and left as a known gap per user decision (see
+// summit_personaccount_propagation_delay memory) rather than chasing it
+// further with an ever-larger client-side wait.
+const MAX_ATTEMPTS = 4;
 const MONTH_ABBREVIATIONS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const MONTH_NAMES = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
 const MAX_CALENDAR_CLICKS = 24;
@@ -71,10 +77,15 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Event must exist in Salesforce
+  // 1. Event must exist in Salesforce. Exact match only (not substring) —
+  // a loose match here can pick up an unrelated similarly-named stray record
+  // (e.g. a leftover "<Name> old" record) instead of the actual event this
+  // run created/healed, since SOQL row order isn't guaranteed without an
+  // ORDER BY. Same exact-match rule as checkSummitEventExists in
+  // summitEventSetupHelper.ts.
   const events = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
   const matchedEvent = events.find((r: any) =>
-    r.Name.toLowerCase().includes(registerData.EventName.toLowerCase())
+    r.Name.toLowerCase() === registerData.EventName.toLowerCase()
   );
 
   if (!matchedEvent) {
@@ -254,8 +265,12 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   const accessToken = await getSFAccessToken();
   const records = await runSOQL(query, accessToken);
 
+  // Exact match only (not substring) — same reasoning as
+  // verifyEventAvailabilityAndDate: a loose match can pick up an unrelated
+  // similarly-named stray record (e.g. a leftover "<Name> old" record)
+  // instead of the actual event this run is targeting.
   const matchedEvent = records.find((r: any) =>
-    r.Name.toLowerCase().includes(registerData.EventName.toLowerCase())
+    r.Name.toLowerCase() === registerData.EventName.toLowerCase()
   );
 
   if (!matchedEvent) {

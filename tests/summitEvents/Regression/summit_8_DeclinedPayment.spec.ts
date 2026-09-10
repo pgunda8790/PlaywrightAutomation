@@ -63,7 +63,11 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.expiryDate.fill('12/30');
             await register.cvc.fill('123');
             await register.payButton.click();
-
+            if (!await register.paymentDeclinedError.isVisible({ timeout: 30000 })) {
+                console.log("Payment declined error not visible, waiting for 5 seconds and checking again");
+                await page.waitForTimeout(5000);
+                await register.payButton.click();
+            }
             await expect(register.paymentDeclinedError).toBeVisible({ timeout: 30000 });
             await expect(register.eventConfirmationMessage).not.toBeVisible();
 

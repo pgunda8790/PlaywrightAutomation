@@ -70,6 +70,12 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   Display_Optional_Donation__c: true,
   Donation_Suggested_Amount_List__c: '0\n10\n20\n30',
   Donation_Title__c: 'Donation for Community Support Initiatives',
+
+  // Placeholder 10-digit value — org now enforces "Cost Center Code is
+  // required when the Event Fee is greater than zero" on create, and no
+  // Excel row supplies a real one. Swap for an actual Cost Center Code once
+  // one is confirmed with finance/SF admin.
+  zBU_Cost_Center_Code__c: '0000000000',
 };
 
 // Instance-level fixed defaults — reusable across every event's instance.

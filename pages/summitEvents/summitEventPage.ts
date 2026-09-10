@@ -12,7 +12,7 @@ export class summitEventSF {
   summitEventRegistration: Locator;
   summitEventsInstancesPanel: Locator;
   summitEventsQuestionsPanel: Locator;
-  summitEventsAppointmentTypesPanel: Locator;
+  summitEventsSessionTypesPanel: Locator;
   summitEventsRegistrationsPanel: Locator;
   editRegistrationStatus: Locator;
   registrationStatusField:Locator;
@@ -44,7 +44,7 @@ export class summitEventSF {
     // instead. Live-verified each resolves to exactly 1 element.
     this.summitEventsInstancesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Instances' });
     this.summitEventsQuestionsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Questions' });
-    this.summitEventsAppointmentTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Appointment Types' });
+    this.summitEventsSessionTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Session Types' });
     this.summitEventsRegistrationsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Registrations' });
     this.editRegistrationStatus=page.locator("//button[@title='Edit Status']"); 
     this.registrationStatusField=page.locator("//button[@aria-label='Status']");
