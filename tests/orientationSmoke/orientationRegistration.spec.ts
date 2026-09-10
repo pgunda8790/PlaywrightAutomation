@@ -203,6 +203,14 @@ test.describe('Registration Creation and Cancellation validations', () => {
       const waitVisible = (locator: import('@playwright/test').Locator, timeout = 5000) =>
         locator.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
 
+      // Unlike waitVisible, this actually waits OUT the timeout for a
+      // currently-matching locator to stop matching (class removed / element
+      // detached) — needed to confirm an uncheck, where waitVisible would
+      // return true instantly just because the element was still visible at
+      // the moment of the check, before the app had a chance to update it.
+      const waitHidden = (locator: import('@playwright/test').Locator, timeout = 5000) =>
+        locator.waitFor({ state: 'hidden', timeout }).then(() => true).catch(() => false);
+
       // The Session Registration tab can silently revert back to My Agenda after
       // being clicked, so re-check/re-click until it's confirmed active.
       const ensureTabActive = async (maxAttempts = 3) => {
@@ -234,13 +242,14 @@ test.describe('Registration Creation and Cancellation validations', () => {
         await uncheckedSession.scrollIntoViewIfNeeded();
         await uncheckedSession.click();
 
-        // Same locator (filtered on the checked class) still resolving means the click didn't take.
-        let stillChecked = await waitVisible(uncheckedSession, 3000);
+        // Same locator (filtered on the checked class) still resolving after
+        // it's had time to disappear means the click didn't take.
+        let stillChecked = !(await waitHidden(uncheckedSession, 8000));
         if (stillChecked) {
           console.log(`Session "${registerData.uncheckedSession}" did not register as unchecked, re-confirming tab and retrying click...`);
           await ensureTabActive();
           await uncheckedSession.click().catch(() => {});
-          stillChecked = await waitVisible(uncheckedSession, 8000);
+          stillChecked = !(await waitHidden(uncheckedSession, 8000));
         }
         if (stillChecked) {
           throw new Error(`Session "${registerData.uncheckedSession}" checkbox never became unchecked after retry`);
