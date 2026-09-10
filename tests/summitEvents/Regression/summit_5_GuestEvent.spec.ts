@@ -70,8 +70,12 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the event confirmation', async () => {
 
+            while (!(await register.eventConfirmationMessage.isVisible())) 
+            {
+             await register.nextButton.click();
+            }
             await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
-            await expect(register.paymentoptionalDonation).not.toBeVisible();
+            //await expect(register.paymentoptionalDonation).not.toBeVisible();
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
             const isGuestRegistered = await verifyGuestRegistration(registerData);

@@ -12,7 +12,7 @@ export class summitEventSF {
   summitEventRegistration: Locator;
   summitEventsInstancesPanel: Locator;
   summitEventsQuestionsPanel: Locator;
-  summitEventsAppointmentTypesPanel: Locator;
+  summitEventsSessionTypesPanel: Locator;
   summitEventsRegistrationsPanel: Locator;
   editRegistrationStatus: Locator;
   registrationStatusField:Locator;
@@ -21,6 +21,7 @@ export class summitEventSF {
   cancelRegistrationLink:Locator;
   cancelRegistrationButton:Locator;
   cancelConfirmationtext:Locator;
+  eventLinkOnRegistration:Locator;
 
   constructor(private page: Page, registerData: any) {
     
@@ -43,7 +44,7 @@ export class summitEventSF {
     // instead. Live-verified each resolves to exactly 1 element.
     this.summitEventsInstancesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Instances' });
     this.summitEventsQuestionsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Questions' });
-    this.summitEventsAppointmentTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Appointment Types' });
+    this.summitEventsSessionTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Session Types' });
     this.summitEventsRegistrationsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Registrations' });
     this.editRegistrationStatus=page.locator("//button[@title='Edit Status']"); 
     this.registrationStatusField=page.locator("//button[@aria-label='Status']");
@@ -52,7 +53,12 @@ export class summitEventSF {
     this.cancelRegistrationLink=page.locator("//records-record-layout-item[@field-label='Experience Cancel Link']//a");
     this.cancelRegistrationButton=page.locator("//button[normalize-space()='Cancel My Registration']");
     this.cancelConfirmationtext=page.locator("//h1[normalize-space()='Registration Cancelled']");
-    
+    // Cancelling lands on the Registration's own record page (cancelRegistration
+    // clicks into it via the EVR link), not back on the parent Event record —
+    // this is the "Event" field's link on that Registration page, used to
+    // navigate back before checking the event's related-list panels.
+    this.eventLinkOnRegistration=page.locator("//records-record-layout-item[@field-label='Event']//a");
+
   }
 
   

@@ -118,8 +118,10 @@ export class summitRegistrationPage
 
     //Appointment Locators
 
-    this.appointmentStep=page.locator("//span[text()='Appointments']/ancestor::li[@class='se-step se-step_active']");
-    this.appointmentStepNonActive=page.locator("//span[@class='se-step-label' and text()='Appointments']");
+    // Same registration step, labeled "Appointments" on sptest/uepdevint but
+    // "Sessions" on ueptest — matches either so this locator works across envs.
+    this.appointmentStep=page.locator("//span[text()='Appointments' or text()='Sessions']/ancestor::li[@class='se-step se-step_active']");
+    this.appointmentStepNonActive=page.locator("//span[@class='se-step-label' and (text()='Appointments' or text()='Sessions')]");
 
     //Guest locators
     this.guestStep=page.locator("//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']")
