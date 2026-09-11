@@ -66,6 +66,8 @@ test('TOTP login completes end-to-end via virtual WebAuthn authenticator', async
   console.log('Final URL:', page.url());
   await page.screenshot({ path: 'test-results/_totp-webauthn-final.png', fullPage: true });
 
+  await page.pause();
+
   expect(page.url()).not.toContain('identity/verification');
   expect(page.url()).not.toContain('identity/webauthn');
 });

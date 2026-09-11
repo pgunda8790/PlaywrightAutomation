@@ -28,6 +28,26 @@ let currentChild = null;
 let stopRequested = false;
 const sseClients = new Set();
 
+// Auto-shutdown once every dashboard tab is closed, so the server doesn't
+// linger forever. Grace period survives a page refresh; re-checks itself
+// instead of killing the server mid test-run.
+const SHUTDOWN_GRACE_MS = 60_000;
+let shutdownTimer = null;
+
+function scheduleShutdownIfIdle() {
+  if (shutdownTimer) clearTimeout(shutdownTimer);
+  if (sseClients.size > 0) return;
+  shutdownTimer = setTimeout(() => {
+    if (sseClients.size > 0) return;
+    if (runState.status === 'running' || runState.status === 'generating-report') {
+      scheduleShutdownIfIdle();
+      return;
+    }
+    console.log('No dashboard tabs open — shutting down.');
+    process.exit(0);
+  }, SHUTDOWN_GRACE_MS);
+}
+
 function killProcessTree(pid) {
   return new Promise((resolve) => {
     if (process.platform === 'win32') {
@@ -176,7 +196,14 @@ app.get('/api/stream', (req, res) => {
   res.write(`event: log\ndata: ${JSON.stringify((runState.logs || []).join('\n'))}\n\n`);
   res.write(`event: status\ndata: ${JSON.stringify(publicStatus())}\n\n`);
   sseClients.add(res);
-  req.on('close', () => sseClients.delete(res));
+  if (shutdownTimer) {
+    clearTimeout(shutdownTimer);
+    shutdownTimer = null;
+  }
+  req.on('close', () => {
+    sseClients.delete(res);
+    scheduleShutdownIfIdle();
+  });
 });
 
 function resolveTestFile(relPath) {

@@ -3,8 +3,6 @@ const searchBox = document.getElementById('searchBox');
 const envSelect = document.getElementById('envSelect');
 const projectSelect = document.getElementById('projectSelect');
 const runSelectedBtn = document.getElementById('runSelectedBtn');
-const selectedCountEl = document.getElementById('selectedCount');
-const stopRunBtn = document.getElementById('stopRunBtn');
 const statusBadge = document.getElementById('statusBadge');
 const progressSummaryEl = document.getElementById('progressSummary');
 const progressListEl = document.getElementById('progressList');
@@ -17,6 +15,7 @@ const selected = new Set();
 const expandedPaths = new Set();
 let treeData = [];
 let isRunning = false;
+let canStop = false;
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({
@@ -32,8 +31,15 @@ function formatTimestamp(stamp) {
 }
 
 function updateRunSelectedState() {
-  runSelectedBtn.disabled = isRunning || selected.size === 0;
-  selectedCountEl.textContent = selected.size;
+  if (isRunning) {
+    runSelectedBtn.textContent = '⏹ Stop';
+    runSelectedBtn.className = 'btn-stop';
+    runSelectedBtn.disabled = !canStop;
+  } else {
+    runSelectedBtn.textContent = `▶️ Run Selected (${selected.size})`;
+    runSelectedBtn.className = 'btn-primary';
+    runSelectedBtn.disabled = selected.size === 0;
+  }
 }
 
 function setRunButtonsDisabled(disabled) {
@@ -61,17 +67,18 @@ async function runFiles(files) {
   }
 }
 
-stopRunBtn.onclick = async () => {
+async function stopRun() {
   if (!confirm('Stop the current test run?\n\nIf a test is mid-step against Salesforce, this may leave a partially created record behind.')) {
     return;
   }
-  stopRunBtn.disabled = true;
+  runSelectedBtn.disabled = true;
   const res = await fetch('/api/stop', { method: 'POST' });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     alert(body.error || 'Failed to stop the run');
+    runSelectedBtn.disabled = !canStop;
   }
-};
+}
 
 // ---------- Tree ----------
 function filterTree(nodes, term) {
@@ -174,7 +181,7 @@ function renderTreeFromState() {
 }
 
 searchBox.addEventListener('input', renderTreeFromState);
-runSelectedBtn.onclick = () => runFiles([...selected]);
+runSelectedBtn.onclick = () => (isRunning ? stopRun() : runFiles([...selected]));
 
 toggleRawLogBtn.onclick = () => {
   const hidden = rawLogEl.hasAttribute('hidden');
@@ -261,8 +268,8 @@ function renderHistory(entries) {
 
 function applyStatus(status) {
   const running = status.status === 'running' || status.status === 'generating-report';
+  canStop = status.status === 'running';
   setRunButtonsDisabled(running);
-  stopRunBtn.disabled = status.status !== 'running';
   renderProgress(status);
 
   let badgeClass = status.status;
