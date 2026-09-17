@@ -12,7 +12,8 @@
     "allure:serve": "allure serve reports/allure-results",
     "allure:generate": "allure generate reports/allure-results --clean -o reports/allure-report",
     "allure:open": "allure open reports/allure-report",
-    "clean:reports": "rimraf reports"
+    "clean:reports": "rimraf reports",
+    "dashboard": "node dashboard/server.js"
   },
   "keywords": [],
   "author": "",
@@ -33,7 +34,9 @@
   },
   "dependencies": {
     "axios": "^1.17.0",
+    "cross-spawn": "^7.0.6",
     "exceljs": "^4.4.0",
+    "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "xlsx": "^0.18.5"
   }

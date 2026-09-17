@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BU Automation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>BU Automation</h1>
+        <p class="tagline">Test Execution Dashboard</p>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>🔍 Find a Test</h2>
+        <input id="searchBox" type="search" placeholder="Type a test or folder name..." />
+      </div>
+
+      <div class="sidebar-section tree-section">
+        <h2>🗂️ Test Explorer</h2>
+        <p class="hint">Click <b>Run</b> on a file, <b>Run Suite</b> on a folder, or check multiple and use Run Selected above.</p>
+        <div id="tree" class="tree"></div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="run-controls">
+          <h2 class="controls-heading">⚙️ Run Configuration</h2>
+          <div class="controls-row">
+            <label>
+              <span>Environment</span>
+              <select id="envSelect"></select>
+            </label>
+            <label>
+              <span>Browser</span>
+              <select id="projectSelect">
+                <option value="">All browsers</option>
+              </select>
+            </label>
+            <label>
+              <span>Mode</span>
+              <select id="modeSelect">
+                <option value="headed" selected>Headed (show browser)</option>
+                <option value="headless">Headless</option>
+              </select>
+            </label>
+            <button id="runSelectedBtn" class="btn-primary" disabled>▶️ Run Selected (0)</button>
+          </div>
+        </div>
+        <div class="status-area">
+          <div id="statusBadge" class="badge idle">Idle</div>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="card">
+          <h2>▶️ Execution Progress</h2>
+          <p class="hint">Live status of the run currently in progress, or your most recent run.</p>
+          <div id="progressSummary" class="progress-summary"></div>
+          <div id="progressList" class="progress-list"></div>
+          <button id="toggleRawLog" class="link-btn">Show technical details ▾</button>
+          <pre id="console" class="raw-log" hidden></pre>
+          <div id="reportLink" class="report-link"></div>
+        </section>
+
+        <section class="card">
+          <h2>📊 Recent Runs</h2>
+          <p class="hint">Your last 20 runs, each with a link to its own Allure report.</p>
+          <div id="history"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

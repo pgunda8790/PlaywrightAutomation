@@ -1,0 +1,348 @@
+const treeEl = document.getElementById('tree');
+const searchBox = document.getElementById('searchBox');
+const envSelect = document.getElementById('envSelect');
+const projectSelect = document.getElementById('projectSelect');
+const modeSelect = document.getElementById('modeSelect');
+const runSelectedBtn = document.getElementById('runSelectedBtn');
+const statusBadge = document.getElementById('statusBadge');
+const progressSummaryEl = document.getElementById('progressSummary');
+const progressListEl = document.getElementById('progressList');
+const toggleRawLogBtn = document.getElementById('toggleRawLog');
+const rawLogEl = document.getElementById('console');
+const reportLinkEl = document.getElementById('reportLink');
+const historyEl = document.getElementById('history');
+
+const selected = new Set();
+const expandedPaths = new Set();
+let treeData = [];
+let isRunning = false;
+let canStop = false;
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function formatTimestamp(stamp) {
+  const m = stamp.match(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/);
+  if (!m) return stamp;
+  const d = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
+  return Number.isNaN(d.getTime()) ? stamp : d.toLocaleString();
+}
+
+function updateRunSelectedState() {
+  if (isRunning) {
+    runSelectedBtn.textContent = '⏹ Stop';
+    runSelectedBtn.className = 'btn-stop';
+    runSelectedBtn.disabled = !canStop;
+  } else {
+    runSelectedBtn.textContent = `▶️ Run Selected (${selected.size})`;
+    runSelectedBtn.className = 'btn-primary';
+    runSelectedBtn.disabled = selected.size === 0;
+  }
+}
+
+function setRunButtonsDisabled(disabled) {
+  isRunning = disabled;
+  document.querySelectorAll('button.run-action').forEach((b) => (b.disabled = disabled));
+  updateRunSelectedState();
+}
+
+function currentFilters() {
+  return {
+    project: projectSelect.value || undefined,
+    env: envSelect.value || undefined,
+    headed: modeSelect.value !== 'headless',
+  };
+}
+
+async function runFiles(files) {
+  const { project, env, headed } = currentFilters();
+  rawLogEl.textContent = '';
+  reportLinkEl.innerHTML = '';
+  const res = await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files, project, env, headed }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    alert(body.error || 'Failed to start run');
+  }
+}
+
+async function stopRun() {
+  if (!confirm('Stop the current test run?\n\nIf a test is mid-step against Salesforce, this may leave a partially created record behind.')) {
+    return;
+  }
+  runSelectedBtn.disabled = true;
+  const res = await fetch('/api/stop', { method: 'POST' });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    alert(body.error || 'Failed to stop the run');
+    runSelectedBtn.disabled = !canStop;
+  }
+}
+
+// ---------- Tree ----------
+function filterTree(nodes, term) {
+  if (!term) return nodes;
+  const lower = term.toLowerCase();
+  const result = [];
+  for (const node of nodes) {
+    if (node.type === 'file') {
+      if (node.name.toLowerCase().includes(lower)) result.push(node);
+    } else if (node.name.toLowerCase().includes(lower)) {
+      result.push(node);
+    } else {
+      const children = filterTree(node.children, term);
+      if (children.length) result.push({ ...node, children });
+    }
+  }
+  return result;
+}
+
+function renderTree(nodes, container) {
+  for (const node of nodes) {
+    const wrapper = document.createElement('div');
+    wrapper.className = node.type === 'dir' ? 'tree-node tree-dir' : 'tree-node tree-file';
+
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    if (node.type === 'dir') {
+      const searchActive = searchBox.value.trim().length > 0;
+      const isExpanded = searchActive || expandedPaths.has(node.path);
+
+      const toggleFn = () => {
+        if (expandedPaths.has(node.path)) expandedPaths.delete(node.path);
+        else expandedPaths.add(node.path);
+        renderTreeFromState();
+      };
+
+      const toggle = document.createElement('span');
+      toggle.className = 'toggle';
+      toggle.textContent = isExpanded ? '▾' : '▸';
+      toggle.onclick = toggleFn;
+      row.appendChild(toggle);
+
+      const label = document.createElement('span');
+      label.className = 'name clickable';
+      label.textContent = `\u{1F4C1} ${node.name}`;
+      label.onclick = toggleFn;
+      row.appendChild(label);
+
+      const runSuiteBtn = document.createElement('button');
+      runSuiteBtn.className = 'small run-action';
+      runSuiteBtn.textContent = 'Run Suite';
+      runSuiteBtn.disabled = isRunning;
+      runSuiteBtn.onclick = () => runFiles([node.path]);
+      row.appendChild(runSuiteBtn);
+
+      wrapper.appendChild(row);
+      if (isExpanded) {
+        const childContainer = document.createElement('div');
+        renderTree(node.children, childContainer);
+        wrapper.appendChild(childContainer);
+      }
+    } else {
+      const spacer = document.createElement('span');
+      spacer.className = 'toggle';
+      row.appendChild(spacer);
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selected.has(node.path);
+      checkbox.onchange = () => {
+        if (checkbox.checked) selected.add(node.path);
+        else selected.delete(node.path);
+        updateRunSelectedState();
+      };
+      row.appendChild(checkbox);
+
+      const label = document.createElement('span');
+      label.className = 'name';
+      label.textContent = `\u{1F4C4} ${node.name}`;
+      row.appendChild(label);
+
+      const runBtn = document.createElement('button');
+      runBtn.className = 'small run-action';
+      runBtn.textContent = 'Run';
+      runBtn.disabled = isRunning;
+      runBtn.onclick = () => runFiles([node.path]);
+      row.appendChild(runBtn);
+
+      wrapper.appendChild(row);
+    }
+
+    container.appendChild(wrapper);
+  }
+}
+
+function renderTreeFromState() {
+  treeEl.innerHTML = '';
+  renderTree(filterTree(treeData, searchBox.value.trim()), treeEl);
+}
+
+searchBox.addEventListener('input', renderTreeFromState);
+runSelectedBtn.onclick = () => (isRunning ? stopRun() : runFiles([...selected]));
+
+toggleRawLogBtn.onclick = () => {
+  const hidden = rawLogEl.hasAttribute('hidden');
+  if (hidden) {
+    rawLogEl.removeAttribute('hidden');
+    toggleRawLogBtn.textContent = 'Hide technical details ▴';
+  } else {
+    rawLogEl.setAttribute('hidden', '');
+    toggleRawLogBtn.textContent = 'Show technical details ▾';
+  }
+};
+
+// ---------- Progress ----------
+function extractProgressData(status) {
+  if (status.status === 'running' || status.status === 'generating-report') {
+    return { steps: status.steps || [], total: status.total, running: true };
+  }
+  if (status.last) {
+    return { steps: status.last.steps || [], total: status.last.total, running: false };
+  }
+  return { steps: [], total: null, running: false };
+}
+
+function renderProgress(status) {
+  const { steps, total, running } = extractProgressData(status);
+  const passed = steps.filter((s) => s.status === 'passed').length;
+  const failed = steps.filter((s) => s.status === 'failed').length;
+  const skipped = steps.filter((s) => s.status === 'skipped').length;
+
+  progressSummaryEl.innerHTML = `
+    <span class="chip pass">✅ ${passed} passed</span>
+    <span class="chip fail">❌ ${failed} failed</span>
+    ${skipped ? `<span class="chip skip">⚪ ${skipped} skipped</span>` : ''}
+    ${total ? `<span class="chip total">${steps.length} / ${total} tests</span>` : ''}
+  `;
+
+  progressListEl.innerHTML = '';
+  if (!steps.length && !running) {
+    progressListEl.innerHTML = '<p class="muted">No runs yet — pick a test or suite on the left and click Run.</p>';
+    return;
+  }
+
+  for (const step of steps) {
+    const row = document.createElement('div');
+    row.className = `progress-row ${step.status}`;
+    const icon = step.status === 'passed' ? '✅' : step.status === 'failed' ? '❌' : '⚪';
+    const attemptTxt = step.attempt > 1 ? ` (attempt ${step.attempt})` : '';
+    const durationTxt = step.durationMs != null ? ` · ${(step.durationMs / 1000).toFixed(1)}s` : '';
+    row.innerHTML = `<span>${icon}</span><span class="title">${escapeHtml(step.title)}${attemptTxt}</span><span class="meta">${escapeHtml(step.project)}${durationTxt}</span>`;
+    progressListEl.appendChild(row);
+  }
+
+  if (running && (total == null || steps.length < total)) {
+    const row = document.createElement('div');
+    row.className = 'progress-row pending';
+    row.innerHTML = `<span>⏳</span><span class="title">Running test ${steps.length + 1}${total ? ` of ${total}` : ''}...</span>`;
+    progressListEl.appendChild(row);
+  }
+}
+
+function renderHistory(entries) {
+  historyEl.innerHTML = '';
+  if (!entries.length) {
+    historyEl.innerHTML = '<p class="muted">No runs yet.</p>';
+    return;
+  }
+  for (const e of entries) {
+    const div = document.createElement('div');
+    div.className = 'history-entry';
+    const verdictClass = e.stoppedByUser ? 'stopped' : e.failed > 0 ? 'fail' : 'pass';
+    const skippedTxt = e.skipped ? ` · ${e.skipped} skipped` : '';
+    const link = e.reportUrl ? ` · <a href="${e.reportUrl}" target="_blank">Report</a>` : '';
+    const verdictText = e.stoppedByUser
+      ? `⏹ Stopped — ${e.passed} passed, ${e.failed} failed before stopping`
+      : `${e.passed} passed · ${e.failed} failed${skippedTxt}`;
+    const modeTxt = e.headed === false ? 'headless' : 'headed';
+    div.innerHTML = `
+      <div class="history-verdict ${verdictClass}">${verdictText}</div>
+      <div class="history-meta">${escapeHtml(e.env)} / ${escapeHtml(e.project)} / ${modeTxt} · ${e.files.length} file(s) selected</div>
+      <div class="history-time">${formatTimestamp(e.startedAt)}${link}</div>
+    `;
+    historyEl.appendChild(div);
+  }
+}
+
+function applyStatus(status) {
+  const running = status.status === 'running' || status.status === 'generating-report';
+  canStop = status.status === 'running';
+  setRunButtonsDisabled(running);
+  renderProgress(status);
+
+  let badgeClass = status.status;
+  let badgeText = 'Idle';
+  if (status.status === 'running') {
+    const modeTxt = status.headed === false ? 'headless' : 'headed';
+    badgeText = `Running · ${status.env} / ${status.project} / ${modeTxt}`;
+  } else if (status.status === 'generating-report') {
+    badgeText = 'Generating Allure report…';
+  } else if (status.status === 'idle' && status.last) {
+    if (status.last.stoppedByUser) {
+      badgeClass = 'stopped';
+      badgeText = `Stopped by you — ${status.last.passed} passed, ${status.last.failed} failed`;
+    } else {
+      badgeClass = status.last.failed > 0 ? 'done-fail' : 'done-pass';
+      badgeText = `Last run: ${status.last.passed} passed, ${status.last.failed} failed`;
+    }
+    if (status.last.reportUrl) {
+      reportLinkEl.innerHTML = `<a href="${status.last.reportUrl}" target="_blank">📄 View Allure Report</a>`;
+    }
+    fetch('/api/history').then((r) => r.json()).then(renderHistory);
+  }
+  statusBadge.className = `badge ${badgeClass}`;
+  statusBadge.textContent = badgeText;
+}
+
+function connectStream() {
+  const es = new EventSource('/api/stream');
+  es.addEventListener('log', (evt) => {
+    const line = JSON.parse(evt.data);
+    if (!line) return;
+    rawLogEl.textContent += line + '\n';
+    rawLogEl.scrollTop = rawLogEl.scrollHeight;
+  });
+  es.addEventListener('status', (evt) => applyStatus(JSON.parse(evt.data)));
+}
+
+async function init() {
+  const [tree, envs, projects, status, history] = await Promise.all([
+    fetch('/api/tests').then((r) => r.json()),
+    fetch('/api/environments').then((r) => r.json()),
+    fetch('/api/projects').then((r) => r.json()),
+    fetch('/api/status').then((r) => r.json()),
+    fetch('/api/history').then((r) => r.json()),
+  ]);
+
+  treeData = tree;
+
+  envs.forEach((name) => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    if (name === 'ueptest') opt.selected = true;
+    envSelect.appendChild(opt);
+  });
+
+  projects.forEach((name) => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    projectSelect.appendChild(opt);
+  });
+
+  renderTreeFromState();
+  applyStatus(status);
+  renderHistory(history);
+  connectStream();
+}
+
+init();
