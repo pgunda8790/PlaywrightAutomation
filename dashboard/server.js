@@ -209,10 +209,18 @@ app.get('/api/stream', (req, res) => {
 function resolveTestFile(relPath) {
   const full = path.resolve(ROOT, relPath);
   const rel = path.relative(TESTS_DIR, full);
-  if (rel.startsWith('..') || path.isAbsolute(rel) || !full.endsWith('.spec.ts')) {
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
     return null;
   }
-  return full;
+  let stat;
+  try {
+    stat = fs.statSync(full);
+  } catch {
+    return null;
+  }
+  if (stat.isDirectory()) return full;
+  if (stat.isFile() && full.endsWith('.spec.ts')) return full;
+  return null;
 }
 
 async function preserveAllureHistory() {
