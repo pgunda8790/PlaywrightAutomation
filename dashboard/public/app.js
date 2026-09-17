@@ -2,6 +2,7 @@ const treeEl = document.getElementById('tree');
 const searchBox = document.getElementById('searchBox');
 const envSelect = document.getElementById('envSelect');
 const projectSelect = document.getElementById('projectSelect');
+const modeSelect = document.getElementById('modeSelect');
 const runSelectedBtn = document.getElementById('runSelectedBtn');
 const statusBadge = document.getElementById('statusBadge');
 const progressSummaryEl = document.getElementById('progressSummary');
@@ -49,17 +50,21 @@ function setRunButtonsDisabled(disabled) {
 }
 
 function currentFilters() {
-  return { project: projectSelect.value || undefined, env: envSelect.value || undefined };
+  return {
+    project: projectSelect.value || undefined,
+    env: envSelect.value || undefined,
+    headed: modeSelect.value !== 'headless',
+  };
 }
 
 async function runFiles(files) {
-  const { project, env } = currentFilters();
+  const { project, env, headed } = currentFilters();
   rawLogEl.textContent = '';
   reportLinkEl.innerHTML = '';
   const res = await fetch('/api/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files, project, env }),
+    body: JSON.stringify({ files, project, env, headed }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -257,9 +262,10 @@ function renderHistory(entries) {
     const verdictText = e.stoppedByUser
       ? `⏹ Stopped — ${e.passed} passed, ${e.failed} failed before stopping`
       : `${e.passed} passed · ${e.failed} failed${skippedTxt}`;
+    const modeTxt = e.headed === false ? 'headless' : 'headed';
     div.innerHTML = `
       <div class="history-verdict ${verdictClass}">${verdictText}</div>
-      <div class="history-meta">${escapeHtml(e.env)} / ${escapeHtml(e.project)} · ${e.files.length} file(s) selected</div>
+      <div class="history-meta">${escapeHtml(e.env)} / ${escapeHtml(e.project)} / ${modeTxt} · ${e.files.length} file(s) selected</div>
       <div class="history-time">${formatTimestamp(e.startedAt)}${link}</div>
     `;
     historyEl.appendChild(div);
@@ -275,7 +281,8 @@ function applyStatus(status) {
   let badgeClass = status.status;
   let badgeText = 'Idle';
   if (status.status === 'running') {
-    badgeText = `Running · ${status.env} / ${status.project}`;
+    const modeTxt = status.headed === false ? 'headless' : 'headed';
+    badgeText = `Running · ${status.env} / ${status.project} / ${modeTxt}`;
   } else if (status.status === 'generating-report') {
     badgeText = 'Generating Allure report…';
   } else if (status.status === 'idle' && status.last) {

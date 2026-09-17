@@ -6,7 +6,7 @@ dotenv.config();
 
 type EnvName = keyof typeof environments;
 
-const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
+const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
 //sptest
 //ueptest
 //uepdevint
@@ -21,6 +21,12 @@ process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;
 process.env.summitEventUrl  = envConfig.summitEventUrl;
 process.env.TARGET_ENV      = TARGET_ENV;
+
+// PW_HEADLESS lets callers (e.g. the dashboard) force headed/headless explicitly;
+// falls back to the CI-driven default when unset.
+const isHeadless = process.env.PW_HEADLESS !== undefined
+  ? process.env.PW_HEADLESS === 'true'
+  : !!process.env.CI;
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 
@@ -55,7 +61,7 @@ export default defineConfig({
     video: 'on',
     navigationTimeout: 30000,
     actionTimeout: 10000,          // 🔧 added: max wait for click/fill/etc. to find a visible, actionable element
-    headless: !!process.env.CI,   // ✅ headless in CI, headed locally
+    headless: isHeadless,         // ✅ headless in CI, headed locally (or PW_HEADLESS override)
     launchOptions: {
       args: commonArgs,
     },
@@ -68,7 +74,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         channel: 'chrome',
-        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
+        headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
         launchOptions: {
           args: commonArgs,
         },
@@ -77,7 +83,7 @@ export default defineConfig({
     {
       name: 'firefox',
       use: {
-        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
+        headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
         launchOptions: {
           args: [
             '--no-sandbox',
@@ -89,7 +95,7 @@ export default defineConfig({
     {
       name: 'webkit',
       use: {
-        headless: !!process.env.CI,                   // ✅ headless in CI, headed locally
+        headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
       },
     },
   ],

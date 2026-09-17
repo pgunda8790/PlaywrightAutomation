@@ -245,9 +245,12 @@ app.post('/api/run', async (req, res) => {
     return res.status(409).json({ error: 'A run is already in progress. Wait for it to finish before starting another.' });
   }
 
-  const { files, project, env } = req.body || {};
+  const { files, project, env, headed } = req.body || {};
   if (!Array.isArray(files) || files.length === 0) {
     return res.status(400).json({ error: 'files must be a non-empty array' });
+  }
+  if (headed !== undefined && typeof headed !== 'boolean') {
+    return res.status(400).json({ error: 'headed must be a boolean' });
   }
 
   const resolved = [];
@@ -266,12 +269,14 @@ app.post('/api/run', async (req, res) => {
   }
 
   const startedAt = new Date().toISOString().replace(/[:.]/g, '-');
+  const isHeaded = headed !== false;
   stopRequested = false;
   runState = {
     status: 'running',
     files: resolved,
     project: project || 'all',
     env: env || 'ueptest',
+    headed: isHeaded,
     startedAt,
     logs: [],
     totalTests: null,
@@ -280,12 +285,17 @@ app.post('/api/run', async (req, res) => {
   };
   broadcast('status', publicStatus());
 
+  // Reset the results dir (keeping prior history for Allure's trend graphs)
+  // before the run writes fresh result files into it — must happen here, not
+  // after the run, or it wipes the very results the reporter just wrote.
+  await preserveAllureHistory();
+
   const args = ['playwright', 'test', ...resolved];
   if (project) args.push('--project', project);
   const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const child = spawn(cmd, args, {
     cwd: ROOT,
-    env: { ...process.env, TEST_ENV: env || 'ueptest' },
+    env: { ...process.env, TEST_ENV: env || 'ueptest', PW_HEADLESS: isHeaded ? 'false' : 'true' },
   });
   currentChild = child;
 
@@ -313,7 +323,6 @@ app.post('/api/run', async (req, res) => {
     const reportDir = path.join(REPORTS_DIR, reportDirName);
     let reportUrl = null;
     try {
-      await preserveAllureHistory();
       await runAllureGenerate(reportDir);
       await fsp.rm(LATEST_REPORT_DIR, { recursive: true, force: true });
       await fsp.cp(reportDir, LATEST_REPORT_DIR, { recursive: true });
@@ -327,6 +336,7 @@ app.post('/api/run', async (req, res) => {
       files: resolved,
       project: project || 'all',
       env: env || 'ueptest',
+      headed: isHeaded,
       exitCode,
       reportUrl,
       total: finalSteps.length,
@@ -346,7 +356,7 @@ app.post('/api/run', async (req, res) => {
   child.on('error', (err) => {
     currentChild = null;
     appendLog(`Failed to start test run: ${err.message}`);
-    runState = { status: 'idle', last: { startedAt, files: resolved, project, env, exitCode: -1, reportUrl: null, total: 0, passed: 0, failed: 0, skipped: 0, steps: [], stoppedByUser: false } };
+    runState = { status: 'idle', last: { startedAt, files: resolved, project, env, headed: isHeaded, exitCode: -1, reportUrl: null, total: 0, passed: 0, failed: 0, skipped: 0, steps: [], stoppedByUser: false } };
     broadcast('status', publicStatus());
   });
 
