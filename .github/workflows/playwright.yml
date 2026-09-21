@@ -21,12 +21,15 @@ jobs:
       BUPasscode: ${{ secrets.BUPASSCODE }}
       SF_SPTEST_USERNAME: ${{ secrets.SF_SPTEST_USERNAME }}
       SF_SPTEST_CLIENT_ID: ${{ secrets.SF_SPTEST_CLIENT_ID }}
+      SF_SPTEST_TOTP_SECRET: ${{ secrets.SF_SPTEST_TOTP_SECRET }}
       SF_UEPTEST_USERNAME: ${{ secrets.SF_UEPTEST_USERNAME }}
       SF_UEP_CLIENT_ID: ${{ secrets.SF_UEP_CLIENT_ID }}
+      SF_UEPTEST_TOTP_SECRET: ${{ secrets.SF_UEPTEST_TOTP_SECRET }}
       SF_SPDEVINT_USERNAME: ${{ secrets.SF_SPDEVINT_USERNAME }}
       SF_SPDEVINT_CLIENT_ID: ${{ secrets.SF_SPDEVINT_CLIENT_ID }}
       SF_UEPDEVINT_USERNAME: ${{ secrets.SF_UEPDEVINT_USERNAME }}
       SF_UEPDEVINT_CLIENT_ID: ${{ secrets.SF_UEPDEVINT_CLIENT_ID }}
+      SF_UEPDEVINT_TOTP_SECRET: ${{ secrets.SF_UEPDEVINT_TOTP_SECRET }}
       TEST_ENV: ${{ matrix.env }}
 
     steps:
@@ -45,12 +48,15 @@ jobs:
           echo "BUPasscode=${{ secrets.BUPASSCODE }}" >> .env
           echo "SF_SPTEST_USERNAME=${{ secrets.SF_SPTEST_USERNAME }}" >> .env
           echo "SF_SPTEST_CLIENT_ID=${{ secrets.SF_SPTEST_CLIENT_ID }}" >> .env
+          echo "SF_SPTEST_TOTP_SECRET=${{ secrets.SF_SPTEST_TOTP_SECRET }}" >> .env
           echo "SF_UEPTEST_USERNAME=${{ secrets.SF_UEPTEST_USERNAME }}" >> .env
           echo "SF_UEP_CLIENT_ID=${{ secrets.SF_UEP_CLIENT_ID }}" >> .env
+          echo "SF_UEPTEST_TOTP_SECRET=${{ secrets.SF_UEPTEST_TOTP_SECRET }}" >> .env
           echo "SF_SPDEVINT_USERNAME=${{ secrets.SF_SPDEVINT_USERNAME }}" >> .env
           echo "SF_SPDEVINT_CLIENT_ID=${{ secrets.SF_SPDEVINT_CLIENT_ID }}" >> .env
           echo "SF_UEPDEVINT_USERNAME=${{ secrets.SF_UEPDEVINT_USERNAME }}" >> .env
           echo "SF_UEPDEVINT_CLIENT_ID=${{ secrets.SF_UEPDEVINT_CLIENT_ID }}" >> .env
+          echo "SF_UEPDEVINT_TOTP_SECRET=${{ secrets.SF_UEPDEVINT_TOTP_SECRET }}" >> .env
 
       - name: 🔑 Create server.key file
         run: echo "${{ secrets.SF_PRIVATE_KEY }}" > server.key
