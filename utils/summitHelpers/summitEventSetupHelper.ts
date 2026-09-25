@@ -79,11 +79,16 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
 };
 
 // Instance-level fixed defaults — reusable across every event's instance.
-// Instance_Title__c / Instance_Short_Description__c are deliberately included
-// here (unlike the parent event's Name) — duplicates across instances are fine.
+// Instance_Title__c is deliberately NOT here (unlike Instance_Short_Description__c,
+// which is fine to duplicate) — the public events site (as of the 2026-09
+// /s/eventshome redesign) renders only the instance title on its card/list,
+// not "EventName - InstanceTitle" like the old /alumni page did. A shared
+// "Chess Competition" title across every event's instance made cards
+// indistinguishable there. buildSummitEventInstanceFields() below defaults
+// it to the parent event's own Name instead, which is already guaranteed
+// unique per event.
 const FIXED_INSTANCE_FIELDS: Record<string, any> = {
   Active_Status__c: 'Active',
-  Instance_Title__c: 'Chess Competition',
   Instance_Short_Description__c: 'Play Chess, win goodies',
   Capacity_Control__c: 'Registrants plus Guests',
   Capacity__c: 1000,
@@ -322,10 +327,10 @@ export function buildSummitEventFields(row: Record<string, any> = {}): Record<st
 // reusable "fund" record that any number of events can point their
 // Donation_Allocation_N__c at, same as a real-world donation cause (e.g.
 // "Child Support") isn't scoped to one event.
-export async function checkSummitEventFeeAllocationExists(name: string): Promise<{ Id: string; Name: string } | null> {
+export async function checkSummitEventFeeAllocationExists(name: string): Promise<{ Id: string; Name: string; zBU_Active__c: boolean } | null> {
   const accessToken = await getSFAccessToken();
 
-  const records = await runSOQL(`SELECT Id, Name FROM Summit_Events_Fee_Allocation__c`, accessToken);
+  const records = await runSOQL(`SELECT Id, Name, zBU_Active__c FROM Summit_Events_Fee_Allocation__c`, accessToken);
   const matched = records.find((r: any) => r.Name.toLowerCase() === name.toLowerCase());
 
   return matched ?? null;
@@ -333,15 +338,16 @@ export async function checkSummitEventFeeAllocationExists(name: string): Promise
 
 // Creates a Summit_Events_Fee_Allocation__c record — the object behind the
 // "Donation Allocation 1-5" lookups in the event's Donation Configuration
-// section. Per live describe, Name is the only field it has beyond system
-// fields (matches the "New Summit Events Fee Allocation" modal, which only
-// asks for a name). Only call this after confirming via
-// checkSummitEventFeeAllocationExists() that no matching allocation already
-// exists — see ensureSummitEventFeeAllocation() for the check-then-create
-// entry point every other caller should use instead.
+// section. Per live describe, Name and zBU_Active__c are the only fields
+// beyond system fields. zBU_Active__c must be set true on create — the
+// "Donation_Allocation_Active" validation rule on Summit_Events__c (added
+// 2026-09-23) rejects any save of an event linking an inactive fund. Only
+// call this after confirming via checkSummitEventFeeAllocationExists() that
+// no matching allocation already exists — see ensureSummitEventFeeAllocation()
+// for the check-then-create entry point every other caller should use instead.
 export async function createSummitEventFeeAllocation(name: string): Promise<string> {
   const accessToken = await getSFAccessToken();
-  const id = await createRecord('Summit_Events_Fee_Allocation__c', { Name: name }, accessToken);
+  const id = await createRecord('Summit_Events_Fee_Allocation__c', { Name: name, zBU_Active__c: true }, accessToken);
 
   console.log(`✅ Created Summit_Events_Fee_Allocation__c "${name}" | Id: ${id}`);
   return id;
@@ -352,11 +358,21 @@ export async function createSummitEventFeeAllocation(name: string): Promise<stri
 // Check-then-create entry point for a named Fee Allocation — reuses an
 // existing record by exact name instead of minting a duplicate, so multiple
 // events sharing the same allocation name (e.g. two events both donating to
-// "Child Support") correctly share one record.
+// "Child Support") correctly share one record. Also self-heals an existing
+// match that's gone inactive (e.g. created before zBU_Active__c was wired in
+// above) — the "Donation_Allocation_Active" rule fails the parent event's
+// save otherwise, even when the link itself is already correct.
 export async function ensureSummitEventFeeAllocation(name: string): Promise<string> {
   const existing = await checkSummitEventFeeAllocationExists(name);
   if (existing) {
-    console.log(`Summit_Events_Fee_Allocation__c "${name}" already exists — reusing Id: ${existing.Id}`);
+    if (!existing.zBU_Active__c) {
+      assertSelfHealAllowed(`reactivate Summit_Events_Fee_Allocation__c ${existing.Id} ("${name}")`);
+      const accessToken = await getSFAccessToken();
+      await updateRecord('Summit_Events_Fee_Allocation__c', existing.Id, { zBU_Active__c: true }, accessToken);
+      console.log(`🔧 Reactivated Summit_Events_Fee_Allocation__c "${name}" (${existing.Id})`);
+    } else {
+      console.log(`Summit_Events_Fee_Allocation__c "${name}" already exists — reusing Id: ${existing.Id}`);
+    }
     return existing.Id;
   }
   return createSummitEventFeeAllocation(name);
@@ -485,16 +501,22 @@ export async function reconcileSummitEventFields(event: { Id: string }, row: Rec
   // fields above — each slot's expected Id depends on whether a record with
   // that exact name already exists, resolved (read-only, no writes yet)
   // per slot below. A slot needs fixing unless it's already linked to the
-  // exact record matching its expected name — this catches both a missing
-  // link AND one that's set but wrong (e.g. pointing at a stray allocation
-  // instead of the shared "Child Support" record).
+  // exact record matching its expected name AND that record is Active — this
+  // catches a missing link, one that's set but wrong (e.g. pointing at a
+  // stray allocation instead of the shared "Child Support" record), and one
+  // that's correctly linked but has gone inactive (the "Donation_Allocation_Active"
+  // rule on Summit_Events__c fails the whole event save otherwise, even
+  // though the link itself needs no change).
   const allocationFixes: { fieldName: string; expectedName: string }[] = [];
   if (expected.Display_Optional_Donation__c) {
     for (let i = 0; i < allocationNames.length; i++) {
       const fieldName = allocationFieldsToCheck[i];
       const expectedName = allocationNames[i];
       const existingAllocation = await checkSummitEventFeeAllocationExists(expectedName);
-      const alreadyCorrect = existingAllocation !== null && live[fieldName] === existingAllocation.Id;
+      const alreadyCorrect =
+        existingAllocation !== null &&
+        live[fieldName] === existingAllocation.Id &&
+        existingAllocation.zBU_Active__c;
       if (!alreadyCorrect) {
         allocationFixes.push({ fieldName, expectedName });
       }
@@ -522,6 +544,7 @@ export async function reconcileSummitEventFields(event: { Id: string }, row: Rec
 // Event_Fee__c, College__c, …), which must NOT be copied onto the instance.
 const INSTANCE_FIELD_NAMES = new Set([
   ...Object.keys(FIXED_INSTANCE_FIELDS),
+  'Instance_Title__c',
   'Instance_Start_Date__c',
   'Instance_End_Date__c',
 ]);
@@ -531,7 +554,10 @@ const INSTANCE_FIELD_NAMES = new Set([
 // is shared with the parent event and carries plenty of fields that don't
 // exist on Summit_Events_Instance__c). Event__c is set from the parent
 // event's Id, not from the row — it's a Salesforce Id, not something to
-// hand-type into a spreadsheet.
+// hand-type into a spreadsheet. Instance_Title__c defaults to the parent
+// event's own Name (unique per event, unlike the old shared "Chess
+// Competition" default) — an explicit Instance_Title__c column on the row
+// still overrides it via the merge loop below, same as any other field.
 export function buildSummitEventInstanceFields(eventId: string, row: Record<string, any> = {}): Record<string, any> {
   if (!eventId || String(eventId).trim() === '') {
     throw new Error('buildSummitEventInstanceFields requires the parent Summit_Events__c Id.');
@@ -540,6 +566,7 @@ export function buildSummitEventInstanceFields(eventId: string, row: Record<stri
   const { start, end } = getDefaultDateWindow();
   const fields: Record<string, any> = {
     ...FIXED_INSTANCE_FIELDS,
+    Instance_Title__c: row.Name,
     Instance_Start_Date__c: start,
     Instance_End_Date__c: end,
   };
@@ -589,7 +616,7 @@ export async function checkSummitEventInstanceExists(
 // rationale as RECONCILABLE_EVENT_FIELDS. Dates are handled separately below
 // (self-healed on staleness, not diffed against a fixed expected value —
 // there is no "correct" static date, only "not stale").
-const RECONCILABLE_INSTANCE_FIELDS = ['Active_Status__c', 'Capacity__c', 'Capacity_Control__c'];
+const RECONCILABLE_INSTANCE_FIELDS = ['Active_Status__c', 'Capacity__c', 'Capacity_Control__c', 'Instance_Title__c'];
 
 // Diffs the live Summit_Events_Instance__c against expected field values and
 // self-heals its dates if they've gone stale, PATCHing only what's actually
@@ -693,6 +720,22 @@ const GUEST_QUESTIONS: Record<string, any>[] = [
     Is_Visible__c: true,
     Map_to_Field__c: 'Registrant_Other_Relationship__c',
     Picklist_Values__c: 'Spouse/Partner\nChild\nParent\nColleague\nFriend\nOther',
+  },
+  // Deliberately NOT Required__c — every other guest-enabled event's tests
+  // (summit_5/summit_6, via addGuests()) never fill this and must keep
+  // passing unchanged. Added so summit_11_GuestPersonAccountValidation can
+  // exercise "complete guest (has email) -> gets a Person Account / incomplete
+  // guest (no email) -> gets skipped" against an auto-created, self-healed
+  // event instead of a hand-maintained one — see verifyGuestPersonAccountCreated,
+  // which already expects this to land on Registrant_Email__c.
+  {
+    Name: 'Guest Email',
+    Question_Field_Type__c: 'Textbox',
+    Question_Label__c: 'Guest Email',
+    Registrant_Type__c: 'Guest',
+    Required__c: false,
+    Is_Visible__c: true,
+    Map_to_Field__c: 'Registrant_Email__c',
   },
 ];
 

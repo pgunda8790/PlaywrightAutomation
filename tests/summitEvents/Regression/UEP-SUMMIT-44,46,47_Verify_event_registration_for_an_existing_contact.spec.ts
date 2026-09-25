@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { checkPersonAccountExists, findMatchingPersonAccount, verifyPersonAccountCreatedOrTagged, verifyRegistrationLinkedToExistingPersonAccount, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, checkPersonAccountExists, findMatchingPersonAccount, verifyPersonAccountCreatedOrTagged, verifyRegistrationLinkedToExistingPersonAccount, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -35,7 +35,7 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Register the attendee without selecting a donation amount', async () => {
 
             await verifyEventAvailabilityAndDate(page, register, baseRegisterData);
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(String(baseRegisterData.FirstName));
             await register.lastName.fill(String(baseRegisterData.LastName));
             await register.email.fill(String(baseRegisterData.Email));
@@ -80,7 +80,7 @@ test.describe('Summit Event Registration for various types', () => {
             await page.goto(process.env.summitEventUrl!);
             await page.waitForLoadState('domcontentloaded');
             await verifyEventAvailabilityAndDate(page, register, secondRegisterData);
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(String(secondRegisterData.FirstName));
             await register.lastName.fill(String(secondRegisterData.LastName));
             await register.email.fill(String(secondRegisterData.Email));

@@ -131,15 +131,17 @@ test.describe('Admin Orientation Event Flow', () => {
       await userLoginByPassMFA(page, registerData.LoginName);
     });
 
-    await test.step('Navigate to orientation and click attendee link', async () => {
+    await test.step('Navigate to orientation', async () => {
       await register.newStudentOrientation.click();
-      await register.attendeeLink.click();
     });
 
     await test.step('Verify Blackthorn attendee page is opened', async () => {
-      const newPage = await context.waitForEvent('page',
-        { predicate: page => page.url().includes('events.blackthorn.io'), timeout: 30000 }
-      );
+      const [newPage] = await Promise.all([
+        context.waitForEvent('page',
+          { predicate: page => page.url().includes('events.blackthorn.io'), timeout: 30000 }
+        ),
+        register.attendeeLink.click(),
+      ]);
       await newPage.waitForLoadState('domcontentloaded');
       const attendee = new AttendeePage(newPage, registerData);
       await expect(attendee.agendaTab).toBeVisible({ timeout: 15000 });

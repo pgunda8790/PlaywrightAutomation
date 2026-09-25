@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { addGuestsWithEmail, verifyRegistration, verifyGuestPersonAccountCreated, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, addGuestsWithEmail, verifyRegistration, verifyGuestPersonAccountCreated, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -42,7 +42,7 @@ test.describe('Summit Event Registration for various types', () => {
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));

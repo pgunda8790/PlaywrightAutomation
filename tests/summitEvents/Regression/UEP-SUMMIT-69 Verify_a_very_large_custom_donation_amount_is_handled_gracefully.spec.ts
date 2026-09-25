@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -30,11 +30,11 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Navigate to Event', async () => {
 
             await verifyEventAvailabilityAndDate(page, register, registerData);
-            await register.registerButton.scrollIntoViewIfNeeded();
+            await register.eventCard.scrollIntoViewIfNeeded();
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
 
         });
 

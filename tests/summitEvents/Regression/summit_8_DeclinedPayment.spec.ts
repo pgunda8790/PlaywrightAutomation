@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -37,7 +37,7 @@ test.describe('Summit Event Registration - declined payment', () => {
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
 
         });
 
@@ -63,7 +63,15 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.expiryDate.fill('12/30');
             await register.cvc.fill('123');
             await register.payButton.click();
-            if (!await register.paymentDeclinedError.isVisible({ timeout: 30000 })) {
+            // isVisible({timeout}) is deprecated/ignored in this Playwright version —
+            // it checks the DOM instantly instead of waiting, so this always saw
+            // "not visible" and clicked Pay a redundant second time even when the
+            // decline banner would have shown up fine. waitFor() genuinely polls.
+            const declinedErrorShown = await register.paymentDeclinedError
+                .waitFor({ state: 'visible', timeout: 30000 })
+                .then(() => true)
+                .catch(() => false);
+            if (!declinedErrorShown) {
                 console.log("Payment declined error not visible, waiting for 5 seconds and checking again");
                 await page.waitForTimeout(5000);
                 await register.payButton.click();

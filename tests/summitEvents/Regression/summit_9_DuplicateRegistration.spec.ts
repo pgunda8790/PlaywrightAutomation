@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
@@ -45,7 +45,7 @@ test.describe('Summit Event Registration for various types', () => {
         await test.step('Register once (first, legitimate registration)', async () => {
 
             await verifyEventAvailabilityAndDate(page, register, registerData);
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
@@ -76,7 +76,7 @@ test.describe('Summit Event Registration for various types', () => {
             await page.goto(process.env.summitEventUrl!);
             await page.waitForLoadState('domcontentloaded');
             await verifyEventAvailabilityAndDate(page, register, registerData);
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));

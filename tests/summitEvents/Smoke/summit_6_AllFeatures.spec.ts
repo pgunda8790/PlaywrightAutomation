@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
@@ -39,7 +39,7 @@ test.describe('Summit Event Registration', () => {
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);

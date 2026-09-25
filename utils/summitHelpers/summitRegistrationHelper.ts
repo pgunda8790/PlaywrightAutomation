@@ -143,6 +143,20 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
   console.log(`✅ Event "${matchedEvent.Name}" is available and UI date matches Salesforce: ${instance.Instance_Start_Date__c}`);
 }
 
+// Run AFTER verifyEventAvailabilityAndDate, in place of the old single
+// register.registerButton.click(). As of the 2026-09 /s/eventshome redesign,
+// clicking straight into the registration form from the events list card no
+// longer works — the card's CTA now reads "More Info" and only opens a
+// per-instance detail page (/alumni/event-detail), which has its own
+// separate "Register" button that's what actually opens the registration
+// form (/alumni/event-registration, where firstName/lastName/email live).
+export async function openRegistrationForm(page: Page, register: summitRegistrationPage) {
+  await register.moreInfoLink.click();
+  await page.waitForLoadState('domcontentloaded');
+  await register.detailPageRegisterButton.click();
+  await page.waitForLoadState('domcontentloaded');
+}
+
 // Run BEFORE filling out the registration form — reusing a static test email across
 // runs otherwise trips "It appears you've already registered for this event" once a
 // prior run's registration is left in "Registered" status.

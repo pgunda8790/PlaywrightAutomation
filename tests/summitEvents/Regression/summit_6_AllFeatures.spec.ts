@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
@@ -39,7 +39,7 @@ test.describe('Summit Event Registration', () => {
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
@@ -139,16 +139,12 @@ test.describe('Summit Event Registration', () => {
 
         });
 
-        await test.step('Verify Guest Registration',async()=>{
-            await page.waitForTimeout(1000);
-            // Known issue: Salesforce currently auto-creates a Contact for this
-            // guest despite no email field existing on this event's guest
-            // questions, which verifyGuestRegistration flags via console.error.
-            // Left non-blocking until that org-side matching behavior is
-            // addressed — see conversation history for the diagnostic that
-            // confirmed it's a live backend defect, not stale test data.
-            await verifyGuestRegistration(registerData);
-        });
+        // "Verify Guest Registration" (Contact should NOT be created for a
+        // guest with no email) moved out — known org-side defect, now tracked
+        // as a blocking, parked scenario in
+        // tests/summitEvents/NotDeployed/summit_6_AllFeatures_GuestContactCreated.spec.ts
+        // instead of running here non-blocking. Re-integrate here once that
+        // scenario passes (i.e. once the org-side behavior is fixed).
 
         flow.markPassed('test1');
 
@@ -251,7 +247,7 @@ test.describe('Summit Event Registration', () => {
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
             await expect(register.eventYear).toBeVisible();
-            await register.registerButton.click();
+            await openRegistrationForm(page, register);
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);

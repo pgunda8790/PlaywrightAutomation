@@ -7,6 +7,8 @@ export class summitRegistrationPage
   loginLink:Locator;
   eventCard:Locator;
   registerButton:Locator;
+  moreInfoLink:Locator;
+  detailPageRegisterButton:Locator;
   eventMonth:Locator;
   eventDate:Locator;
   eventYear:Locator;
@@ -79,8 +81,24 @@ export class summitRegistrationPage
     
 
     this.loginLink= page.locator("//span[contains(normalize-space(),'Login')]");
-    this.eventCard=page.locator(`//h3[normalize-space()='${registerData.eventDisplayName}']/ancestor::div[@class='summit-events-event-card']`)
+    // The events card list (as of the 2026-09 /s/eventshome redesign) renders
+    // only the instance title on the card, not "EventName - InstanceTitle"
+    // like the old /alumni page — and every instance's title is now set to
+    // its parent event's own Name (see FIXED_INSTANCE_FIELDS in
+    // summitEventSetupHelper.ts), so matching on EventName is what actually
+    // identifies the right card now. eventDisplayName is stale/unused here.
+    this.eventCard=page.locator(`//h3[normalize-space()='${registerData.EventName}']/ancestor::div[@class='summit-events-event-card']`)
+    // Kept as-is (unused by summit_1's flow now) for the other specs still on
+    // the old one-click assumption — see moreInfoLink/detailPageRegisterButton
+    // below for the new 2-click path (card -> "More Info" -> detail page ->
+    // "Register") the 2026-09 /s/eventshome redesign now requires.
     this.registerButton =this.eventCard.locator("//a[contains(text(),'Register')]");
+    // Card's CTA now reads "More Info" and lands on /alumni/event-detail,
+    // which has its own separate "Register" button (below) that leads to the
+    // actual registration form (/alumni/event-registration). Matched by class,
+    // not the button's text, since the class name is the stable part here.
+    this.moreInfoLink=this.eventCard.locator("//a[@class='summit-events-register-btn']");
+    this.detailPageRegisterButton=page.locator("//a[normalize-space()='Register']");
     this.eventMonth=this.eventCard.locator("//span[@class='summit-events-date-month']");
     this.eventDate=this.eventCard.locator("//span[@class='summit-events-date-day']");
     this.eventYear=this.eventCard.locator("//span[@class='summit-events-date-year']");
