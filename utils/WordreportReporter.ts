@@ -42,6 +42,7 @@ const MAX_IMAGE_WIDTH = 600;
 const FALLBACK_HEIGHT = 338; // 16:9 fallback if dimensions can't be read
 const PASS_COLOR = '2E7D32';
 const FAIL_COLOR = 'C62828';
+const KNOWN_ISSUE_COLOR = 'F57F17';
 
 function stepIndexFromBase(base: string): number {
   const match = base.match(/^step-(\d+)-/);
@@ -108,9 +109,15 @@ export default class WordReportReporter implements Reporter {
     const steps = Array.from(stepsMap.values()).sort((a, b) => a.index - b.index);
     if (steps.length === 0) return;
 
+    // test.fail() marks a test as expected to fail (e.g. a known, tracked
+    // bug) — Playwright itself doesn't treat that as a run failure, and
+    // Allure reports it as passed. Label it distinctly here too instead of
+    // a bare "FAILED", which would be indistinguishable from a real bug.
+    const isKnownIssue = result.status === 'failed' && test.expectedStatus === 'failed';
+
     const entry: TestEntry = {
       testTitle: test.titlePath().slice(1).join(' > '),
-      status: result.status,
+      status: isKnownIssue ? 'known-issue' : result.status,
       steps,
     };
 
@@ -133,9 +140,15 @@ export default class WordReportReporter implements Reporter {
       ];
 
       for (const t of tests) {
+        const headingLabel = t.status === 'known-issue' ? 'KNOWN ISSUE (EXPECTED FAILURE)' : t.status.toUpperCase();
+        const headingColor = t.status === 'known-issue' ? KNOWN_ISSUE_COLOR : undefined;
+
         children.push(
           new Paragraph({
-            text: `${t.testTitle} — ${t.status.toUpperCase()}`,
+            children: [
+              new TextRun({ text: `${t.testTitle} — ` }),
+              new TextRun({ text: headingLabel, color: headingColor }),
+            ],
             heading: HeadingLevel.HEADING_1,
             spacing: { before: 300, after: 150 },
           }),
