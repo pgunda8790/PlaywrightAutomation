@@ -76,8 +76,7 @@ export async function clickRequiredEvent(page: Page, registerData: any) {
 
   const query = `SELECT Name, OwnerID FROM conference360__Event__c`;
   const accessToken = await getSFAccessToken();
-  const result = await runSOQL(query, accessToken);
-  const records = result.records ?? result;
+  const records = await runSOQL(query, accessToken);
 
   const matchedEvent = records.find((r: any) =>
     r.Name?.toLowerCase().includes(registerData.eventName.toLowerCase())

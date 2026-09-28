@@ -7,6 +7,8 @@ export interface ResultRow {
   billingCareer: string;
   schoolCollege: string;
   academicPlan: string;
+  LastModifiedDate: string;
+  CreatedDate: string;
   actualProfile: string | null;
   expectedProfile: string | null;
   winningRuleLabel: string | null;
@@ -19,6 +21,8 @@ export interface PersonInput extends StudentInput {
   id: string;
   buid: string;
   name: string;
+  CreatedDate: string;
+  LastModifiedDate: string;
   actualProfile: string | null;
 }
 
@@ -63,14 +67,20 @@ export function evaluateAndPrintPerson(person: PersonInput): ResultRow {
     status = 'MISMATCH';
   }
 
-  console.log(`\n--- ${person.name} (BUID: ${person.buid}) ---`);
-  console.log(
-    `  Billing Career: "${person.billingCareer || '(blank)'}"  School/College: "${person.schoolCollege || '(blank)'}"  Academic Plan: "${person.academicPlan || '(blank)'}"`,
-  );
-
+  // Full per-rule breakdown is only useful for records that need attention -
+  // at large volumes (tens of thousands of records), printing 10+ lines per
+  // MATCH would dominate runtime and drown out the records that matter. The
+  // Excel report still captures winningRuleLabel/winningPriority for every
+  // row regardless of status, so nothing is lost by summarizing matches.
   if (status === 'IGNORED') {
-    console.log(`  => Skipped: ${flagReason}`);
+    console.log(`--- ${person.name} (BUID: ${person.buid}) --- Skipped: ${flagReason}`);
+  } else if (status === 'MATCH') {
+    console.log(`--- ${person.name} (BUID: ${person.buid}) --- MATCH (rule: ${evaluation.winningRule?.label ?? '—'})`);
   } else {
+    console.log(`\n--- ${person.name} (BUID: ${person.buid}) ---`);
+    console.log(
+      `  Billing Career: "${person.billingCareer || '(blank)'}"  School/College: "${person.schoolCollege || '(blank)'}"  Academic Plan: "${person.academicPlan || '(blank)'}"`,
+    );
     for (const ev of evaluation.evaluations) {
       const career = ev.billingCareerMatch ? '✓' : '✗';
       const school = ev.schoolCollegeMatch ? '✓' : '✗';
@@ -93,6 +103,8 @@ export function evaluateAndPrintPerson(person: PersonInput): ResultRow {
     billingCareer: person.billingCareer,
     schoolCollege: person.schoolCollege,
     academicPlan: person.academicPlan,
+    CreatedDate: person.CreatedDate,
+    LastModifiedDate: person.LastModifiedDate,
     actualProfile,
     expectedProfile,
     winningRuleLabel: evaluation.winningRule?.label ?? null,
