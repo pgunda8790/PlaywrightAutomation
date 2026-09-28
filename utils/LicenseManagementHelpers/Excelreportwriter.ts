@@ -97,6 +97,8 @@ export async function writeExcelReport(results: ResultRow[], outputPath: string)
     { header: 'Billing Career', key: 'billingCareer', width: 15 },
     { header: 'School/College', key: 'schoolCollege', width: 15 },
     { header: 'Academic Plan', key: 'academicPlan', width: 15 },
+    { header: 'Created Date', key: 'CreatedDate', width: 24 },
+    { header: 'LastModifiedDate', key: 'LastModifiedDate', width: 24 },
     { header: 'Actual Profile', key: 'actualProfile', width: 28 },
     { header: 'Expected Profile', key: 'expectedProfile', width: 28 },
     { header: 'Winning Rule', key: 'winningRuleLabel', width: 22 },
@@ -112,6 +114,8 @@ export async function writeExcelReport(results: ResultRow[], outputPath: string)
       billingCareer: row.billingCareer || '(blank)',
       schoolCollege: row.schoolCollege || '(blank)',
       academicPlan: row.academicPlan || '(blank)',
+      LastModifiedDate: row.LastModifiedDate || '(blank)',
+      CreatedDate: row.CreatedDate || '(blank)',
       actualProfile: row.actualProfile ?? '(none)',
       expectedProfile: row.expectedProfile ?? '(none)',
       winningRuleLabel: row.winningRuleLabel ?? '(no rule matched)',
@@ -136,7 +140,7 @@ export async function writeExcelReport(results: ResultRow[], outputPath: string)
     });
   }
 
-  resultsSheet.autoFilter = { from: 'A1', to: `J1` };
+  resultsSheet.autoFilter = { from: 'A1', to: `L1` };
   resultsSheet.views = [{ state: 'frozen', ySplit: 1 }];
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });

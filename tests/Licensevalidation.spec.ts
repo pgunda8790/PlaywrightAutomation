@@ -7,84 +7,89 @@ import { evaluateAndPrintPerson, printSummary, ResultRow } from '../utils/Licens
 import { writeExcelReport } from '../utils/LicenseManagementHelpers/Excelreportwriter';
 
 // -----------------------------------------------------------------------
-// These fields currently live on Contact. When they get refactored onto
-// Person Account (Account), only this interface + the query below need to
-// change — everything downstream works off the normalized shape produced
-// in the .map() step, so the matching/reporting logic won't need touching.
+// Migrated from Contact to Person Account (Account). Field API names below
+// were confirmed against the org's live Account describe: every zBU_*__c
+// field on Contact has a person-account-synced zBU_*__pc counterpart on
+// Account, and Account exposes a "Users" child relationship via the
+// standard User.AccountId lookup (populated for Person Account portal
+// users alongside User.ContactId).
 // -----------------------------------------------------------------------
 interface PersonRecord {
-  Id: string; // Contact Id today; will be the Account Id once migrated to Person Account
-  zBU_BUID__c: string | null;
-  hed__Chosen_Full_Name__c: string | null;
-  zBU_Billing_Career__c: string | null;
-  zBU_Academic_Plan_Audience__c: string | null;
-  zBU_SchoolCollegeAudience__c: string | null;
-  // Child subquery result: the related User row(s) via User.ContactId.
+  Id: string; // Account Id (Person Account)
+  zBU_BUID__pc: string | null;
+  Name: string | null;
+  zBU_Billing_Career__pc: string | null;
+  CreatedDate: string | null;
+  zBU_SchoolCollegeAudience__pc: string | null;
+  LastModifiedDate: string | null;
+  // Child subquery result: the related User row(s) via User.AccountId.
   // Salesforce returns this as { totalSize, done, records: [...] } or
   // null/undefined if there are no related Users at all.
   Users: { records: Array<{ Profile: { Name: string } | null }> } | null;
 }
 
-test('Validate Person Account license assignments against metadata rules', async () => {
+test('Validate Person Account license assignments against metadata rules', async ({}, testInfo) => {
+  // Default Playwright test timeout (120s, set in playwright.config.ts) is
+  // sized for UI tests, not a ~51k-record data validation pass. Pagination
+  // alone needs 1 round-trip per ~1000 records, plus evaluation/report time
+  // on top - 20 minutes gives real headroom without masking a genuine hang.
+  testInfo.setTimeout(20 * 60 * 1000);
+
   const accessToken = await getSFAccessToken();
 
   // -------------------------------------------------------------------
-  // CURRENT SOURCE: Contact (these fields haven't been moved to Person
-  // Account yet). When that refactor happens, change FROM Contact to
-  // FROM Account, drop the "Account.IsPersonAccount = true" join filter
-  // (replace with "WHERE IsPersonAccount = true" directly), and update
-  // the PersonRecord interface above to match wherever the fields land.
+  // SOURCE: Person Account (Account), filtered with IsPersonAccount = true.
   //
   // Single query instead of two: the (SELECT Profile.Name FROM Users...)
-  // subquery pulls the Profile directly onto each Contact row via the
-  // standard User.ContactId reverse relationship, named "Users". This
-  // avoids building a separate ContactId -> Profile map and the 15-char
-  // vs 18-char Id mismatch risk that came with it, since the Profile now
-  // arrives on the exact same row as the Contact - no correlation step.
+  // subquery pulls the Profile directly onto each Account row via the
+  // standard User.AccountId reverse relationship, named "Users" (confirmed
+  // against the org's live Account describe — Person Account portal users
+  // have both User.ContactId and User.AccountId populated, so joining on
+  // AccountId here matches Account.Id directly with no correlation step).
   //
   // Query-level filters (only pull records we actually care about):
-  //   - zBU_BUID__c != null            -> BUID is mandatory
-  //   - zBU_Billing_Career__c != null  -> Billing Career is mandatory
-  //   - Id IN (subquery on User)       -> must have a related User with
+  //   - IsPersonAccount = true          -> only Person Accounts
+  //   - zBU_BUID__pc != null            -> BUID is mandatory
+  //   - zBU_Billing_Career__pc != null  -> Billing Career is mandatory
+  //   - Id IN (subquery on User)        -> must have a related User with
   //     an assigned Profile (Profile is always non-null on a real User,
   //     so this is effectively "has an assigned Profile").
-  //
-  // NOTE: verify "Users" is the correct child relationship name for
-  // User.ContactId in your org - if Salesforce errors with something like
-  // "No such relationship 'Users' on entity Contact", check the field's
-  // relationship name in Setup and swap it in both places below.
   // -------------------------------------------------------------------
   const personQuery = `
-    SELECT Id, zBU_BUID__c, hed__Chosen_Full_Name__c, zBU_Billing_Career__c,
-           zBU_Academic_Plan_Audience__c, zBU_SchoolCollegeAudience__c,
-           (SELECT Profile.Name FROM Users WHERE Profile.Name != null LIMIT 1)
-    FROM Contact
-    WHERE AccountId != null and zBU_Active_User__c =true
-      AND zBU_BUID__c != null
-      AND zBU_Billing_Career__c != null
-      AND Id IN (SELECT ContactId FROM User WHERE ContactId != null AND Profile.Name != null)
+    SELECT Id, zBU_BUID__pc, Name, zBU_Billing_Career__pc,
+           zBU_SchoolCollegeAudience__pc,LastModifiedDate,CreatedDate,
+  (SELECT Profile.Name FROM Users WHERE Profile.Name != null LIMIT 1)
+    FROM Account
+    WHERE IsPersonAccount = true AND zBU_Active_User__pc = true
+      AND zBU_BUID__pc != null
+      AND zBU_Billing_Career__pc != null
+      AND Id IN (SELECT AccountId FROM User WHERE AccountId != null AND Profile.Name != null)
   `;
 
-  // NOTE: confirm runSOQL follows Salesforce's nextRecordsUrl pagination
-  // internally if this can still return more than 2000 rows after the
-  // filters above - otherwise results beyond the first batch will
-  // silently be missing. Worth a quick check against apiHelper.ts.
   const people = (await runSOQL(personQuery, accessToken)) as PersonRecord[];
   console.log('Sample Users shape:', JSON.stringify(people[0]?.Users, null, 2));
 
   console.log(`Fetched ${people.length} Person records.`);
 
-  const results: ResultRow[] = people.map((person) => {
+  const results: ResultRow[] = people.map((person, idx) => {
     const actualProfile = person.Users?.records?.[0]?.Profile?.Name ?? null;
-    return evaluateAndPrintPerson({
+    const row = evaluateAndPrintPerson({
       id: person.Id,
-      buid: person.zBU_BUID__c ?? '—',
-      name: person.hed__Chosen_Full_Name__c ?? '—',
-      billingCareer: person.zBU_Billing_Career__c ?? '',
-      schoolCollege: person.zBU_SchoolCollegeAudience__c ?? '',
-      academicPlan: person.zBU_Academic_Plan_Audience__c ?? '',
+      buid: person.zBU_BUID__pc ?? '—',
+      name: person.Name ?? '—',
+      billingCareer: person.zBU_Billing_Career__pc ?? '',
+      schoolCollege: person.zBU_SchoolCollegeAudience__pc ?? '',
+      CreatedDate: person.CreatedDate ?? '',
+      LastModifiedDate: person.LastModifiedDate ?? '',
       actualProfile,
+      academicPlan: ''
     });
+
+    if ((idx + 1) % 2000 === 0 || idx === people.length - 1) {
+      console.log(`Evaluated ${idx + 1}/${people.length} record(s)...`);
+    }
+
+    return row;
   });
 
   printSummary(results);
