@@ -9,6 +9,8 @@
     "test:chromium": "playwright test --project=chromium --headed",
     "test:firefox": "playwright test --project=firefox --headed",
     "test:all": "playwright test --headed",
+    "test:summit:smoke": "playwright test tests/summitEvents/Smoke",
+    "test:summit:regression": "playwright test tests/summitEvents/Regression",
     "allure:serve": "allure serve reports/allure-results",
     "allure:generate": "allure generate reports/allure-results --clean -o reports/allure-report",
     "allure:open": "allure open reports/allure-report",

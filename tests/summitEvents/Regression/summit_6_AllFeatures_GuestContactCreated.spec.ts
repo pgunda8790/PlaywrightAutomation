@@ -1,21 +1,24 @@
 import { test, expect } from '@playwright/test';
+import * as allure from 'allure-js-commons';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, verifyRegistration, appointmentSelection, addGuests, verifyPersonAccountCreatedOrTagged, checkPersonAccountExists, verifyGuestRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
-// PARKED — known-gap tracker, not part of the regular Regression/Smoke run.
-//
-// Moved out of tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts
-// (2026-09-24), where this same final step used to run non-blocking (its
-// result was never asserted) because of a known org-side defect: Salesforce
-// auto-creates a Contact for the "All Features" event's guest even though
-// this event's guest questions collect no email. Here the same check is
-// wired as a real, blocking assertion instead — so this spec is EXPECTED TO
-// FAIL until that org-side behavior is fixed. Re-run it after a fix lands;
-// once it passes, the check can move back into summit_6_AllFeatures.spec.ts
-// proper (or stay here as regression coverage for the fix).
+// Originally split out of tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts
+// (2026-09-24) because of a known org-side defect: Salesforce auto-creates a
+// Contact for the "All Features" event's guest even though this event's
+// guest questions collect no email. The assertion below is real and
+// blocking, but the whole test is wrapped in test.fail() so it's *expected*
+// to fail until that org-side behavior is fixed — Playwright won't count
+// that as a run failure, and Allure reports it as passed (with the real
+// error kept in the result's details), tagged 'known-issue' so it's still
+// visible as distinct from a normal pass. The moment the org bug is fixed,
+// this test will start passing "unexpectedly", which Playwright DOES flag —
+// that's the signal to remove the test.fail()/tag/label below and let it run
+// as a normal assertion. Once that happens, the check can also move back
+// into summit_6_AllFeatures.spec.ts proper if desired.
 //
 // The rest of this file duplicates summit_6_AllFeatures.spec.ts's event-setup
 // + full paid/donation/guest/appointment/payment registration flow verbatim
@@ -29,7 +32,7 @@ const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
 // summit_6_AllFeatures.spec.ts's summitAllFeaturesFlowState.json.
 const flow = createFlowState('summitAllFeaturesGuestContactBugFlowState.json');
 
-test.describe('[Known gap] Summit Event Registration — guest Contact should not be created', () => {
+test.describe('Summit Event Registration — guest Contact should not be created', () => {
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         flow.resetState();
@@ -42,6 +45,9 @@ test.describe('[Known gap] Summit Event Registration — guest Contact should no
     test('[UEP-SUMMIT-63][UEP-SUMMIT-68][UEP-SUMMIT-70][UEP-SUMMIT-76] Registering for Summit, then verify guest Contact was NOT created', async ({ page }) => {
 
         test.skip(!flow.hasPassed('eventCreated'), 'Skipping: Event creation test did not pass');
+        test.fail(true, 'Known org-side defect — Salesforce auto-creates a guest Contact even though the "All Features" event collects no guest email. Remove this once fixed.');
+        await allure.tag('known-issue');
+        await allure.label('knownIssue', 'Org auto-creates guest Contact with no guest email collected (All Features event)');
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
