@@ -8,6 +8,7 @@ export class summitEventSF {
   summitEventsTab: Locator;
   recentView: Locator;
   printableView: Locator;
+  summitEventsAllHeading: Locator;
   all: Locator;
   summitEventRegistration: Locator;
   summitEventsInstancesPanel: Locator;
@@ -33,6 +34,15 @@ export class summitEventSF {
     this.recentView = page.locator("//button[@title='Select a List View: Summit Events']");
     this.all = page.locator("//span[@title='All']");
     this.printableView = page.locator("//div[@title='Printable View']");
+    // "Printable View" only exists inside the "List View Controls" dropdown
+    // menu (never directly visible unless that menu is opened), so waiting
+    // on it as a "we've landed on the list" signal times out even once the
+    // list has fully loaded — confirmed live: the list itself (this heading,
+    // correct columns, correct sort) was already rendered while that wait
+    // kept failing. This heading is the reliable equivalent: it's the
+    // page's own title for the "Summit Events All" list view, directly
+    // visible with no menu to open.
+    this.summitEventsAllHeading = page.getByRole('heading', { name: 'Summit Events All', exact: true });
     this.summitEventRegistration = page.locator("//slot[contains(text(),'Summit Events Registrations')]/ancestor::a");
     // Right-panel related-list cards render their header as
     // <h2 class="slds-card__header-title">Label\n(Count)</h2> — label and
@@ -41,11 +51,17 @@ export class summitEventSF {
     // Links" bar higher up the page, which renders "Label (Count)" as one
     // combined text node instead. hasText matches against full innerText
     // across child nodes, so it correctly finds the actual card header
-    // instead. Live-verified each resolves to exactly 1 element.
-    this.summitEventsInstancesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Instances' });
-    this.summitEventsQuestionsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Questions' });
-    this.summitEventsSessionTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Session Types' });
-    this.summitEventsRegistrationsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Registrations' });
+    // instead. Normally resolves to exactly 1 element, but these cards
+    // lazy-mount as they scroll into view and can transiently remount
+    // (old node torn down, new one mounting) while still loading — for
+    // an instant that leaves 2 matching nodes in the DOM, which throws a
+    // strict-mode violation instead of just being treated as "not ready
+    // yet". .first() keeps the assertion polling through that instant
+    // instead of hard-failing on it.
+    this.summitEventsInstancesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Instances' }).first();
+    this.summitEventsQuestionsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Questions' }).first();
+    this.summitEventsSessionTypesPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Session Types' }).first();
+    this.summitEventsRegistrationsPanel = page.locator('h2.slds-card__header-title', { hasText: 'Summit Events Registrations' }).first();
     this.editRegistrationStatus=page.locator("//button[@title='Edit Status']"); 
     this.registrationStatusField=page.locator("//button[@aria-label='Status']");
     this.cancelledStatusValue=page.locator("//lightning-base-combobox-item[@data-value='Cancelled']");

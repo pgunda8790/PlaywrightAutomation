@@ -31,6 +31,7 @@ export class summitRegistrationPage
   additionalFeeCost: Locator;
   donationCommunity:Locator
   donationDropdown: Locator;
+  donationFundLabel: Locator;
   fundCampaign:Locator;
   childSupportAllocation:Locator;
   donationAmount: Locator;
@@ -70,7 +71,6 @@ export class summitRegistrationPage
   //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum) — filters
   //live under a "Group" dropdown and apply immediately on click, no Apply button
   categoryFilterButton:Locator;
-  allAlumniCategoryOption:Locator;
 
 
  
@@ -127,12 +127,15 @@ export class summitRegistrationPage
     this.clearFilterButton=page.locator("//button[normalize-space()='Clear']");
 
     //Filter bar Locators - Category dropdown (new UI: ueptest/uepdevsum).
-    //Filter_Category__c is a restricted picklist; the checklist options here
-    //are exactly its active values (Affinity/Shared Interest, All-Alumni,
-    //Annual Giving, ...). "Public" is NOT one of them and never shows as a
-    //checkbox anymore.
+    //This checklist's options aren't exactly Filter_Category__c's active
+    //picklist values — it's a larger, differently-worded taxonomy (confirmed
+    //live: values like "Affinity/Shared Interest", "Parent", "Stewardship"
+    //appear here but aren't in Filter_Category__c's describe result at all).
+    //"All-Alumni" — the value the "Alumni Event" test row used to carry —
+    //isn't a checkbox here either; it was a stale Filter_Category__c value
+    //no longer active in ueptest. "Public" is NOT one of these options and
+    //never shows as a checkbox anymore.
     this.categoryFilterButton=page.locator("//span[normalize-space()='Category']");
-    this.allAlumniCategoryOption=page.locator("//span[normalize-space()='All-Alumni']");
 
     //Appointment Locators
 
@@ -159,8 +162,21 @@ export class summitRegistrationPage
     this.additionalFeeCost=page.locator("//span[normalize-space()='Additional Fee']/following-sibling::span[@class='se-fee-amount']");
     this.donationCommunity = page.locator("//p[contains(normalize-space(),'Donation for Community')]");
     this.donationDropdown= page.getByRole('combobox', { name: 'Donation Fund' });
+    // "Donation Fund" only renders as an interactive combobox (donationDropdown
+    // above) when an event has 2+ allocations to choose between (e.g. "All
+    // Features Event Automation" — Child Support + Scholarship Fund). With
+    // exactly 1 allocation (every other donation-enabled event), there's
+    // nothing to choose, so it renders as a plain label + static bold value
+    // instead — confirmed live 2026-09-30 on "Paid Event Automation". This
+    // label text is present in both variants, so checking it (rather than the
+    // combobox role) is the UI-variant-agnostic way to verify "Donation Fund
+    // is shown" regardless of how many allocations the event has.
+    this.donationFundLabel=page.getByText('Donation Fund', { exact: true });
     this.fundCampaign=page.getByText('Green Earth Campaign');
-    this.childSupportAllocation=page.locator("//span[@title='Child Support']");
+    // Matches the fund name as visible text regardless of variant — the
+    // combobox's selected-value span and the single-allocation static text
+    // both render "Child Support" as plain text content.
+    this.childSupportAllocation=page.getByText('Child Support', { exact: true });
     this.donationAmount=page.locator(`//button[contains(@class,'se-btn se-donation-amt')and text()='$${registerData.donationFeeToAdd}']`);
     this.otherDonation=page.locator("//button[normalize-space(text())='Other']");
     this.customDonationInput=page.locator("//label[normalize-space()='Donation Amount']/following-sibling::div/input");
@@ -180,12 +196,19 @@ export class summitRegistrationPage
     this.expiryDateError=frame.locator("//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']");
     this.cvcError=frame.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
     this.paymentDeclinedError=page.locator("//p[contains(normalize-space(),'Your card has been declined.')]");
-    
 
-    
 
-   
 
-  
+
+
+
+
 }
+
+  // Category checklist option by its exact visible label — e.g. "Young Alumni",
+  // "Educational", "Social". Parameterized rather than a fixed per-category
+  // locator since UEP-SUMMIT-34 now checks multiple categories, not just one.
+  categoryOption(label: string): Locator {
+    return this.page.locator(`//span[normalize-space()='${label}']`);
+  }
 }

@@ -339,3 +339,33 @@ select {
 .history-verdict.stopped { color: var(--skip); }
 .history-meta, .history-time { color: var(--muted); }
 .history-time a { color: var(--accent-dark); font-weight: 600; }
+
+.history-tests { margin-top: 6px; }
+.history-tests summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-weight: 600;
+  font-size: 12px;
+}
+.history-tests summary:hover { color: var(--accent); }
+.history-test-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.history-test-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.history-test-row:last-child { border-bottom: none; }
+.history-test-row .title { flex: 1; overflow-wrap: anywhere; }
+.history-test-row .meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.history-test-row.failed { background: var(--fail-soft); }
+.history-test-row.skipped { background: var(--skip-soft); }

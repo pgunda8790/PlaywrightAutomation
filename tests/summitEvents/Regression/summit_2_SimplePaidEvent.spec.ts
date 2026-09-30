@@ -142,8 +142,16 @@ let evrValue: string="";
             await summitSF.recentView.click();
             await page.waitForLoadState('domcontentloaded');
             await summitSF.all.click();
-            await summitSF.printableView.waitFor({ state: 'visible', timeout: 10000 });
-        
+            // Confirms we've actually landed on the "Summit Events All" list
+            // view before clickRequiredEvent (next step) navigates onward —
+            // this used to wait on printableView for the same reason, but
+            // that control only exists inside the unopened "List View
+            // Controls" menu and was never actually visible, so it timed
+            // out even once the list had fully loaded. This heading is the
+            // page's own title for this exact list view, directly visible
+            // with nothing to open first.
+            await summitSF.summitEventsAllHeading.waitFor({ state: 'visible', timeout: 10000 });
+
         });
         
         await test.step('open event and cancel the registration for Attendee', async () => {

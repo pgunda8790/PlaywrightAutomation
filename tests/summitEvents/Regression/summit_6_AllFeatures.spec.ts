@@ -139,12 +139,13 @@ test.describe('Summit Event Registration', () => {
 
         });
 
-        // "Verify Guest Registration" (Contact should NOT be created for a
-        // guest with no email) moved out — known org-side defect, now tracked
-        // as a blocking, parked scenario in
-        // tests/summitEvents/NotDeployed/summit_6_AllFeatures_GuestContactCreated.spec.ts
-        // instead of running here non-blocking. Re-integrate here once that
-        // scenario passes (i.e. once the org-side behavior is fixed).
+        // No guest Contact/Person Account check here — this event's guest
+        // questions collect no email, and per-scenario decision (2026-09-29)
+        // that validation now only runs in
+        // summit_11_GuestPersonAccountValidation.spec.ts, which exercises
+        // both the complete- and incomplete-guest cases directly. The
+        // dedicated summit_6_AllFeatures_GuestContactCreated.spec.ts that
+        // used to carry this check for this event was removed.
 
         flow.markPassed('test1');
 
@@ -175,7 +176,15 @@ test.describe('Summit Event Registration', () => {
             await summitSF.recentView.click();
             await page.waitForLoadState('domcontentloaded');
             await summitSF.all.click();
-            await summitSF.printableView.waitFor({ state: 'visible', timeout: 10000 });
+            // Confirms we've actually landed on the "Summit Events All" list
+            // view before clickRequiredEvent (next step) navigates onward —
+            // this used to wait on printableView for the same reason, but
+            // that control only exists inside the unopened "List View
+            // Controls" menu and was never actually visible, so it timed
+            // out even once the list had fully loaded. This heading is the
+            // page's own title for this exact list view, directly visible
+            // with nothing to open first.
+            await summitSF.summitEventsAllHeading.waitFor({ state: 'visible', timeout: 10000 });
 
         });
 
@@ -208,22 +217,42 @@ test.describe('Summit Event Registration', () => {
                 await page.mouse.move(viewport.width / 2, viewport.height / 2);
             }
             await page.mouse.wheel(0, 800);
-            await page.waitForTimeout(1500);
+            // Cards' counts populate a beat after the cards themselves become
+            // visible (observed: a card can render its header with no count
+            // yet, e.g. "Summit Events Session Types" with no "(3)"), so the
+            // toContainText checks below get a generous explicit timeout on
+            // top of this settle wait rather than relying on either alone.
+            await page.waitForTimeout(3000);
 
-            // Questions/Appointment Types are fixed, idempotent config for this
-            // event (ensureEventAppointments/ensureGuestQuestions always leave
-            // exactly 3/3, matched by exact name), so an exact count is safe
-            // to assert. Instances and Registrations both accumulate outside
-            // that guarantee — checkSummitEventInstanceExists only ever looks
-            // at the latest one, so extra instances (manual duplicates, past
-            // runs, etc.) can pile up unnoticed — so only presence is checked
-            // there, not an exact count.
+            // Appointment Types is fixed, idempotent config for this event
+            // (ensureEventAppointments always leaves exactly 3, matched by
+            // exact name), so an exact count is safe to assert there.
+            // Instances and Registrations both accumulate outside that
+            // guarantee — checkSummitEventInstanceExists only ever looks at
+            // the latest one, so extra instances (manual duplicates, past
+            // runs, etc.) can pile up unnoticed — so only presence is
+            // checked there, not an exact count.
+            // Questions used to be a safe exact-count case too (idempotent
+            // GUEST_QUESTIONS, always exactly 3), but a 4th entry ("Guest
+            // Email") was added to GUEST_QUESTIONS in
+            // summitEventSetupHelper.ts on 2026-09-29 for
+            // summit_11_GuestPersonAccountValidation, and ensureGuestQuestions()
+            // applies it to every guest-enabled event, this one included —
+            // not just summit_11's. Salesforce's related-list card header
+            // caps its displayed count at the preview-fetch threshold (3)
+            // and shows "3+" for anything beyond rather than the true
+            // number — confirmed live: with 4 real questions the header
+            // reads "Summit Events Questions(3+)", not "(4)". So Questions
+            // now needs the same presence-only treatment as
+            // Instances/Registrations rather than an exact count, since the
+            // real count is no longer reliably visible in this header once
+            // over threshold.
             // Whitespace before the count varies by org (e.g. ueptest renders
             // "Types(3)" with no space, vs "Types (3)" elsewhere) — match
             // either with \s*.
             await expect(summitSF.summitEventsInstancesPanel).toBeVisible();
-            await expect(summitSF.summitEventsQuestionsPanel).toContainText(/Summit Events Questions\s*\(3\)/);
-            await expect(summitSF.summitEventsSessionTypesPanel).toContainText(/Summit Events Session Types\s*\(3\)/);
+            await expect(summitSF.summitEventsQuestionsPanel).toBeVisible();
+            await expect(summitSF.summitEventsSessionTypesPanel).toContainText(/Summit Events Session Types\s*\(3\)/, { timeout: 20000 });
             await expect(summitSF.summitEventsRegistrationsPanel).toBeVisible();
 
         });

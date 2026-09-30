@@ -13,8 +13,9 @@ import {
     cancelExistingRegistrationIfPresent,
     handleAlreadyRegisteredError,
     clickPayButtonWithRetry,
-    verifyGuestRegistration,
+    verifyGuestPersonAccountCreated,
     getSummitRegistrationRows,
+    makeUniqueEmail,
 } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -31,13 +32,34 @@ const flow = createFlowState('summitSmokeFlowState.json');
 //
 // Registration runs against the "All Features" event since it exercises the
 // most of the registration form in one pass (donation + guest + appointment
-// + paid). That event's guest questions collect no email though, so
-// guest-record creation can't be verified against it — Salesforce
-// auto-creates a Contact regardless of that (known org-side gap, tracked in
-// tests/summitEvents/NotDeployed/summit_6_AllFeatures_GuestContactCreated.spec.ts).
-// The guest-record check below runs against the separate "Guest Event"
-// instead, whose guest questions do support it, so smoke still gets a real,
-// currently-passing signal for that check rather than a known-broken one.
+// + paid). The guest-record check below runs against the separate "Guest
+// Event" instead, whose guest questions include a (non-required) Guest
+// Email: a guest submitted with First+Last+Email all present is expected to
+// get its own Person Account (see verifyGuestPersonAccountCreated) — an
+// email-less guest incorrectly getting one anyway is a known active bug
+// tracked separately in Regression (summit_6_AllFeatures_GuestContactCreated.spec.ts),
+// not exercised here.
+//
+// guestBaseDetails/applyGuestEmail below keep that guest's email dynamic —
+// same makeUniqueEmail + flow-state-persisted-across-retries pattern
+// summit_1_SimpleFreeEvent.ts uses for its registrant email — so the
+// Person Account check below is proving a NEW record got created, not
+// matching a stale one left over from an earlier run of this same static
+// guest name.
+const guestBaseDetails = guestRegisterData?.GuestDetails;
+
+function applyGuestEmail(email: string) {
+    if (!guestBaseDetails || !guestRegisterData) return;
+    const [gFirst, gLast, gPhone, gRelationship] = guestBaseDetails.split(',').map((f: string) => f.trim());
+    guestRegisterData.GuestDetails = `${gFirst},${gLast},${gPhone},${gRelationship},${email}`;
+}
+
+if (guestBaseDetails && guestRegisterData) {
+    const [gFirst, gLast] = guestBaseDetails.split(',').map((f: string) => f.trim());
+    const persistedGuestEmail = flow.getValue('guestEmail');
+    applyGuestEmail(typeof persistedGuestEmail === 'string' ? persistedGuestEmail : makeUniqueEmail(`${gFirst}${gLast}@bu.edu`));
+}
+
 test.describe('Summit Smoke - Critical Path', () => {
 
     test('[Smoke] Summit Event needs to be created', async () => {
@@ -144,7 +166,13 @@ test.describe('Summit Smoke - Critical Path', () => {
         flow.markPassed('mainRegistrationDone');
     });
 
-    test('[Smoke] Guest Event needs to be created', async () => {
+    test('[Smoke] Guest Event needs to be created', async ({}, testInfo) => {
+        if (testInfo.retry === 0 && guestBaseDetails && guestRegisterData) {
+            const [gFirst, gLast] = guestBaseDetails.split(',').map((f: string) => f.trim());
+            const guestEmail = makeUniqueEmail(`${gFirst}${gLast}@bu.edu`);
+            flow.setValue('guestEmail', guestEmail);
+            applyGuestEmail(guestEmail);
+        }
         const eventId = await ensureSummitEventReady(guestRegisterData?.EventName);
         expect(eventId, `ensureSummitEventReady returned no Id for "${guestRegisterData?.EventName}" — event was not created/verified`).toBeTruthy();
         flow.markPassed('guestEventCreated');
@@ -178,14 +206,24 @@ test.describe('Summit Smoke - Critical Path', () => {
         });
 
         await test.step('Verify the event confirmation and guest record creation', async () => {
+            // A complete guest (with email) makes the backend create a Person
+            // Account as part of submission, which takes noticeably longer than
+            // an email-less guest — long enough that this loop's zero-wait
+            // isVisible() check can land before confirmation has rendered. Only
+            // click Next while it's actually still there; once it's gone (we've
+            // already submitted), stop and let the expect below do the real,
+            // auto-retrying wait instead of hanging on a Next button that will
+            // never reappear.
             while (!(await register.eventConfirmationMessage.isVisible())) {
+                const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
+                if (!nextStillThere) break;
                 await register.nextButton.click();
             }
-            await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+            await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 30000 });
             const isRegistered = await verifyRegistration(guestRegisterData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
-            const isGuestRegistered = await verifyGuestRegistration(guestRegisterData);
-            expect(isGuestRegistered, 'Guest registration verification failed').toBe(true);
+            const guestPersonAccountCreated = await verifyGuestPersonAccountCreated(guestRegisterData);
+            expect(guestPersonAccountCreated, 'Guest Person Account creation verification failed').toBe(true);
         });
 
         flow.markPassed('guestRegistrationDone');

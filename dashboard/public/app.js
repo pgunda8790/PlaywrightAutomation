@@ -28,7 +28,11 @@ function formatTimestamp(stamp) {
   const m = stamp.match(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/);
   if (!m) return stamp;
   const d = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
-  return Number.isNaN(d.getTime()) ? stamp : d.toLocaleString();
+  if (Number.isNaN(d.getTime())) return stamp;
+  const opts = { dateStyle: 'medium', timeStyle: 'medium' };
+  const ist = d.toLocaleString('en-US', { ...opts, timeZone: 'Asia/Kolkata' });
+  const et = d.toLocaleString('en-US', { ...opts, timeZone: 'America/New_York' });
+  return `${ist} IST  ·  ${et} ET`;
 }
 
 function updateRunSelectedState() {
@@ -263,10 +267,25 @@ function renderHistory(entries) {
       ? `⏹ Stopped — ${e.passed} passed, ${e.failed} failed before stopping`
       : `${e.passed} passed · ${e.failed} failed${skippedTxt}`;
     const modeTxt = e.headed === false ? 'headless' : 'headed';
+    const steps = e.steps || [];
+    const testListHtml = steps.length
+      ? `<details class="history-tests">
+          <summary>${steps.length} test${steps.length === 1 ? '' : 's'} run — click to recheck</summary>
+          <div class="history-test-list">
+            ${steps.map((s) => {
+              const icon = s.status === 'passed' ? '✅' : s.status === 'skipped' ? '⚪' : '❌';
+              const attemptTxt = s.attempt > 1 ? ` (${s.attempt} attempts)` : '';
+              const durationTxt = s.durationMs != null ? ` · ${(s.durationMs / 1000).toFixed(1)}s` : '';
+              return `<div class="history-test-row ${s.status}"><span>${icon}</span><span class="title">${escapeHtml(s.title)}${attemptTxt}</span><span class="meta">${escapeHtml(s.project)}${durationTxt}</span></div>`;
+            }).join('')}
+          </div>
+        </details>`
+      : '';
     div.innerHTML = `
       <div class="history-verdict ${verdictClass}">${verdictText}</div>
       <div class="history-meta">${escapeHtml(e.env)} / ${escapeHtml(e.project)} / ${modeTxt} · ${e.files.length} file(s) selected</div>
       <div class="history-time">${formatTimestamp(e.startedAt)}${link}</div>
+      ${testListHtml}
     `;
     historyEl.appendChild(div);
   }

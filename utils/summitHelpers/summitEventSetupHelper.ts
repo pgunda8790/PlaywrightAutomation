@@ -153,9 +153,12 @@ const VALIDATED_PICKLIST_FIELDS: Record<string, string[]> = {
 // labeled "Stripe Payment", another's "SummitEventsStripePayment".
 const PICKLIST_FUZZY_KEYWORDS: Record<string, string> = {
   'Summit_Events__c.Payment_Gateway__c': 'stripe',
-  // "All-Alumni" (the Excel row's configured value) is valid on ueptest but
-  // not on uepdevint, whose active picklist only has "Young Alumni" — same
-  // org-to-org label drift as Payment_Gateway__c above.
+  // The Excel row's configured value is "Young Alumni" (switched from the
+  // now-inactive "All-Alumni" — confirmed live on ueptest 2026-09-30, it had
+  // been dropped from the active picklist entirely). This keyword is a
+  // safety net for the same org-to-org label drift as Payment_Gateway__c
+  // above, in case another org's active label for this category still
+  // differs from "Young Alumni".
   'Summit_Events__c.Filter_Category__c': 'alumni',
 };
 
