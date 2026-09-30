@@ -107,9 +107,14 @@ function appendLog(line) {
 
 // ---- Parses Playwright's plain (non-TTY) "list" reporter output so the UI
 // can show a friendly pass/fail checklist instead of raw CLI text. No custom
-// reporter needed — this is just text parsing of stdout. ----
+// reporter needed — this is just text parsing of stdout. This is a live,
+// best-effort preview only: Playwright prints "ok"/"x" marks or the unicode
+// ✓/✘ marks depending on the parent terminal (TERM_PROGRAM/WT_SESSION, which
+// this dashboard's spawned child inherits), and can otherwise vary in ways
+// this regex won't anticipate — so the final tallies for a finished run are
+// reconciled against the Allure results below, not trusted from this alone. ----
 const RUNNING_RE = /^Running (\d+) tests? using \d+ worker/;
-const STEP_RE = /^\s*(ok|x|-)\s+\d+\s+\[([^\]]+)\]\s+›\s+(.+?):(\d+):(\d+)\s+›\s+(.+?)\s+\(([\d.]+m?s)\)\s*$/u;
+const STEP_RE = /^\s*(ok|x|-|✓|✘)\s+\d+\s+\[([^\]]+)\]\s+›\s+(.+?):(\d+):(\d+)\s+›\s+(.+?)\s+\(([\d.]+m?s)\)\s*$/u;
 
 function parseDurationMs(s) {
   if (s.endsWith('ms')) return parseFloat(s);
@@ -133,7 +138,7 @@ function handleOutputLine(line) {
     const retryMatch = rawTitle.match(/^(.*?)\s+\(retry #(\d+)\)$/);
     const title = retryMatch ? retryMatch[1] : rawTitle;
     const attempt = retryMatch ? parseInt(retryMatch[2], 10) + 1 : 1;
-    const status = symbol === 'ok' ? 'passed' : symbol === 'x' ? 'failed' : 'skipped';
+    const status = symbol === '-' ? 'skipped' : (symbol === 'ok' || symbol === '✓') ? 'passed' : 'failed';
     const key = `${project}::${file}:${lineNo}:${colNo}`;
     if (!(key in runState.stepsByKey)) runState.stepOrder.push(key);
     runState.stepsByKey[key] = { key, project, file: toPosix(file), title, status, attempt, durationMs: parseDurationMs(durationStr) };
@@ -248,6 +253,58 @@ function runAllureGenerate(outDir) {
   });
 }
 
+// ---- Ground truth for a finished run's pass/fail counts and test names.
+// Reads the same *-result.json files the Allure report itself is generated
+// from (one per test attempt, written by the allure-playwright reporter as
+// the run progresses), so the numbers shown in Recent Runs always match the
+// report — unlike the stdout scrape above, which is a live-only preview.
+// Retries share a historyId; only the last attempt per historyId counts
+// toward the total, same as Allure's own summary widget. ----
+function loadAllureRunResults(resultsDir) {
+  let files;
+  try {
+    files = fs.readdirSync(resultsDir).filter((f) => f.endsWith('-result.json'));
+  } catch {
+    return null;
+  }
+
+  const byHistoryId = new Map();
+  for (const f of files) {
+    let data;
+    try {
+      data = JSON.parse(fs.readFileSync(path.join(resultsDir, f), 'utf8'));
+    } catch {
+      continue;
+    }
+    const key = data.historyId || data.fullName || f;
+    if (!byHistoryId.has(key)) byHistoryId.set(key, []);
+    byHistoryId.get(key).push(data);
+  }
+
+  const steps = [];
+  for (const attempts of byHistoryId.values()) {
+    attempts.sort((a, b) => (a.stop || 0) - (b.stop || 0));
+    const last = attempts[attempts.length - 1];
+    const project = (last.labels || []).find((l) => l.name === 'parentSuite')?.value || 'unknown';
+    const fullName = last.fullName || last.name || '';
+    const fileMatch = fullName.match(/^(.*):(\d+):(\d+)$/);
+    const file = fileMatch ? toPosix(path.join('tests', fileMatch[1])) : toPosix(fullName);
+    const status = last.status === 'passed' ? 'passed' : last.status === 'skipped' ? 'skipped' : 'failed';
+    steps.push({
+      key: `${project}::${fullName}`,
+      project,
+      file,
+      title: last.name || '(unnamed test)',
+      status,
+      attempt: attempts.length,
+      durationMs: (last.stop || 0) - (last.start || 0),
+      start: last.start || 0,
+    });
+  }
+  steps.sort((a, b) => a.start - b.start);
+  return steps;
+}
+
 app.post('/api/run', async (req, res) => {
   if (runState.status === 'running' || runState.status === 'generating-report') {
     return res.status(409).json({ error: 'A run is already in progress. Wait for it to finish before starting another.' });
@@ -307,18 +364,31 @@ app.post('/api/run', async (req, res) => {
   });
   currentChild = child;
 
-  const feed = makeLineFeeder((line) => {
+  // Separate buffer per stream: stdout and stderr are independent async
+  // streams, and interleaved chunks (e.g. a stderr write landing mid-line)
+  // would otherwise corrupt a shared buffer and silently drop step lines.
+  const onLine = (line) => {
     appendLog(line);
     handleOutputLine(line);
-  });
-  child.stdout.on('data', feed);
-  child.stderr.on('data', feed);
+  };
+  const feedOut = makeLineFeeder(onLine);
+  const feedErr = makeLineFeeder(onLine);
+  child.stdout.on('data', feedOut);
+  child.stderr.on('data', feedErr);
 
   child.on('close', async (exitCode) => {
     currentChild = null;
     const wasStopped = stopRequested;
-    feed.flush();
-    const finalSteps = runState.stepOrder.map((k) => runState.stepsByKey[k]);
+    feedOut.flush();
+    feedErr.flush();
+
+    let finalSteps = runState.stepOrder.map((k) => runState.stepsByKey[k]);
+    try {
+      const allureSteps = loadAllureRunResults(ALLURE_RESULTS_DIR);
+      if (allureSteps && allureSteps.length) finalSteps = allureSteps;
+    } catch (err) {
+      appendLog(`Could not reconcile counts with Allure results: ${err.message}`);
+    }
     const counts = finalSteps.reduce((acc, s) => {
       acc[s.status] = (acc[s.status] || 0) + 1;
       return acc;

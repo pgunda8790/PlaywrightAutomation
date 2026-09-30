@@ -108,7 +108,15 @@ let evrValue: string="";
             await register.cardNumber.click();
             await register.cardNumber.fill(registerData.cardNumber);
             await register.expiryDate.fill(registerData.expiryDate);
+            await register.cvc.click();
             await register.cvc.fill('1'); // 1-digit invalid CVC
+            // Stripe's payment iframe is cross-origin — clicking payButton in the
+            // parent page doesn't reliably fire a blur event on the still-focused
+            // CVC input inside it, so Stripe can be left without having committed/
+            // rendered this field's validation error yet when the assertion below
+            // checks for it (intermittent — same explicit-blur pattern already
+            // used before payButton.click() elsewhere, e.g. summit_6_AllFeatures).
+            await register.cvc.blur();
             await register.payButton.click();
             await expect(register.cvcError).toBeVisible();
 

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, addGuests, verifyRegistration, verifyGuestRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, addGuests, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -70,16 +70,27 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Verify the event confirmation', async () => {
 
-            while (!(await register.eventConfirmationMessage.isVisible())) 
+            // isVisible() here is a zero-wait check — if it catches the page
+            // mid-submission (before confirmation has rendered), only click
+            // Next while it's actually still there; once it's gone (already
+            // submitted, nothing left to click), stop and let the expect
+            // below do the real, auto-retrying wait instead of hanging on a
+            // Next button that will never reappear.
+            while (!(await register.eventConfirmationMessage.isVisible()))
             {
+             const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
+             if (!nextStillThere) break;
              await register.nextButton.click();
             }
-            await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+            await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 30000 });
             //await expect(register.paymentoptionalDonation).not.toBeVisible();
             const isRegistered = await verifyRegistration(registerData);
             expect(isRegistered, 'Registration verification failed').toBe(true);
-            const isGuestRegistered = await verifyGuestRegistration(registerData);
-            expect(isGuestRegistered, 'Guest registration verification failed').toBe(true);
+            // No guest Contact/Person Account check here — this guest submits
+            // with no email, and per-scenario decision (2026-09-29) that
+            // validation now only runs in
+            // summit_11_GuestPersonAccountValidation.spec.ts, which exercises
+            // both the complete- and incomplete-guest cases directly.
         });
 
     });

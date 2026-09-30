@@ -14,15 +14,28 @@ export function getSummitRegistrationRows() {
   return allRows.filter((row: any) => row.execute === 'yes');
 }
 
-// Inserts a yyyyMMdd_HHmmss run stamp before the "@" so every execution
-// registers a brand-new email — no counter file to keep in sync between
-// local and CI/CD, and nothing that can collide on rerun/retry.
-export function makeUniqueEmail(baseEmail: string): string {
-  const [localPart, domain] = baseEmail.trim().split('@');
+// yyyyMMdd_HHmmss — shared by makeUniqueEmail/makeUniqueName so every
+// execution mints a brand-new value — no counter file to keep in sync
+// between local and CI/CD, and nothing that can collide on rerun/retry.
+function makeRunStamp(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  return `${localPart}_${stamp}@${domain}`;
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+export function makeUniqueEmail(baseEmail: string): string {
+  const [localPart, domain] = baseEmail.trim().split('@');
+  return `${localPart}_${makeRunStamp()}@${domain}`;
+}
+
+// For a guest identified by name only (no email to key off of — e.g. an
+// intentionally-incomplete guest in a Person-Account-skip scenario), a
+// static name can't tell a fresh "correctly not created" result apart from
+// a stale record left over from an earlier run of the same name. Stamping
+// the name the same way makeUniqueEmail stamps an email gives each run its
+// own identifiable record.
+export function makeUniqueName(baseName: string): string {
+  return `${baseName.trim()}_${makeRunStamp()}`;
 }
 
 const POLL_INTERVAL_MS = 15_000;
@@ -152,7 +165,31 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 // form (/alumni/event-registration, where firstName/lastName/email live).
 export async function openRegistrationForm(page: Page, register: summitRegistrationPage) {
   await register.moreInfoLink.click();
-  await page.waitForLoadState('domcontentloaded');
+  // The More Info -> detail page transition is a client-side SPA route
+  // change, not a full page load — 'domcontentloaded' already fired once for
+  // the initial page and never fires again here, so waiting on it is a
+  // no-op. Without a real wait for the URL to actually change, the next line
+  // can query detailPageRegisterButton (unscoped, page-wide "Register" text)
+  // while the events LIST is still showing — its own "Register"-labeled
+  // cards then match instead of the single detail-page button, causing an
+  // intermittent strict-mode "resolved to N elements" violation.
+  await page.waitForURL('**/alumni/event-detail**');
+  // waitForURL alone isn't enough — Salesforce updates the address bar via
+  // pushState the instant the link is clicked, before the old events-LIST
+  // page is actually torn down and the real single-event detail page mounts.
+  // So even after the URL matches, the stale list (with its own per-event
+  // "Register" links) can still be on screen for a beat, and
+  // detailPageRegisterButton (unscoped page-wide "Register" text) matches
+  // all of them — a strict-mode violation, just one URL-matching didn't
+  // guard against. Poll until exactly one "Register" link exists (the old
+  // list's has fully detached and the detail page's own button has mounted)
+  // before clicking it.
+  await expect(async () => {
+    const count = await register.detailPageRegisterButton.count();
+    if (count !== 1) {
+      throw new Error(`Expected exactly 1 Register button on the detail page, found ${count} — still mid-transition from the events list`);
+    }
+  }).toPass({ timeout: 15000, intervals: [500] });
   await register.detailPageRegisterButton.click();
   await page.waitForLoadState('domcontentloaded');
 }
@@ -314,7 +351,7 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
 // matching the existing env-gating pattern in summitEventSetupHelper.ts.
 //
 // Scope: only the filter-bar scenario (UEP-SUMMIT-34) exercises this Group
-// dropdown behavior, so applyAlumniFilter/usesNewFilterUI are only called
+// dropdown behavior, so applyCategoryFilter/usesNewFilterUI are only called
 // from that test — other ueptest tests are unaffected by this branch.
 const NEW_FILTER_UI_ENVS = new Set(['ueptest']);
 
@@ -322,10 +359,13 @@ export function usesNewFilterUI(): boolean {
   return NEW_FILTER_UI_ENVS.has(process.env.TARGET_ENV ?? '');
 }
 
-export async function applyAlumniFilter(register: summitRegistrationPage) {
+// category is only used on the new UI — the old pill+Apply flow (sptest) has
+// no per-category picker, just a single fixed "Alumni" pill, so it's ignored
+// there (kept as an "Alumni" toggle regardless of what's passed).
+export async function applyCategoryFilter(register: summitRegistrationPage, category: string) {
   if (usesNewFilterUI()) {
     await register.categoryFilterButton.click();
-    await register.allAlumniCategoryOption.click();
+    await register.categoryOption(category).click();
     return;
   }
 
@@ -337,10 +377,10 @@ export async function applyAlumniFilter(register: summitRegistrationPage) {
 // field was restricted after some events were already saved with it — see
 // buildSummitEventFields' Filter_Category__c comment), so there's no "Public"
 // checkbox to select. Clearing the Category filter is the equivalent check:
-// it removes the All-Alumni filter left active by applyAlumniFilter, so every
-// event — Alumni included — is expected to be visible again.
+// it removes whichever category filter applyCategoryFilter last applied, so
+// every event is expected to be visible again.
 export async function clearCategoryFilter(register: summitRegistrationPage) {
-  // applyAlumniFilter leaves the Category checklist open (it's a multi-select
+  // applyCategoryFilter leaves the Category checklist open (it's a multi-select
   // dropdown that doesn't auto-close on selection) — its backdrop otherwise
   // intercepts the Clear button click, so toggle it closed first.
   await register.categoryFilterButton.click();
@@ -400,7 +440,7 @@ export async function addGuests(page: Page, registerData: any) {
   const guests = registerData.GuestDetails.split('|').map((g: string) => g.trim());
 
   for (let i = 0; i < guests.length; i++) {
-    const [firstName, lastName, phone, relationship] = guests[i].split(',').map((f: string) => f.trim());
+    const [firstName, lastName, phone, relationship, email] = guests[i].split(',').map((f: string) => f.trim());
     const guestNumber = i + 1;
     const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
 
@@ -464,6 +504,23 @@ export async function addGuests(page: Page, registerData: any) {
     } else {
       console.log(`Relationship not provided for Guest ${guestNumber}, skipping...`);
     }
+
+    if (email) {
+      // Same optional-question situation as Guest Phone above — Guest Email
+      // is configured Required__c: false (see GUEST_QUESTIONS), so probe
+      // before filling instead of an unbounded fill() that hangs if it's
+      // ever missing from an event.
+      const guestEmailInput = guestCard.locator(`//label[normalize-space(text())='Guest Email']/following-sibling::div//input`);
+      const guestEmailVisible = await guestEmailInput.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
+      if (guestEmailVisible) {
+        await guestEmailInput.fill(email);
+        console.log(`Guest ${guestNumber} Email: ${email}`);
+      } else {
+        console.log(`Guest Email field not present for Guest ${guestNumber}, skipping...`);
+      }
+    } else {
+      console.log(`Email not provided for Guest ${guestNumber}, skipping...`);
+    }
   }
 }
 
@@ -477,8 +534,8 @@ export async function addGuests(page: Page, registerData: any) {
 // since this event has no Phone/Relationship questions to leave placeholders
 // for. Leaving a field blank (e.g. "Noah,Bennett," with no email) is how a
 // scenario deliberately submits an incomplete guest, to prove the backend
-// does NOT create a registration/Person Account for it — see
-// verifyGuestPersonAccountCreated.
+// still creates its registration record but does NOT link a Contact/Person
+// Account to it — see verifyGuestPersonAccountCreated.
 export async function addGuestsWithEmail(page: Page, registerData: any) {
   if (!registerData?.GuestDetails) {
     console.log("No guest details provided, skipping...");
@@ -1052,14 +1109,18 @@ export async function verifyGuestRegistration(registerData: any) {
 // means a *complete* guest (First + Last + Email all present) is expected to
 // get its own Person Account, the same Contact__c -> Account.IsPersonAccount
 // linkage verifyPersonAccountCreatedOrTagged checks for the main registrant.
-// An *incomplete* guest (missing any one of the three) must NOT create a
-// registration record at all — none of these questions are Required__c on
-// this event, so the UI happily submits an incomplete guest; the guard has
-// to be a backend one, which is what this asserts.
+// An *incomplete* guest (missing any one of the three) still gets a
+// registration record — none of these questions are Required__c on this
+// event, so the UI happily submits an incomplete guest — but that
+// registration's Contact__c must stay null; no Contact/Person Account should
+// ever get linked to it.
 //
 // GuestDetails guests are identified by First+Last Name (both must be
 // supplied); Email is the field a scenario leaves blank to model "missing a
-// field" — see addGuestsWithEmail's comment for the data format.
+// field" — see addGuestsWithEmail's comment for the data format. Email is
+// read from the LAST comma-separated field rather than a fixed index so this
+// also works against addGuests()'s 5-field "firstName,lastName,phone,
+// relationship,email" format, not just addGuestsWithEmail()'s 3-field one.
 export async function verifyGuestPersonAccountCreated(registerData: any): Promise<boolean> {
   if (!registerData?.GuestDetails) {
     console.log("No guest details provided, skipping...");
@@ -1071,7 +1132,9 @@ export async function verifyGuestPersonAccountCreated(registerData: any): Promis
   let allPassed = true;
 
   for (const guest of guests) {
-    const [firstName, lastName, emailRaw] = guest.split(',').map((f: string) => f.trim());
+    const parts = guest.split(',').map((f: string) => f.trim());
+    const [firstName, lastName] = parts;
+    const emailRaw = parts.length > 2 ? parts[parts.length - 1] : '';
     const email = emailRaw ? emailRaw.toLowerCase() : '';
 
     if (!firstName || !lastName) {
@@ -1146,12 +1209,16 @@ export async function verifyGuestPersonAccountCreated(registerData: any): Promis
 
       console.log(`✅ Person Account created/tagged for guest ${firstName} ${lastName} | Account Id: ${account.Id}`);
     } else {
-      // Incomplete guest (missing Email) — wait the same total window a
-      // legitimate guest would take to appear, then confirm it never did.
+      // Incomplete guest (missing Email) — a registration record IS still
+      // expected to be created; what must NOT happen is a Contact__c/Person
+      // Account ever getting linked to it. Wait the same total window a
+      // legitimate guest's Person Account linkage would take to propagate
+      // (see MAX_ATTEMPTS/POLL_INTERVAL_MS above) before checking, so a
+      // slow/buggy async linkage isn't missed by checking too early.
       await new Promise(res => setTimeout(res, POLL_INTERVAL_MS * MAX_ATTEMPTS));
 
       const registrations = await runSOQL(
-        `SELECT Id
+        `SELECT Id, Contact__c
          FROM Summit_Events_Registration__c
          WHERE Registrant_First_Name__c = '${firstName}'
            AND Registrant_Last_Name__c = '${lastName}'
@@ -1160,13 +1227,19 @@ export async function verifyGuestPersonAccountCreated(registerData: any): Promis
         accessToken
       );
 
-      if (registrations.length > 0) {
-        console.error(`❌ Incomplete guest ${firstName} ${lastName} (missing a required field) was still created — registration Id: ${registrations[0].Id}`);
+      if (registrations.length === 0) {
+        console.error(`❌ No registration record found for incomplete guest ${firstName} ${lastName} — a registration should still be created even without an email`);
         allPassed = false;
         continue;
       }
 
-      console.log(`✅ Incomplete guest ${firstName} ${lastName} correctly did NOT create a registration record`);
+      if (registrations[0].Contact__c) {
+        console.error(`❌ Incomplete guest ${firstName} ${lastName} (missing a required field) incorrectly got a Contact/Person Account linked — registration ${registrations[0].Id} | Contact__c: ${registrations[0].Contact__c}`);
+        allPassed = false;
+        continue;
+      }
+
+      console.log(`✅ Incomplete guest ${firstName} ${lastName} correctly got a registration record with no Contact/Person Account linked | Registration Id: ${registrations[0].Id}`);
     }
   }
 
@@ -1399,11 +1472,28 @@ export async function cancelRegistration(page:Page,registerData:any)
 {
         const summitSF = new summitEventSF(page,registerData);
 
-        await summitSF.summitEventRegistration.click({ timeout: 5000 });
-        console.log(`Opened Summit Events Registrations related list for ${registerData.FirstName} ${registerData.LastName}`);
+        // The "Summit Events Registrations" related list is virtualized/paginated
+        // the same way the main Summit Events list is (see clickRequiredEvent's
+        // comment above) — a just-created registration can fail to render into
+        // the visible rows no matter how much getEVRLinkByName scrolls, timing
+        // out even though the record demonstrably exists in Salesforce (it was
+        // just found via SOQL in verifyRegistration moments earlier). Resolve the
+        // registration's Id via SOQL here too and navigate straight to its own
+        // record page, bypassing the related list UI entirely — same fix, same
+        // reasoning as clickRequiredEvent already applies to the parent event.
+        const email = registerData.Email.trim().toLowerCase();
+        const accessToken = await getSFAccessToken();
+        const records = await runSOQL(
+          `SELECT Id FROM Summit_Events_Registration__c WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'`,
+          accessToken
+        );
 
-        const evrLink = await summitSF.getEVRLinkByName(registerData.FirstName,registerData.LastName);
-        await evrLink.click();
+        if (records.length === 0) {
+          throw new Error(`No "Registered" Summit_Events_Registration__c found for ${email} — nothing to cancel.`);
+        }
+
+        await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events_Registration__c/${records[0].Id}/view`);
+        await page.waitForLoadState('domcontentloaded');
         console.log(`Opened registration record for ${registerData.FirstName} ${registerData.LastName}`);
 
         await summitSF.editRegistrationStatus.click();

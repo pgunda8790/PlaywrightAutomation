@@ -42,7 +42,13 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('[UEP-SUMMIT-41 Scenario 2] Verify Donation Fund is visible', async () => {
 
-            const isDonationFundVisible = await register.donationDropdown.isVisible().catch(() => false);
+            // "Paid Event Automation" has exactly 1 donation allocation
+            // (Child Support), so "Donation Fund" renders as a plain label +
+            // static value here, not the interactive combobox multi-allocation
+            // events (e.g. All Features Event Automation) show — see
+            // donationFundLabel's own comment. Checking the label text is
+            // correct for either variant.
+            const isDonationFundVisible = await register.donationFundLabel.isVisible().catch(() => false);
             if (!isDonationFundVisible) {
                 throw new Error('Donation Fund field is not visible on the registration form');
             }
