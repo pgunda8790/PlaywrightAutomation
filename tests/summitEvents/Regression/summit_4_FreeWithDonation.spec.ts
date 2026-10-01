@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -33,6 +33,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -141,6 +142,8 @@ test.describe('Summit Event Registration for various types', () => {
                 expect(isRegistered, 'Registration verification failed').toBe(false);
 
             });
+
+            await markSummitEventDraft(registerData?.EventName);
 
         });
 

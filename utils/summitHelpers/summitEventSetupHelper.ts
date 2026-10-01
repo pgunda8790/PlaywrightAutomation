@@ -144,7 +144,7 @@ function assertSelfHealAllowed(context: string): void {
 // to the org's real, working Stripe configuration. Validate before every
 // write instead of letting Salesforce mint a duplicate.
 const VALIDATED_PICKLIST_FIELDS: Record<string, string[]> = {
-  Summit_Events__c: ['Payment_Gateway__c', 'Filter_Category__c'],
+  Summit_Events__c: ['Payment_Gateway__c', 'Filter_Category__c', 'Event_Status__c'],
 };
 
 // For fields whose exact active-picklist label can vary by org/environment,
@@ -540,6 +540,58 @@ export async function reconcileSummitEventFields(event: { Id: string }, row: Rec
   await assertValidPicklistValues('Summit_Events__c', changes, accessToken);
   await updateRecord('Summit_Events__c', event.Id, changes, accessToken);
   console.log(`🔧 Reconciled Summit_Events__c ${event.Id} — updated: ${Object.keys(changes).join(', ')}`);
+}
+
+// Looks the event up by name and PATCHes Event_Status__c only if it doesn't
+// already match — shared by markSummitEventDraft/reactivateSummitEvent below.
+// Looking up by name (rather than taking an Id) means callers can just reuse
+// the same registerData?.EventName they already pass to ensureSummitEventReady,
+// with no need to thread an eventId through module/describe-level state that
+// wouldn't survive a retry spawning a fresh worker process.
+async function setSummitEventStatusByName(eventName: string | undefined, status: 'Draft' | 'Active'): Promise<void> {
+  if (!eventName || String(eventName).trim() === '') {
+    console.log(`setSummitEventStatusByName called without an eventName — skipping.`);
+    return;
+  }
+
+  const event = await checkSummitEventExists(eventName);
+  if (!event) {
+    console.log(`setSummitEventStatusByName: no Summit_Events__c found named "${eventName}" — skipping.`);
+    return;
+  }
+
+  const accessToken = await getSFAccessToken();
+  const [live] = await runSOQL(`SELECT Event_Status__c FROM Summit_Events__c WHERE Id = '${event.Id}'`, accessToken);
+  if (live?.Event_Status__c === status) {
+    console.log(`Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c already "${status}" — no-op.`);
+    return;
+  }
+
+  assertSelfHealAllowed(`set Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c to "${status}"`);
+
+  const fields: Record<string, any> = { Event_Status__c: status };
+  await assertValidPicklistValues('Summit_Events__c', fields, accessToken);
+  await updateRecord('Summit_Events__c', event.Id, fields, accessToken);
+  console.log(`🔧 Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c set to "${fields.Event_Status__c}".`);
+}
+
+// Call after a spec's full validation sequence completes, so the event
+// doesn't sit around looking live in the shared sandbox between test runs.
+// This is NOT a delete — the record (and its instance) stay exactly as they
+// are, only Event_Status__c flips to Draft. reactivateSummitEvent() (or the
+// next ensureSummitEventReady() self-heal, which already diffs Event_Status__c
+// against FIXED_SUMMIT_EVENT_FIELDS' 'Active' via RECONCILABLE_EVENT_FIELDS)
+// flips it back before the next run needs it.
+export async function markSummitEventDraft(eventName: string | undefined): Promise<void> {
+  await setSummitEventStatusByName(eventName, 'Draft');
+}
+
+// Call explicitly right before checking event availability (e.g. ahead of
+// verifyEventAvailabilityAndDate), so a Draft-parked event is already back to
+// Active before this run depends on it being so, rather than relying solely
+// on ensureSummitEventReady's own Event_Status__c reconciliation.
+export async function reactivateSummitEvent(eventName: string | undefined): Promise<void> {
+  await setSummitEventStatusByName(eventName, 'Active');
 }
 
 // Only these are real Summit_Events_Instance__c fields — the same row object

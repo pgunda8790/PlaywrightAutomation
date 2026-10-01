@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, addGuests, verifyRegistration, verifyGuestPersonAccountCreated, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueName, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
@@ -120,6 +120,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -158,6 +159,8 @@ test.describe('Summit Event Registration for various types', () => {
             const guestOutcomeAsExpected = await verifyGuestPersonAccountCreated(registerData);
             expect(guestOutcomeAsExpected, 'Guest Person Account creation/skip verification failed').toBe(true);
         });
+
+        await markSummitEventDraft(registerData?.EventName);
 
     });
 

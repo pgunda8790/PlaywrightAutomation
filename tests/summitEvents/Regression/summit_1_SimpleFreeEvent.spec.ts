@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, findMatchingPersonAccount, deletePersonAccountById, verifyRegistration, verifyRegistrationCancelled, verifyEventAvailabilityAndDate, openRegistrationForm, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -58,6 +58,7 @@ test.describe('Summit Event Registration for various types', () => {
         ({ exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData));
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -154,6 +155,8 @@ test.describe('Summit Event Registration for various types', () => {
 
         const isCancelled = await verifyRegistrationCancelled(registerData);
         expect(isCancelled, 'Registration record Status__c was not updated to "Cancelled"').toBe(true);
+
+        await markSummitEventDraft(registerData?.EventName);
     });
 
     test('Cleanup: delete the dynamically-created Person Account', async () => {

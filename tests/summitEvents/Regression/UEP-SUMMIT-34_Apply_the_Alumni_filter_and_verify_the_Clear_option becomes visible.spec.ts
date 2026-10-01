@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { verifyEventAvailabilityAndDate, getSummitRegistrationRows, applyCategoryFilter, clearCategoryFilter, usesNewFilterUI } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const freeEventData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent');
@@ -50,6 +50,8 @@ test.describe('Summit Events Filter Bar', () => {
         const freeEventRegister = new summitRegistrationPage(page, freeEventData);
 
         await test.step('Verify Alumni Event availability and navigate calendar to its date', async () => {
+
+            await reactivateSummitEvent(alumniEventData.EventName);
             await verifyEventAvailabilityAndDate(page, alumniRegister, alumniEventData);
             await expect(alumniRegister.eventDate).toBeVisible();
             await expect(alumniRegister.eventMonth).toBeVisible();
@@ -66,6 +68,8 @@ test.describe('Summit Events Filter Bar', () => {
             await expect(alumniRegister.eventCard).toBeVisible();
             await expect(freeEventRegister.eventCard).not.toBeVisible();
         });
+
+        await markSummitEventDraft(alumniEventData.EventName);
 
     });
 
@@ -87,6 +91,7 @@ test.describe('Summit Events Filter Bar', () => {
             const otherRegisters = otherScenarios.map(s => new summitRegistrationPage(page, s.eventData));
 
             await test.step(`Verify ${eventData?.EventName} availability and navigate calendar to its date`, async () => {
+                await reactivateSummitEvent(eventData?.EventName);
                 await verifyEventAvailabilityAndDate(page, targetRegister, eventData);
                 await expect(targetRegister.eventDate).toBeVisible();
                 await expect(targetRegister.eventMonth).toBeVisible();
@@ -113,6 +118,8 @@ test.describe('Summit Events Filter Bar', () => {
                     await expect(otherRegisters[i].eventCard, `${otherScenarios[i].eventData?.EventName} not visible after clearing the Category filter`).toBeVisible();
                 }
             });
+
+            await markSummitEventDraft(eventData?.EventName);
 
         });
     }

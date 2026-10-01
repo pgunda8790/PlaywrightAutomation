@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const baseRegisterData = testDataRows.find(row => row.Type?.trim() === 'PaidAndDonationCustomAmount');
@@ -29,6 +29,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Navigate to Event', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.eventCard.scrollIntoViewIfNeeded();
             await expect(register.eventDate).toBeVisible();
@@ -98,5 +99,7 @@ test.describe('Summit Event Registration for various types', () => {
             expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
 
         });
+
+        await markSummitEventDraft(registerData?.EventName);
     });
 });

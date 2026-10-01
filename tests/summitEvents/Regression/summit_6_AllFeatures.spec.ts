@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -35,6 +35,7 @@ test.describe('Summit Event Registration', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -272,6 +273,7 @@ test.describe('Summit Event Registration', () => {
 
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -331,6 +333,8 @@ test.describe('Summit Event Registration', () => {
             await register.nextButton.click();
 
         });
+
+        await markSummitEventDraft(registerData?.EventName);
 
     });
 
