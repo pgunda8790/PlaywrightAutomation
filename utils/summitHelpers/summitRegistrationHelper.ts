@@ -1,6 +1,6 @@
 import { expect, Page } from "@playwright/test";
 import { getSFAccessToken } from "../sfJwtAuth";
-import { runSOQL, updateRecord } from "../apiHelper";
+import { runSOQL, updateRecord, deleteRecord } from "../apiHelper";
 import { readExcelData } from "../excelReader";
 import { summitEventSF } from "../../pages/summitEvents/summitEventPage";
 import { summitRegistrationPage } from "../../pages/summitEvents/summitRegistrationPage";
@@ -721,6 +721,51 @@ export async function verifyNoDuplicatePersonAccountsForEmail(email: string): Pr
 
   console.log(`✅ No duplicate Person Accounts for ${normalizedEmail} — Total: ${accounts.length}`);
   return true;
+}
+
+// Orgs this suite is allowed to permanently delete Person Accounts in. A
+// dynamically-created PA only exists because THIS run's makeUniqueEmail/
+// makeUniqueName minted a brand-new identity, so deleting it is cleanup of
+// our own throwaway data — but it's still an irreversible write against a
+// shared sandbox, so it gets the same explicit-allow-list treatment as
+// summitEventSetupHelper.ts's SELF_HEAL_ENVS: a future real env (e.g. an
+// actual "prod") is safe-by-default and must be added here on purpose.
+const PERSON_ACCOUNT_CLEANUP_ENVS = new Set(['sptest', 'ueptest', 'spdevint', 'uepdevint']);
+
+function assertPersonAccountDeletionAllowed(context: string): void {
+  const targetEnv = process.env.TARGET_ENV;
+  if (!targetEnv || !PERSON_ACCOUNT_CLEANUP_ENVS.has(targetEnv)) {
+    throw new Error(
+      `Person Account deletion blocked: TARGET_ENV "${targetEnv}" is not in the cleanup allow-list ` +
+        `(${[...PERSON_ACCOUNT_CLEANUP_ENVS].join(', ')}). Refusing to delete (${context}).`
+    );
+  }
+}
+
+// Deletes exactly ONE Person Account by an Id the caller already resolved and
+// verified moments earlier — never by re-querying on email/name, so this can
+// never sweep up any record beyond the one it's handed. Only ever pass in an
+// Id this same run's own registration just created: never one where
+// accountExistedBefore was true, and never one a scenario deliberately reuses
+// across runs (e.g. a static-email "existing Person Account" case) — deleting
+// either of those would remove someone else's data or break the very
+// match/reuse behavior that scenario exists to prove.
+export async function deletePersonAccountById(accountId: string | null | undefined, context: string): Promise<void> {
+  if (!accountId) {
+    console.warn(`⚠️ deletePersonAccountById: no Account Id to delete (${context}) — skipping`);
+    return;
+  }
+
+  assertPersonAccountDeletionAllowed(context);
+
+  const accessToken = await getSFAccessToken();
+  try {
+    await deleteRecord('Account', accountId, accessToken);
+    console.log(`🗑️ Deleted dynamically-created Person Account ${accountId} (${context})`);
+  } catch (error: any) {
+    console.error(`❌ Failed to delete Person Account ${accountId} (${context}) — it remains in the org`);
+    throw error;
+  }
 }
 
 // Run AFTER registration. Summit_Events_Registration__c.Contact__c still
@@ -1522,6 +1567,17 @@ export async function cancelRegistration(page:Page,registerData:any)
 
 export async function clickPayButtonWithRetry(page: Page, register: summitRegistrationPage, attempts = 3) {
   await expect(register.payButton, 'Pay button never became enabled').toBeEnabled({ timeout: 15000 });
+
+  // Stripe's payment element auto-defaults the billing Country from the
+  // runner's network geolocation, not from the test card itself — confirmed
+  // via a CI failure (2026-09-30): local runs auto-select India (no ZIP
+  // required), CI runs auto-select United States (ZIP required), so the same
+  // test code silently exercises two different billing-address paths
+  // depending on where it executes. Pin it to United States explicitly —
+  // matching the test card (4242...) — so the flow is deterministic
+  // everywhere, then always fill the ZIP that selection requires.
+  await register.billingCountry.selectOption({ label: 'United States' });
+  await register.postalCode.fill('02215');
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     await register.payButton.click();

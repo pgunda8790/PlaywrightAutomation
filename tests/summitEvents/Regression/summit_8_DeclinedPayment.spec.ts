@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
@@ -33,6 +33,7 @@ test.describe('Summit Event Registration - declined payment', () => {
 
         await test.step('Navigate to Event', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -62,6 +63,15 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.cardNumber.fill('4000 0000 0000 0002'); // Stripe test card: always declined
             await register.expiryDate.fill('12/30');
             await register.cvc.fill('123');
+            // Stripe's billing Country auto-defaults from network geolocation and
+            // only some countries (e.g. United States) require a ZIP — left
+            // unhandled, a CI runner resolving to "United States" would block
+            // submission on "ZIP code is invalid" before the card is ever sent
+            // for a decline decision, same root cause fixed in
+            // clickPayButtonWithRetry. Pin it explicitly here too since this test
+            // drives its own submit/retry logic instead of using that helper.
+            await register.billingCountry.selectOption({ label: 'United States' });
+            await register.postalCode.fill('02215');
             await register.payButton.click();
             // isVisible({timeout}) is deprecated/ignored in this Playwright version —
             // it checks the DOM instantly instead of waiting, so this always saw
@@ -87,6 +97,8 @@ test.describe('Summit Event Registration - declined payment', () => {
             expect(noPaymentCreated, 'A Payment record should not exist for a declined payment').toBe(true);
 
         });
+
+        await markSummitEventDraft(registerData?.EventName);
 
     });
 

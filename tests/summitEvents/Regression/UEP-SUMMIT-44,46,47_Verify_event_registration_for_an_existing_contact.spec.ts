@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, checkPersonAccountExists, findMatchingPersonAccount, verifyPersonAccountCreatedOrTagged, verifyRegistrationLinkedToExistingPersonAccount, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const baseRegisterData = testDataRows.find(row => row.Type?.trim() === 'FreeEventWithDonation');
@@ -34,6 +34,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Register the attendee without selecting a donation amount', async () => {
 
+            await reactivateSummitEvent(baseRegisterData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, baseRegisterData);
             await openRegistrationForm(page, register);
             await register.firstName.fill(String(baseRegisterData.FirstName));
@@ -79,6 +80,7 @@ test.describe('Summit Event Registration for various types', () => {
 
             await page.goto(process.env.summitEventUrl!);
             await page.waitForLoadState('domcontentloaded');
+            await reactivateSummitEvent(secondRegisterData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, secondRegisterData);
             await openRegistrationForm(page, register);
             await register.firstName.fill(String(secondRegisterData.FirstName));
@@ -116,5 +118,6 @@ test.describe('Summit Event Registration for various types', () => {
 
         });
 
+        await markSummitEventDraft(baseRegisterData?.EventName);
     });
 });

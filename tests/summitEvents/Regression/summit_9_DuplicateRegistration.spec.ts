@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -44,6 +44,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Register once (first, legitimate registration)', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await openRegistrationForm(page, register);
             await register.firstName.fill(String(registerData.FirstName));
@@ -75,6 +76,7 @@ test.describe('Summit Event Registration for various types', () => {
 
             await page.goto(process.env.summitEventUrl!);
             await page.waitForLoadState('domcontentloaded');
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await openRegistrationForm(page, register);
             await register.firstName.fill(String(registerData.FirstName));
@@ -146,6 +148,8 @@ test.describe('Summit Event Registration for various types', () => {
                 await page.waitForLoadState('domcontentloaded');
                 await cancelRegistration(page,registerData);
             });
+
+            await markSummitEventDraft(registerData?.EventName);
 
         });
 

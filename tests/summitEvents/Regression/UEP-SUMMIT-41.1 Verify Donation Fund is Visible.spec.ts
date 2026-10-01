@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
@@ -23,6 +23,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         await test.step('Navigate to Event', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.eventCard.scrollIntoViewIfNeeded();
             await expect(register.eventDate).toBeVisible();
@@ -62,5 +63,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         // Donation Fund confirmed visible — stop here, do not proceed to
         // donation amount / payment / registration.
+
+        await markSummitEventDraft(registerData?.EventName);
     });
 });

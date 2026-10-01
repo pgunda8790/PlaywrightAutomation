@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -36,6 +36,7 @@ let evrValue: string="";
 
         await test.step('Navigate to Event', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await register.eventCard.scrollIntoViewIfNeeded();
             await expect(register.eventDate).toBeVisible();
@@ -80,11 +81,7 @@ let evrValue: string="";
             await register.cardNumber.fill(registerData.cardNumber);
             await register.expiryDate.fill(registerData.expiryDate);
             await register.cvc.fill(String(registerData.cvc));
-            await register.payButton.click();
-            if(await register.payButton.isVisible())
-            {
-                await register.payButton.click();
-            }
+            await clickPayButtonWithRetry(page, register);
 
         });
 
@@ -109,5 +106,7 @@ let evrValue: string="";
             expect(feeAndPaymentCreated, 'Summit Events Fee/Payment verification failed').toBe(true);
 
         });
+
+        await markSummitEventDraft(registerData?.EventName);
     });
 });

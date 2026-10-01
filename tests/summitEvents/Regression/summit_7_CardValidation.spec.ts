@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -39,6 +39,7 @@ let evrValue: string="";
 
         await test.step('Navigate to Event', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -123,6 +124,7 @@ let evrValue: string="";
 
         });
 
+        await markSummitEventDraft(registerData?.EventName);
 
     });
 

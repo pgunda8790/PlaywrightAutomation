@@ -17,7 +17,7 @@ import {
     getSummitRegistrationRows,
     makeUniqueEmail,
 } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady, ensureEventAppointments } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
 const testDataRows = getSummitRegistrationRows();
@@ -82,6 +82,7 @@ test.describe('Summit Smoke - Critical Path', () => {
         const register = new summitRegistrationPage(page, registerData);
 
         await test.step('Fill Attendee Registration details', async () => {
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -164,6 +165,7 @@ test.describe('Summit Smoke - Critical Path', () => {
         });
 
         flow.markPassed('mainRegistrationDone');
+        await markSummitEventDraft(registerData?.EventName);
     });
 
     test('[Smoke] Guest Event needs to be created', async ({}, testInfo) => {
@@ -189,6 +191,7 @@ test.describe('Summit Smoke - Critical Path', () => {
         const register = new summitRegistrationPage(page, guestRegisterData);
 
         await test.step('Fill Attendee Registration details', async () => {
+            await reactivateSummitEvent(guestRegisterData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, guestRegisterData);
             await openRegistrationForm(page, register);
             await register.firstName.fill(String(guestRegisterData.FirstName));
@@ -227,6 +230,7 @@ test.describe('Summit Smoke - Critical Path', () => {
         });
 
         flow.markPassed('guestRegistrationDone');
+        await markSummitEventDraft(guestRegisterData?.EventName);
     });
 
 });

@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyRegistrationCancelled, verifyEventAvailabilityAndDate, openRegistrationForm, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { cancelRegistration, checkPersonAccountExists, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, findMatchingPersonAccount, deletePersonAccountById, verifyRegistration, verifyRegistrationCancelled, verifyEventAvailabilityAndDate, openRegistrationForm, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
 import { createFlowState } from '../../../utils/flowStateManager';
@@ -26,6 +26,10 @@ if (baseEmail && registerData) {
 
 let accountExistedBefore = false;
 let existingAccountId: string | null = null;
+// Only set when this run's registration created a brand-new Person Account
+// (never when accountExistedBefore is true) — the cleanup test at the end
+// deletes exactly this Id and nothing else.
+let createdAccountId: string | null = null;
 
 test.describe('Summit Event Registration for various types', () => {
 
@@ -54,6 +58,7 @@ test.describe('Summit Event Registration for various types', () => {
         ({ exists: accountExistedBefore, accountId: existingAccountId } = await checkPersonAccountExists(registerData));
         await test.step('Fill Attendee Registration details', async () => {
 
+            await reactivateSummitEvent(registerData?.EventName);
             await verifyEventAvailabilityAndDate(page, register, registerData);
             await expect(register.eventDate).toBeVisible();
             await expect(register.eventMonth).toBeVisible();
@@ -88,6 +93,13 @@ test.describe('Summit Event Registration for various types', () => {
 
         const accountCreatedOrTagged = await verifyPersonAccountCreatedOrTagged(registerData, accountExistedBefore, existingAccountId);
         expect(accountCreatedOrTagged, 'Person Account creation/tagging verification failed').toBe(true);
+
+        // Only capture for cleanup when this run created a NEW Person Account
+        // — never when an existing one was matched/reused.
+        if (!accountExistedBefore) {
+            const match = await findMatchingPersonAccount(registerData);
+            createdAccountId = match?.accountId ?? null;
+        }
 
     });
 
@@ -143,6 +155,15 @@ test.describe('Summit Event Registration for various types', () => {
 
         const isCancelled = await verifyRegistrationCancelled(registerData);
         expect(isCancelled, 'Registration record Status__c was not updated to "Cancelled"').toBe(true);
+
+        await markSummitEventDraft(registerData?.EventName);
+    });
+
+    test('Cleanup: delete the dynamically-created Person Account', async () => {
+        test.skip(!flow.hasPassed('test1'), 'Skipping: Test 1 did not pass');
+        test.skip(!createdAccountId, 'Skipping: no dynamically-created Person Account Id was captured — nothing to delete');
+
+        await deletePersonAccountById(createdAccountId, `summit_1_SimpleFreeEvent (${registerData?.Email})`);
     });
 
 });
