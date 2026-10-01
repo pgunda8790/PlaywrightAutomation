@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, checkPersonAccountExists, findMatchingPersonAccount, verifyPersonAccountCreatedOrTagged, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, makeUniqueEmail, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, checkPersonAccountExists, findMatchingPersonAccount, deletePersonAccountById, verifyPersonAccountCreatedOrTagged, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, makeUniqueEmail, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -149,6 +149,17 @@ test.describe('Summit Event Registration for various types', () => {
 
             const noDuplicatesSecond = await verifyNoDuplicatePersonAccountsForEmail(secondRegisterData!.Email);
             expect(noDuplicatesSecond, 'More than one Person Account exists for the second email').toBe(true);
+
+        });
+
+        await test.step('Cleanup: delete the dynamically-created Person Accounts', async () => {
+
+            // Both firstAccountId and secondAccountId were only ever set after
+            // checkPersonAccountExists confirmed no pre-existing match — so
+            // both are guaranteed to be freshly created by this run, never a
+            // pre-existing/reused record.
+            await deletePersonAccountById(firstAccountId, `UEP-SUMMIT-49 first registration (${baseRegisterData?.Email})`);
+            await deletePersonAccountById(secondAccountId, `UEP-SUMMIT-49 second registration (${secondRegisterData?.Email})`);
 
         });
 

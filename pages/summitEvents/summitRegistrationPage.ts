@@ -45,6 +45,8 @@ export class summitRegistrationPage
   payButton: Locator;
   expiryDate: Locator;
   cvc: Locator;
+  billingCountry: Locator;
+  postalCode: Locator;
   appointmentStepNonActive:Locator;
   firstNameError: Locator;
   lastNameError: Locator;
@@ -191,6 +193,8 @@ export class summitRegistrationPage
     this.cardNumber=frame.locator("//input[@id='payment-numberInput']");
     this.expiryDate=frame.locator("//input[@id='payment-expiryInput']");
     this.cvc=frame.locator("//input[@id='payment-cvcInput']");
+    this.billingCountry=frame.locator("//select[@id='payment-countryInput']");
+    this.postalCode=frame.locator("//input[@id='payment-postalCodeInput']");
     this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
     this.cardNumberError=frame.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
     this.expiryDateError=frame.locator("//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']");

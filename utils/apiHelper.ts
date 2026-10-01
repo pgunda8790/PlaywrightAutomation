@@ -100,3 +100,19 @@ export async function createRecord(objectApiName: string, fields: Record<string,
     throw error;
   }
 }
+
+export async function deleteRecord(objectApiName: string, recordId: string, accessToken: string): Promise<void> {
+  const url = `${process.env.orgURL}/services/data/v59.0/sobjects/${objectApiName}/${recordId}`;
+
+  try {
+    await axios.delete(url, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+  } catch (error: any) {
+    if (axios.isAxiosError(error) && error.response?.data) {
+      console.error(`❌ deleteRecord failed for ${objectApiName}/${recordId}`);
+      console.error(`❌ Salesforce error response: ${JSON.stringify(error.response.data)}`);
+    }
+    throw error;
+  }
+}

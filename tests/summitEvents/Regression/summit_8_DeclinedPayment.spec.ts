@@ -62,6 +62,15 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.cardNumber.fill('4000 0000 0000 0002'); // Stripe test card: always declined
             await register.expiryDate.fill('12/30');
             await register.cvc.fill('123');
+            // Stripe's billing Country auto-defaults from network geolocation and
+            // only some countries (e.g. United States) require a ZIP — left
+            // unhandled, a CI runner resolving to "United States" would block
+            // submission on "ZIP code is invalid" before the card is ever sent
+            // for a decline decision, same root cause fixed in
+            // clickPayButtonWithRetry. Pin it explicitly here too since this test
+            // drives its own submit/retry logic instead of using that helper.
+            await register.billingCountry.selectOption({ label: 'United States' });
+            await register.postalCode.fill('02215');
             await register.payButton.click();
             // isVisible({timeout}) is deprecated/ignored in this Playwright version —
             // it checks the DOM instantly instead of waiting, so this always saw
