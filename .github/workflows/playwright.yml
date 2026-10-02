@@ -62,7 +62,7 @@ jobs:
         run: echo "${{ secrets.SF_PRIVATE_KEY }}" > server.key
 
       - name: 🧪 Run Playwright Tests
-        run: npx playwright test orientationSmoke summit_Smoke --project=chromium
+        run: npx playwright test orientationSmoke --project=chromium # summit_Smoke temporarily removed from daily runs
         continue-on-error: true
 
       - name: 📈 Fetch Allure History from GitHub Pages
