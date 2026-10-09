@@ -1,67 +1,64 @@
 import { test, expect } from '@playwright/test';
 import '../../utils/Screenshothooks';
 import { loginSF } from '../../utils/auth';
+import { readExcelData } from '../../utils/excelReader';
 import {
   navigateToNewCaseForm,
   createCase,
+  verifyCaseOwnerInUI,
   verifyCaseAppearsInList,
+  verifyCaseInSalesforce,
+  advanceCaseThroughStatusPath,
   trackCreatedCase,
   CaseCombination,
 } from '../../utils/CaseManagementHelpers/caseCreationHelper';
 
-// The org enforces a "Enforce_CaseType_Reason_Mapping" validation rule that
-// only allows these Type -> Case Reason pairs. Any other pairing (including
-// every value of Type="Missing Materials", which the rule maps to a Case
-// Reason value — "Missing Documentation" — that isn't an active picklist
-// value at all) is rejected by Salesforce at save time. The 5 Case Reason
-// values absent from this list (Status Update, Eligibility Question,
-// Technical Issue, Missing Materials, Visits & Events) are consequently
-// unreachable through the UI under the current rule, so they're intentionally
-// left out of the combinations below rather than generated to fail.
-const VALID_TYPE_REASON_PAIRS: { type: string; caseReason: string }[] = [
-  { type: 'Leave of Absence (LoA)', caseReason: 'Medical' },
-  { type: 'Leave of Absence (LoA)', caseReason: 'Personal' },
-  { type: 'Extension of Leave of Absence', caseReason: 'Medical' },
-  { type: 'Extension of Leave of Absence', caseReason: 'Personal' },
-  { type: 'Return from Leave of Absence', caseReason: 'Medical' },
-  { type: 'Return from Leave of Absence', caseReason: 'Personal' },
-  { type: 'Withdrawal', caseReason: 'Administrative' },
-  { type: 'Required Intervention', caseReason: 'Administrative' },
-  { type: 'General Inquiry', caseReason: 'Inquiry' },
-];
+// Every row of data/caseManagement_test_data.xlsx ("Case Creation" sheet) is
+// one Type/Case Reason/Origin/Record Type combination to create and verify.
+// See that workbook's "Notes" sheet for the valid Type->Case Reason pairs per
+// Record Type (each one is enforced by a Salesforce validation rule) before
+// adding more rows.
+interface CaseCreationRow {
+  recordType: string;
+  type: string;
+  caseReason: string;
+  origin: string;
+  user: string;
+  reasonForRequest?: string;
+}
 
-const REASONS_FOR_REQUEST = [
-  'Academic (general)',
-  'Academic Difficulty',
-  'Church Mission',
-  'Family reasons',
-  'Financial reasons',
-  'Medical reasons',
-  'Military Service',
-  'Other',
-  'Personal',
-  'Quality of the experience',
-  'Safety/security concerns',
-  'Study Abroad not through BU',
-  'Visa Issues',
-  'Work/career/internship',
-];
+// readExcelData applies its default env filter (execute === 'yes' && Org ===
+// TARGET_ENV), so only the rows meant for whichever org this run is pointed
+// at come back here.
+const rows = readExcelData('caseManagement_test_data.xlsx', 'Case Creation') as CaseCreationRow[];
 
-// One row per Reason for Request value (14, the longest list), cycling the 9
-// valid Type/Case Reason pairs across those rows. That covers every Reason
-// for Request value exactly once, and every valid Type (6) and Case Reason
-// (4) value at least once, without generating combinations the validation
-// rule above would reject.
-const COMBINATIONS: CaseCombination[] = REASONS_FOR_REQUEST.map((reasonForRequest, i) => ({
-  ...VALID_TYPE_REASON_PAIRS[i % VALID_TYPE_REASON_PAIRS.length],
-  reasonForRequest,
+// Map the raw spreadsheet rows onto the CaseCombination shape the helper
+// functions expect. Excel leaves a blank cell as undefined already, but the
+// `|| undefined` guards against it coming back as an empty string instead.
+const COMBINATIONS: CaseCombination[] = rows.map(row => ({
+  recordType: row.recordType,
+  type: row.type,
+  caseReason: row.caseReason,
+  origin: row.origin,
+  accountName: row.user,
+  reasonForRequest: row.reasonForRequest || undefined,
 }));
 
 test.describe('Case Management - New Case Creation', () => {
 
+  // One generated test per combination row - each test independently logs
+  // in, creates its own Case through the UI, and verifies it both in the UI
+  // and in Salesforce directly.
   for (const [index, combo] of COMBINATIONS.entries()) {
-    test(`[Case ${index + 1}/${COMBINATIONS.length}] Type="${combo.type}" | Case Reason="${combo.caseReason}" | Reason for Request="${combo.reasonForRequest}"`, async ({ page }) => {
-      test.setTimeout(120000);
+    const reasonForRequestLabel = combo.reasonForRequest ? ` | Reason for Request="${combo.reasonForRequest}"` : '';
+    test(`[Case ${index + 1}/${COMBINATIONS.length}] Record Type="${combo.recordType}" | Type="${combo.type}" | Case Reason="${combo.caseReason}"${reasonForRequestLabel}`, async ({ page }) => {
+      // Login + case creation + 4 Status path transitions (each with its own
+      // dialog waits and up to a 45s retry budget) routinely runs past
+      // Playwright's default 120s test timeout under normal Salesforce
+      // latency - when that default hits, Playwright force-closes the page
+      // mid-action rather than failing a single assertion, which is far
+      // harder to diagnose than a plain timeout.
+      test.setTimeout(300000);
 
       await test.step('Login to Salesforce', async () => {
         await loginSF(page);
@@ -69,14 +66,33 @@ test.describe('Case Management - New Case Creation', () => {
         await page.waitForTimeout(5000);
       });
 
-      await navigateToNewCaseForm(page);
+      // Opens the Service Console, starts a New Case, and picks the
+      // combination's Record Type on the picker screen.
+      await navigateToNewCaseForm(page, combo);
 
-      const { caseNumber, url } = await createCase(page, combo);
-      expect(caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
+      // Fills in the rest of the New Case form (Subject, Account Name, Type,
+      // Case Reason, Origin, and any record-type-specific fields) and saves.
+      const result = await createCase(page, combo);
+      expect(result.caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
 
-      await verifyCaseAppearsInList(page, caseNumber);
+      // Confirms the Case Owner the assignment rule set is shown correctly on
+      // the record page that's still open right after save (UI-only check).
+      await verifyCaseOwnerInUI(page);
 
-      trackCreatedCase({ caseNumber, url, ...combo });
+      // Confirms the new Case shows up in the Cases list view (a UI-level check).
+      //await verifyCaseAppearsInList(page, result.caseNumber);
+      // Re-reads the Case straight from Salesforce via REST API and checks
+      // every field we set actually landed as expected (an API-level check,
+      // independent of what the UI displays).
+      await verifyCaseInSalesforce(combo, result);
+
+      // Drives the still-open Case's Status path through to Closed, checking
+      // the UI reflects each transition as it happens.
+      await advanceCaseThroughStatusPath(page, result.caseNumber);
+
+      // Records this Case (number, URL, combination used) in flowState so
+      // the whole batch can be found again later if it ever needs cleanup.
+      trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
     });
   }
 

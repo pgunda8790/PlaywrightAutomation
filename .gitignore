@@ -9,6 +9,9 @@ blob-report/
 playwright/.cache/
 playwright/.auth/
 reports/state.json
+# Excel lock files
+~$*.xlsx
+
 # Environment files
 .env
 tests/.env

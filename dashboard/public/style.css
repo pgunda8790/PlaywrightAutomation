@@ -193,6 +193,13 @@ select {
 .btn-primary:hover { background: var(--accent-dark); }
 .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.preview-info {
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+.preview-count { color: var(--muted); font-weight: 600; }
+.preview-count.warn { color: #b45309; }
+
 .status-area {
   display: flex;
   align-items: center;

@@ -1,11 +1,12 @@
 {
   "createdCases": [
     {
-      "caseNumber": "00001530",
-      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000knrVJYAY/view",
-      "type": "Leave of Absence (LoA)",
-      "caseReason": "Medical",
-      "reasonForRequest": "Academic (general)"
+      "caseNumber": "00002668",
+      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lIjhxYAC/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Missing Materials",
+      "origin": "Web"
     }
   ]
 }

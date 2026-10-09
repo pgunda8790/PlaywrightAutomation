@@ -238,8 +238,7 @@ BU Test Automation/
 │   │   └── orientationRegistration.spec.ts  # 6 student registration tests
 │   ├── summitEvents/
 │   │   ├── Regression/                      # 23 scenario specs (UEP-SUMMIT-NN tagged)
-│   │   ├── Smoke/                           # 9 scenario specs (lighter subset)
-│   │   └── summit WIP.ts                    # Work-in-progress scratch file, not run by Playwright
+│   │   └── Smoke/                           # 9 scenario specs (lighter subset)
 │   ├── Licensevalidation.spec.ts             # Backend (SOQL-only) license assignment check
 │   ├── licenseUIValidation.spec.ts           # UI-driven license assignment check
 │   └── EDF Migratioon/edfMigration.spec.ts   # Reference SOQL queries for the Contact→Person Account migration (not an executable test)

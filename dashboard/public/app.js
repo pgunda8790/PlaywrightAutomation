@@ -11,6 +11,7 @@ const toggleRawLogBtn = document.getElementById('toggleRawLog');
 const rawLogEl = document.getElementById('console');
 const reportLinkEl = document.getElementById('reportLink');
 const historyEl = document.getElementById('history');
+const previewInfoEl = document.getElementById('previewInfo');
 
 const selected = new Set();
 const expandedPaths = new Set();
@@ -48,9 +49,11 @@ function updateRunSelectedState() {
 }
 
 function setRunButtonsDisabled(disabled) {
+  const wasRunning = isRunning;
   isRunning = disabled;
   document.querySelectorAll('button.run-action').forEach((b) => (b.disabled = disabled));
   updateRunSelectedState();
+  if (wasRunning && !disabled) debouncedUpdatePreview();
 }
 
 function currentFilters() {
@@ -61,15 +64,88 @@ function currentFilters() {
   };
 }
 
-async function runFiles(files) {
-  const { project, env, headed } = currentFilters();
-  rawLogEl.textContent = '';
-  reportLinkEl.innerHTML = '';
-  const res = await fetch('/api/run', {
+function formatDuration(ms) {
+  if (ms == null) return null;
+  const minutes = ms / 60000;
+  if (minutes < 1) return '<1 min';
+  if (minutes < 90) return `~${Math.round(minutes)} min`;
+  return `~${(minutes / 60).toFixed(1)} hr`;
+}
+
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
+// Live count (and rough duration estimate, from this dashboard's own run
+// history) of how many tests the current selection would actually run -
+// shown before Run is even clicked, so a stale execute=yes row left on in a
+// data sheet doesn't turn into a surprise multi-hour run. requestId guards
+// against an older, slower preview call overwriting a newer one's result.
+let previewRequestId = 0;
+async function updatePreview() {
+  if (isRunning || selected.size === 0) {
+    previewInfoEl.innerHTML = '';
+    return;
+  }
+  const requestId = ++previewRequestId;
+  const { project, env } = currentFilters();
+  previewInfoEl.innerHTML = '<span class="muted">Checking how many scenarios this will run…</span>';
+  try {
+    const res = await fetch('/api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: [...selected], project, env }),
+    });
+    if (requestId !== previewRequestId) return;
+    const body = await res.json();
+    if (!res.ok) {
+      previewInfoEl.innerHTML = `<span class="muted">Could not preview: ${escapeHtml(body.error || 'unknown error')}</span>`;
+      return;
+    }
+    const estTxt = formatDuration(body.estimatedTotalMs);
+    const big = body.count > body.confirmThreshold;
+    previewInfoEl.innerHTML = `<span class="preview-count ${big ? 'warn' : ''}">This will run ${body.count} scenario${body.count === 1 ? '' : 's'}${estTxt ? ` (${estTxt} est.)` : ''}${big ? ' — you’ll be asked to confirm' : ''}</span>`;
+  } catch (err) {
+    if (requestId !== previewRequestId) return;
+    previewInfoEl.innerHTML = `<span class="muted">Could not preview: ${escapeHtml(err.message)}</span>`;
+  }
+}
+const debouncedUpdatePreview = debounce(updatePreview, 400);
+
+async function postRun(files, project, env, headed, confirmed) {
+  return fetch('/api/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files, project, env, headed }),
+    body: JSON.stringify({ files, project, env, headed, confirmed }),
   });
+}
+
+async function runFiles(files) {
+  const { project, env, headed } = currentFilters();
+  let res = await postRun(files, project, env, headed, false);
+
+  if (res.status === 409) {
+    const body = await res.json().catch(() => ({}));
+    if (body.requiresConfirmation) {
+      const estTxt = formatDuration(body.estimatedTotalMs);
+      const proceed = confirm(
+        `This selection will run ${body.count} scenario${body.count === 1 ? '' : 's'}${estTxt ? ` (estimated ${estTxt})` : ''}.\n\n`
+        + `This creates real records in Salesforce and may take a long time. Continue?`
+      );
+      if (!proceed) return;
+      res = await postRun(files, project, env, headed, true);
+    } else {
+      alert(body.error || 'A run is already in progress.');
+      return;
+    }
+  }
+
+  rawLogEl.textContent = '';
+  reportLinkEl.innerHTML = '';
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     alert(body.error || 'Failed to start run');
@@ -162,6 +238,7 @@ function renderTree(nodes, container) {
         if (checkbox.checked) selected.add(node.path);
         else selected.delete(node.path);
         updateRunSelectedState();
+        debouncedUpdatePreview();
       };
       row.appendChild(checkbox);
 
@@ -190,6 +267,8 @@ function renderTreeFromState() {
 }
 
 searchBox.addEventListener('input', renderTreeFromState);
+envSelect.addEventListener('change', debouncedUpdatePreview);
+projectSelect.addEventListener('change', debouncedUpdatePreview);
 runSelectedBtn.onclick = () => (isRunning ? stopRun() : runFiles([...selected]));
 
 toggleRawLogBtn.onclick = () => {
