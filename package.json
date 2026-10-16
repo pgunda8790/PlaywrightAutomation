@@ -11,6 +11,7 @@
     "test:all": "playwright test --headed",
     "test:summit:smoke": "playwright test tests/summitEvents/Smoke",
     "test:summit:regression": "playwright test tests/summitEvents/Regression",
+    "test:casemgmt:parallel": "playwright test \"tests/Case Management\" --workers=5 --project=chromium",
     "allure:serve": "allure serve reports/allure-results",
     "allure:generate": "allure generate reports/allure-results --clean -o reports/allure-report",
     "allure:open": "allure open reports/allure-report",

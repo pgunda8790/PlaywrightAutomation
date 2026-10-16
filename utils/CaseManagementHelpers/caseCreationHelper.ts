@@ -30,11 +30,21 @@ export interface CreatedCaseRecord extends CaseCombination {
   url: string;
 }
 
-// Every combination currently in the data sheet lands on this same
-// assignment-rule queue. If a future row's Record Type routes elsewhere,
-// pass that queue name into verifyCaseOwnerInUI explicitly instead of
-// changing this default.
+// Case Owner is routed by the org's assignment rule based on Case Origin:
+// Email-origin cases stay with the integration user that files them, every
+// other Origin (Walk-In, Web) lands on the shared Financial Assistance
+// queue. Fall back to the queue for any Origin not listed here.
+const CASE_OWNER_BY_ORIGIN: Record<string, string> = {
+  Email: 'CRM Test Automation',
+};
 const DEFAULT_CASE_OWNER = 'Financial Assistance';
+
+// Resolves the Case Owner the assignment rule is expected to set for a given
+// Case Origin, so verification can assert the right value per combination
+// instead of a single hardcoded owner.
+export function getExpectedCaseOwner(origin: string): string {
+  return CASE_OWNER_BY_ORIGIN[origin] ?? DEFAULT_CASE_OWNER;
+}
 
 // Effective Semester/Year only makes sense for a Type that's starting a leave;
 // Return Semester/Year only for a Type that's ending one. Every other Type
@@ -386,8 +396,10 @@ export async function advanceCaseThroughStatusPath(page: Page, caseNumber: strin
 // field combination used) so the whole batch can be found and bulk-deleted
 // later without having to re-derive which records were test data.
 export function trackCreatedCase(record: CreatedCaseRecord) {
-  const existing: CreatedCaseRecord[] = casesFlow.getValue('createdCases') || [];
-  existing.push(record);
-  casesFlow.setValue('createdCases', existing);
+  // updateValue (not getValue+setValue) — those two calls aren't atomic, and
+  // with several parallel workers each creating and tracking their own Case
+  // around the same moment, two reading the same "before" array and writing
+  // back their own "after" array would silently drop whichever wrote first.
+  casesFlow.updateValue('createdCases', (existing: CreatedCaseRecord[] = []) => [...existing, record]);
   console.log(`Case ${record.caseNumber} recorded in caseManagementFlowState.json.`);
 }

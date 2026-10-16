@@ -3,6 +3,7 @@ import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
 import {
     openRegistrationForm,
+    completeYourInformationStep,
     verifyRegistration,
     addGuests,
     appointmentSelection,
@@ -62,6 +63,16 @@ if (guestBaseDetails && guestRegisterData) {
 
 test.describe('Summit Smoke - Critical Path', () => {
 
+    // Guaranteed to run once after every test in this file regardless of
+    // pass/fail — an inline call at the end of a test never runs if an
+    // earlier step in that same test throws (e.g. a flaky Lightning UI step),
+    // which is why events were previously found still Active after a run
+    // with a failure partway through.
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+        await markSummitEventDraft(guestRegisterData?.EventName);
+    });
+
     test('[Smoke] Summit Event needs to be created', async () => {
         flow.resetState();
         const eventId = await ensureSummitEventReady(registerData?.EventName);
@@ -91,6 +102,7 @@ test.describe('Summit Smoke - Critical Path', () => {
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
+            await completeYourInformationStep(register, registerData);
         });
 
         await test.step('Validate Event Cost', async () => {
@@ -165,7 +177,6 @@ test.describe('Summit Smoke - Critical Path', () => {
         });
 
         flow.markPassed('mainRegistrationDone');
-        await markSummitEventDraft(registerData?.EventName);
     });
 
     test('[Smoke] Guest Event needs to be created', async ({}, testInfo) => {
@@ -197,7 +208,7 @@ test.describe('Summit Smoke - Critical Path', () => {
             await register.firstName.fill(String(guestRegisterData.FirstName));
             await register.lastName.fill(String(guestRegisterData.LastName));
             await register.email.fill(String(guestRegisterData.Email));
-            await register.nextButton.click();
+            await completeYourInformationStep(register, guestRegisterData);
             await handleAlreadyRegisteredError(page, register, guestRegisterData);
         });
 
@@ -230,7 +241,6 @@ test.describe('Summit Smoke - Critical Path', () => {
         });
 
         flow.markPassed('guestRegistrationDone');
-        await markSummitEventDraft(guestRegisterData?.EventName);
     });
 
 });

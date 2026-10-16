@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
@@ -13,6 +13,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 const flow = createFlowState('summitPaidEventFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
 let evrValue: string="";
 
@@ -45,7 +49,6 @@ let evrValue: string="";
 
         });
 
-        
         await test.step('Verify required field error messages for starred fields', async () => {
         
             // Click submit without filling required fields
@@ -62,7 +65,7 @@ let evrValue: string="";
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
            // await selectNetworkingFormat(page, register);
-           
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -85,7 +88,7 @@ let evrValue: string="";
         await test.step('Fill the card details', async () => {
 
 
-            await page.mouse.wheel(0, 300); // scrolls down 300px 
+            await page.mouse.wheel(0, 300); // scrolls down 300px
             await register.cardNumber.scrollIntoViewIfNeeded();
             await register.payButton.scrollIntoViewIfNeeded();
             await register.cardNumber.click();
@@ -153,14 +156,11 @@ let evrValue: string="";
         
         await test.step('open event and cancel the registration for Attendee', async () => {
 
-
             await page.waitForLoadState('domcontentloaded');
             await clickRequiredEvent(page,registerData);
             await page.waitForLoadState('domcontentloaded');
             await cancelRegistration(page,registerData);
         });
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 });

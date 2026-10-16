@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, addGuests, verifyRegistration, verifyGuestRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, addGuests, verifyRegistration, verifyGuestRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, verifyAllRequiredFieldErrors } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -11,6 +11,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'GuestEvent')
 const flow = createFlowState('summitGuestEventFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         flow.resetState();
@@ -41,7 +45,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             //await selectNetworkingFormat(page, register);
-            await register.nextButton.click();
+            await completeYourInformationStep(register, registerData);
             await handleAlreadyRegisteredError(page, register, registerData);
 
         });
@@ -65,9 +69,7 @@ test.describe('Summit Event Registration for various types', () => {
 
             await register.nextButton.click();
 
-
         });
-
 
         await test.step('Verify the event confirmation', async () => {
 
@@ -93,8 +95,6 @@ test.describe('Summit Event Registration for various types', () => {
             // summit_11_GuestPersonAccountValidation.spec.ts, which exercises
             // both the complete- and incomplete-guest cases directly.
         });
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 

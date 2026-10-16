@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
@@ -13,6 +13,10 @@ const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
 const flow = createFlowState('summitAllFeaturesFlowState.json');
 
 test.describe('Summit Event Registration', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         flow.resetState();
@@ -45,6 +49,7 @@ test.describe('Summit Event Registration', () => {
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
             //await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -57,7 +62,6 @@ test.describe('Summit Event Registration', () => {
             const additionalFee = await register.additionalFeeCost.innerText();
             expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
 
-
         });
 
         await test.step('Validate donation fields and add Donation if required',async()=>{
@@ -69,14 +73,12 @@ test.describe('Summit Event Registration', () => {
             await register.nextButton.click();
         });
 
-
         await test.step('Guest Registration Screen', async () => {
             await expect(register.guestStep).toBeVisible();
             await page.waitForLoadState('domcontentloaded');
             await register.noOfGuests.click();
             await addGuests(page,registerData);
             await register.nextButton.click();
-
 
         });
 
@@ -111,7 +113,6 @@ test.describe('Summit Event Registration', () => {
             await register.cvc.blur();
             await clickPayButtonWithRetry(page, register);
         });
-
 
         await test.step('[UEP-SUMMIT-56] Verify the event confirmation', async () => {
             await expect(register.eventConfirmationMessage).toBeVisible();
@@ -283,6 +284,7 @@ test.describe('Summit Event Registration', () => {
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
             //await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -295,7 +297,6 @@ test.describe('Summit Event Registration', () => {
             const additionalFee = await register.additionalFeeCost.innerText();
             expect(additionalFee.trim()).toBe(`$${registerData.additionalFee}`);
 
-
         });
 
         await test.step('Validate donation fields and add Donation if required',async()=>{
@@ -306,7 +307,6 @@ test.describe('Summit Event Registration', () => {
             await register.donationAmount.click();
             await register.nextButton.click();
         });
-
 
         await test.step('[UEP-SUMMIT-02] Guest Registration Screen - Summit Questions Visibility', async () => {
             await expect(register.guestStep).toBeVisible();
@@ -333,8 +333,6 @@ test.describe('Summit Event Registration', () => {
             await register.nextButton.click();
 
         });
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 

@@ -83,8 +83,19 @@ export class NewCasePage {
   async selectPicklist(label: string, value: string) {
     const combobox = this.page.getByRole('combobox', { name: label, exact: true });
     await combobox.click();
+    // The dropdown panel's options render asynchronously after the click (a
+    // Lightning open animation) - reading aria-controls and clicking an
+    // option immediately after can grab a listbox that hasn't finished
+    // rendering yet, which under load intermittently times out waiting for
+    // an option that's actually there, just not yet. Same hard-pause +
+    // explicit waitFor pattern already proven for the "Edit Dependencies"
+    // dialog comboboxes in advanceCaseThroughStatusPath and for the async
+    // lookup listbox in selectLookup() below.
+    await this.page.waitForTimeout(1000);
     const listboxId = await combobox.getAttribute('aria-controls');
-    await this.page.locator(`#${listboxId} lightning-base-combobox-item[data-value="${value}"]`).click();
+    const option = this.page.locator(`#${listboxId} lightning-base-combobox-item[data-value="${value}"]`);
+    await option.waitFor({ state: 'visible', timeout: 10000 });
+    await option.click();
   }
 
   // Unlike the static picklists above, a lookup field (e.g. "Account Name")

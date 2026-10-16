@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
@@ -13,6 +13,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidAndDonat
 const flow = createFlowState('summitPaidAndDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
 let evrValue: string="";
 
@@ -52,7 +56,7 @@ let evrValue: string="";
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
            // await selectNetworkingFormat(page, register);
-           
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -107,6 +111,5 @@ let evrValue: string="";
 
         });
 
-        await markSummitEventDraft(registerData?.EventName);
     });
 });

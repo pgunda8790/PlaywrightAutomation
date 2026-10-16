@@ -26,3 +26,6 @@ server.crt
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# QA Agent (local tool/training material, not part of the test suite)
+/QA Agent/

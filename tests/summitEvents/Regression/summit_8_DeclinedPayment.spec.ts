@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -13,6 +13,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 const flow = createFlowState('summitDeclinedPaymentFlowState.json');
 
 test.describe('Summit Event Registration - declined payment', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('Summit Event needs to be created', async () => {
         flow.resetState();
@@ -47,6 +51,7 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
+            await completeYourInformationStep(register, registerData);
             await register.otherDonation.click();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, registerData);
@@ -97,8 +102,6 @@ test.describe('Summit Event Registration - declined payment', () => {
             expect(noPaymentCreated, 'A Payment record should not exist for a declined payment').toBe(true);
 
         });
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 

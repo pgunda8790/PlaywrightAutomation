@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
@@ -17,6 +17,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'PaidEvent');
 const flow = createFlowState('summitCardValidationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
 let evrValue: string="";
 
@@ -48,13 +52,13 @@ let evrValue: string="";
 
         });
 
-    
         await test.step('Fill all the attendee details', async () => {
 
             await register.firstName.fill(String(registerData.FirstName));
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             //await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -93,7 +97,6 @@ let evrValue: string="";
             await register.payButton.click();
             await expect(register.cardNumberError).toBeVisible();
 
-
             // 3. Enter valid card number + expired date + valid CVC — verify expiry error shown
 
             await register.cardNumber.click();
@@ -121,10 +124,7 @@ let evrValue: string="";
             await register.payButton.click();
             await expect(register.cvcError).toBeVisible();
 
-
         });
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 

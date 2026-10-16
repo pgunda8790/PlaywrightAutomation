@@ -10,6 +10,7 @@ const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
 //sptest
 //ueptest
 //uepdevint
+//apstage
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {

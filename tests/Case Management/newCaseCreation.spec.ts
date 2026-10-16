@@ -6,6 +6,7 @@ import {
   navigateToNewCaseForm,
   createCase,
   verifyCaseOwnerInUI,
+  getExpectedCaseOwner,
   verifyCaseAppearsInList,
   verifyCaseInSalesforce,
   advanceCaseThroughStatusPath,
@@ -45,6 +46,10 @@ const COMBINATIONS: CaseCombination[] = rows.map(row => ({
 }));
 
 test.describe('Case Management - New Case Creation', () => {
+  // Each test creates its own Case and nothing is shared between rows (no
+  // common record, no ordering dependency), so these are safe to spread
+  // across multiple workers instead of running strictly one-at-a-time.
+  test.describe.configure({ mode: 'parallel' });
 
   // One generated test per combination row - each test independently logs
   // in, creates its own Case through the UI, and verifies it both in the UI
@@ -75,9 +80,19 @@ test.describe('Case Management - New Case Creation', () => {
       const result = await createCase(page, combo);
       expect(result.caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
 
+      // Tracked as soon as the Case exists in Salesforce — not after the
+      // verification/Status-path steps below — so a later failure in this
+      // same test (a flaky status-path transition, a failed assertion) still
+      // leaves the Case discoverable for cleanup instead of silently
+      // orphaning it untracked in the shared sandbox.
+      trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
+
       // Confirms the Case Owner the assignment rule set is shown correctly on
       // the record page that's still open right after save (UI-only check).
-      await verifyCaseOwnerInUI(page);
+      // Expected owner depends on Case Origin: Email cases stay with the
+      // "CRM Test Automation" integration user, Walk-In and Web cases route
+      // to the "Financial Assistance" queue.
+      await verifyCaseOwnerInUI(page, getExpectedCaseOwner(combo.origin));
 
       // Confirms the new Case shows up in the Cases list view (a UI-level check).
       //await verifyCaseAppearsInList(page, result.caseNumber);
@@ -89,10 +104,6 @@ test.describe('Case Management - New Case Creation', () => {
       // Drives the still-open Case's Status path through to Closed, checking
       // the UI reflects each transition as it happens.
       await advanceCaseThroughStatusPath(page, result.caseNumber);
-
-      // Records this Case (number, URL, combination used) in flowState so
-      // the whole batch can be found again later if it ever needs cleanup.
-      trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
     });
   }
 
