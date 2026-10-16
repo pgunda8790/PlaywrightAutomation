@@ -1,6 +1,7 @@
 import { getSFAccessToken } from "../sfJwtAuth";
 import { runSOQL, createRecord, updateRecord, describeObject } from "../apiHelper";
 import { readExcelData } from "../excelReader";
+import { getSummitRegistrationRows } from "./summitRegistrationHelper";
 
 // Fields confirmed field-by-field against the "Edit BU Summit Events" layout.
 // These are the defaults used when a given field's column is absent from (or
@@ -548,31 +549,66 @@ export async function reconcileSummitEventFields(event: { Id: string }, row: Rec
 // the same registerData?.EventName they already pass to ensureSummitEventReady,
 // with no need to thread an eventId through module/describe-level state that
 // wouldn't survive a retry spawning a fresh worker process.
-async function setSummitEventStatusByName(eventName: string | undefined, status: 'Draft' | 'Active'): Promise<void> {
+// Retries once on a fresh access token before giving up — the known SF
+// session-expiry flake (session can die mid-run) tends to land right on
+// whichever API call happens to run last, which for a spec file is exactly
+// this Draft flip in afterAll. Without a retry, that single flaky call is
+// the difference between the event correctly parking in Draft and it being
+// left Active in the org until the next run touches it.
+async function setSummitEventStatusByName(eventName: string | undefined, status: 'Draft' | 'Active', attempt = 1): Promise<void> {
   if (!eventName || String(eventName).trim() === '') {
     console.log(`setSummitEventStatusByName called without an eventName — skipping.`);
     return;
   }
 
-  const event = await checkSummitEventExists(eventName);
-  if (!event) {
-    console.log(`setSummitEventStatusByName: no Summit_Events__c found named "${eventName}" — skipping.`);
-    return;
+  try {
+    const event = await checkSummitEventExists(eventName);
+    if (!event) {
+      console.log(`setSummitEventStatusByName: no Summit_Events__c found named "${eventName}" — skipping.`);
+      return;
+    }
+
+    const accessToken = await getSFAccessToken();
+    const [live] = await runSOQL(
+      `SELECT Event_Status__c, Start_Date__c, End_Date__c FROM Summit_Events__c WHERE Id = '${event.Id}'`,
+      accessToken
+    );
+    if (live?.Event_Status__c === status) {
+      console.log(`Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c already "${status}" — no-op.`);
+      return;
+    }
+
+    assertSelfHealAllowed(`set Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c to "${status}"`);
+
+    const fields: Record<string, any> = { Event_Status__c: status };
+
+    // A record left untouched since an earlier run can have a Start/End_Date__c
+    // that's drifted into the past (the window is always "today + 15 days" at
+    // creation time, not kept current afterwards). The org's validation rule
+    // rejects ANY save — including just flipping Event_Status__c — while those
+    // dates are stale, so a plain status-only PATCH fails outright (observed on
+    // ueptest: "End Date cannot be in the past" / "Event Start Date cannot be
+    // prior to Today"). Bundle a refreshed window into the same PATCH whenever
+    // that's the case, rather than leaving the event stuck unable to be parked.
+    const todayStr = formatDate(new Date());
+    if (!live?.End_Date__c || String(live.End_Date__c) < todayStr) {
+      const { start, end } = getDefaultDateWindow();
+      fields.Start_Date__c = start;
+      fields.End_Date__c = end;
+      console.log(`Summit_Events__c ${event.Id} ("${eventName}") has a stale date window — refreshing Start_Date__c/End_Date__c alongside the status change.`);
+    }
+
+    await assertValidPicklistValues('Summit_Events__c', fields, accessToken);
+    await updateRecord('Summit_Events__c', event.Id, fields, accessToken);
+    console.log(`🔧 Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c set to "${fields.Event_Status__c}".`);
+  } catch (error: any) {
+    if (attempt < 2) {
+      console.log(`⚠️ setSummitEventStatusByName("${eventName}", "${status}") failed on attempt ${attempt} (${error?.message}) — retrying once.`);
+      await setSummitEventStatusByName(eventName, status, attempt + 1);
+      return;
+    }
+    throw error;
   }
-
-  const accessToken = await getSFAccessToken();
-  const [live] = await runSOQL(`SELECT Event_Status__c FROM Summit_Events__c WHERE Id = '${event.Id}'`, accessToken);
-  if (live?.Event_Status__c === status) {
-    console.log(`Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c already "${status}" — no-op.`);
-    return;
-  }
-
-  assertSelfHealAllowed(`set Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c to "${status}"`);
-
-  const fields: Record<string, any> = { Event_Status__c: status };
-  await assertValidPicklistValues('Summit_Events__c', fields, accessToken);
-  await updateRecord('Summit_Events__c', event.Id, fields, accessToken);
-  console.log(`🔧 Summit_Events__c ${event.Id} ("${eventName}") Event_Status__c set to "${fields.Event_Status__c}".`);
 }
 
 // Call after a spec's full validation sequence completes, so the event
@@ -592,6 +628,37 @@ export async function markSummitEventDraft(eventName: string | undefined): Promi
 // on ensureSummitEventReady's own Event_Status__c reconciliation.
 export async function reactivateSummitEvent(eventName: string | undefined): Promise<void> {
   await setSummitEventStatusByName(eventName, 'Active');
+}
+
+// Safety net independent of any individual spec's own afterAll: parks every
+// event the "Summit Registration" data sheet knows about back to Draft,
+// no-op'ing (via setSummitEventStatusByName's own already-Draft check) on
+// anything already parked. Meant to be run as its own one-off step (see
+// tests/_draftAllSummitEvents.spec.ts) after a test run ends — including a
+// run that was stopped mid-way or crashed before its own afterAll could fire,
+// which is exactly when a spec's own markSummitEventDraft call never gets a
+// chance to run. Tolerates one bad event without aborting the rest, since the
+// whole point is to clean up as much as possible even when something's wrong.
+export async function draftAllKnownSummitEvents(): Promise<{ eventName: string; error?: string }[]> {
+  const rows: any[] = getSummitRegistrationRows();
+  const uniqueNames = new Set<string>();
+  for (const row of rows) {
+    const name = row.EventName?.trim();
+    if (name) uniqueNames.add(name);
+  }
+  const eventNames = [...uniqueNames];
+
+  const results: { eventName: string; error?: string }[] = [];
+  for (const eventName of eventNames) {
+    try {
+      await markSummitEventDraft(eventName);
+      results.push({ eventName });
+    } catch (error: any) {
+      console.error(`❌ draftAllKnownSummitEvents: failed to draft "${eventName}": ${error?.message}`);
+      results.push({ eventName, error: error?.message || String(error) });
+    }
+  }
+  return results;
 }
 
 // Only these are real Summit_Events_Instance__c fields — the same row object
