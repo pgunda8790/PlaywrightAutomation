@@ -99,5 +99,15 @@ export default defineConfig({
         headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
       },
     },
+    {
+      name: 'msedge',
+      use: {
+        channel: 'msedge',
+        headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
+        launchOptions: {
+          args: commonArgs,
+        },
+      },
+    },
   ],
 });

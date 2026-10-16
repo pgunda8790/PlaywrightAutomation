@@ -310,7 +310,15 @@ const STAGE_REQUIRED_FIELDS: Record<string, { label: string; optionText: string 
 // transition in the UI before moving to the next one. Runs directly on the
 // record page createCase already left open - no need to go back out through
 // the list and reopen it.
-export async function advanceCaseThroughStatusPath(page: Page, caseNumber: string) {
+export async function advanceCaseThroughStatusPath(
+  page: Page,
+  caseNumber: string,
+  // Invoked right after each stage's status change is confirmed in the UI
+  // (before moving on to the next stage) - lets a caller (e.g. the Feed
+  // logging spec) check something stage-by-stage without duplicating this
+  // whole stage-advance/dialog-handling loop itself.
+  onStageConfirmed?: (stageName: string) => Promise<void>
+) {
   const casePage = new NewCasePage(page);
 
   await expect(casePage.caseDetailsStatusValue).toBeVisible({ timeout: 15000 });
@@ -388,6 +396,10 @@ export async function advanceCaseThroughStatusPath(page: Page, caseNumber: strin
           console.log(`Case status is updated to "${stageName}" as expected.`);
         }).toPass({ timeout: 45000 });
       });
+
+      if (onStageConfirmed) {
+        await onStageConfirmed(stageName);
+      }
     }
   });
 }

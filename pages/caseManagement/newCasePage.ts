@@ -10,21 +10,42 @@ export class NewCasePage {
   subjectInput: Locator;
   saveButton: Locator;
   toast: Locator;
+  validationError: Locator;
   pathStageLinks: Locator;
   pathActionButton: Locator;
   caseOwnerValue: Locator;
   caseDetailsStatusValue: Locator;
+  feedRegion: Locator;
+  refreshFeedButton: Locator;
+  feedItemCountStatus: Locator;
 
   constructor(private page: Page) {
     this.appLauncher = page.locator("//button[@title='App Launcher']");
     this.appSearch = page.locator("//input[contains(@placeholder,'Search apps and items')]");
     this.serviceConsoleAppLink = page.locator("//a[@data-label='Service Console']");
     this.casesTab = page.getByRole('link', { name: 'Cases', exact: true });
-    this.newButton = page.locator("a[title='New'], button[title='New']").first();
+    // Was a raw a[title='New']/button[title='New'] CSS selector - the Status
+    // Path's "New" stage tab-link also carries a literal title="New"
+    // attribute (confirmed live, 2026-10-16), and once a prior Case record's
+    // tab is left open in the same Console session (its Path staying mounted
+    // in the DOM, just hidden, behind the active tab), that stale link can
+    // sort before the real New-Case button and permanently win .first() -
+    // the button then times out waiting to become visible since the stale
+    // match never will. The Path tab-link's role is "option", not "button",
+    // so scoping to role=button excludes it with no ambiguity.
+    this.newButton = page.getByRole('button', { name: 'New', exact: true }).first();
     this.recordTypeNextButton = page.getByRole('button', { name: 'Next', exact: true });
     this.subjectInput = page.getByRole('textbox', { name: 'Subject', exact: true });
     this.saveButton = page.getByRole('button', { name: 'Save', exact: true });
     this.toast = page.locator('.slds-notify, .forceToastMessage');
+    // A failed Save (e.g. a validation rule rejecting the record) opens a "We
+    // hit a snag." modal dialog listing each error, instead of the success
+    // toast above - confirmed via a live run against a Financial Aid Case
+    // whose Type/Case Reason pair violates Enforce_Type_Reason_Map_FinAid
+    // (error shown: "Please select a Reason that is allowed for the chosen
+    // Case Type (Financial Aid)."). Matched by its fixed dialog title rather
+    // than the error text itself, since that text is rule-specific.
+    this.validationError = page.getByRole('dialog', { name: 'We hit a snag.' });
     // The Status path across the top of the record page: a "Path Options"
     // listbox with one role=option per stage (New/In Progress/On Hold/
     // Pending Resolution/Closed), left to right. A couple of those labels
@@ -57,6 +78,28 @@ export class NewCasePage {
     this.caseDetailsStatusValue = caseDetailsPanel
       .getByRole('listitem')
       .filter({ has: page.getByRole('button', { name: 'Edit Status' }) });
+
+    // The record page's Feed panel. Both an outer tabpanel and this inner
+    // panel share the accessible name "Feed" - scoping to role=region (not
+    // tabpanel) picks the inner one uniquely with no strict-mode collision.
+    // "All Updates" (one of several filter tabs alongside it - Call Logs,
+    // Text Posts, Status Changes) is selected by default on page load, which
+    // is all that's needed here since every Case-level post (creation,
+    // Status path changes) shows up under it.
+    this.feedRegion = page.getByRole('region', { name: 'Feed', exact: true });
+    // Two identically-labelled "Refresh this feed" buttons render in the
+    // panel (one above the filter tabs, one below the post list) - either
+    // does the same thing, so just take the first.
+    this.refreshFeedButton = this.feedRegion.getByRole('button', { name: 'Refresh this feed' }).first();
+    // A visually-hidden live region Salesforce keeps updated with the feed's
+    // total post count (e.g. "2 Chatter Feed Items") - confirmed via a live
+    // run's accessibility snapshot. Reading this is more reliable than
+    // waiting on the visible post list, which can still be mid-render for a
+    // post that was only just created. Matched by text, not role=status's
+    // accessible *name* - that text actually lives in a nested child element
+    // and the status role itself (nameFrom: author, no aria-label here) has
+    // no computed name of its own, so a name-based getByRole never matches.
+    this.feedItemCountStatus = this.feedRegion.getByText(/^\d+\s+Chatter Feed Items?$/);
   }
 
   // The New Case form now opens behind a record-type picker (Student
