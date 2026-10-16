@@ -69,6 +69,34 @@ function killProcessTree(pid) {
   });
 }
 
+// Best-effort graceful request, tried before the hard kill above. Node's
+// child.kill() offers no real signal delivery on Windows (SIGINT/SIGTERM
+// both just force-terminate immediately there), so this is the only lever
+// available: a non-forceful `taskkill` asks the process (and its child tree)
+// to close itself rather than being torn down mid-call, giving Playwright's
+// own SIGINT handling a chance to finish the current test's afterAll (which
+// is what actually parks the event back to Draft) before exiting. It often
+// simply fails for a plain console process with no window to close — that's
+// fine, the caller falls back to killProcessTree either way. This is NOT the
+// safety net that guarantees Draft — see draftAllSummitEvents in server.js
+// and draftAllKnownSummitEvents in summitEventSetupHelper.ts for that.
+function requestGracefulStop(pid) {
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(pid), '/t']).on('close', () => resolve());
+    } else {
+      try {
+        process.kill(pid, 'SIGINT');
+      } catch {
+        // already exited
+      }
+      resolve();
+    }
+  });
+}
+
+const GRACEFUL_STOP_GRACE_MS = 15_000;
+
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
@@ -218,10 +246,23 @@ app.post('/api/stop', async (req, res) => {
   if (runState.status !== 'running' || !currentChild) {
     return res.status(409).json({ error: 'No test run is currently in progress.' });
   }
+  const child = currentChild;
   stopRequested = true;
-  appendLog('--- Stop requested by user — terminating test run ---');
-  await killProcessTree(currentChild.pid);
+  appendLog('--- Stop requested by user — asking the run to shut down gracefully ---');
   res.json({ stopping: true });
+
+  // Respond immediately; the actual termination (graceful, then forceful if
+  // needed) happens in the background. The eventual exit still flows through
+  // the normal child.on('close', ...) handler in /api/run, which always runs
+  // the Summit draft-everything safety net regardless of how this ends.
+  let exited = false;
+  child.once('exit', () => { exited = true; });
+  await requestGracefulStop(child.pid);
+  await new Promise((resolve) => setTimeout(resolve, GRACEFUL_STOP_GRACE_MS));
+  if (!exited) {
+    appendLog('--- Graceful shutdown did not finish in time — forcing termination ---');
+    await killProcessTree(child.pid);
+  }
 });
 
 app.get('/api/stream', (req, res) => {
@@ -318,6 +359,33 @@ async function preserveAllureHistory() {
   if (fs.existsSync(prevHistory)) {
     await fsp.cp(prevHistory, nextHistory, { recursive: true });
   }
+}
+
+// Safety net so Summit events never get left Active in the org after a run —
+// whether the run finished with failures, or was stopped/crashed before the
+// spec's own afterAll (which normally parks its event back to Draft) got a
+// chance to run. Runs as its own tiny `playwright test` invocation (same
+// pattern as any other spec) rather than duplicating the Salesforce calls
+// here, so it reuses the exact same self-heal/env-gating logic. Best-effort:
+// logged, never allowed to fail the overall run or block the report.
+function draftAllSummitEvents(env) {
+  return new Promise((resolve) => {
+    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+    const args = ['playwright', 'test', 'tests/_draftAllSummitEvents.spec.ts', '--project=chromium'];
+    const child = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, TEST_ENV: env || 'ueptest' } });
+    const feed = makeLineFeeder(appendLog);
+    child.stdout.on('data', feed);
+    child.stderr.on('data', feed);
+    child.on('error', (err) => {
+      appendLog(`Could not run the Summit draft-everything safety net: ${err.message}`);
+      resolve();
+    });
+    child.on('close', (code) => {
+      feed.flush();
+      if (code !== 0) appendLog(`Summit draft-everything safety net exited with code ${code} — check the log above for which event(s) failed.`);
+      resolve();
+    });
+  });
 }
 
 function runAllureGenerate(outDir) {
@@ -482,6 +550,15 @@ app.post('/api/run', async (req, res) => {
     const wasStopped = stopRequested;
     feedOut.flush();
     feedErr.flush();
+
+    // Run regardless of exitCode/stoppedByUser — a stopped or crashed run is
+    // exactly the case where the spec's own afterAll never got to flip its
+    // event back to Draft, so this can't be skipped just because the run
+    // "failed" or was cut short.
+    if (resolved.some((f) => f.startsWith('tests/summitEvents/'))) {
+      appendLog('--- Parking every known Summit event back to Draft (safety net) ---');
+      await draftAllSummitEvents(env);
+    }
 
     let finalSteps = runState.stepOrder.map((k) => runState.stepsByKey[k]);
     try {
