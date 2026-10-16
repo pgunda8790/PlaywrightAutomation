@@ -9,7 +9,7 @@
     "LoginURL": "https://test.salesforce.com/",
     "orgURL": "https://bostonuniversity-b--ueptest.sandbox.my.salesforce-setup.com",
     "MY_BU_PORTAL": "https://bostonuniversity-b--ueptest.sandbox.my.site.com/MyBU/s/",
-    "summitEventUrl":"https://bostonuniversity-b--ueptest.sandbox.my.site.com/alumni"
+    "summitEventUrl":"https://bostonuniversity-b--ueptest.sandbox.my.site.com/engage/"
   },
   "spdevint": {
     "LoginURL": "https://bostonuniversity-b--spdevint.sandbox.my.salesforce.com",
@@ -22,5 +22,11 @@
     "orgURL": "https://bostonuniversity-b--uepdevint.sandbox.my.salesforce-setup.com",
     "MY_BU_PORTAL": "https://bostonuniversity-b--uepdevint.sandbox.my.site.com/MyBU/s/",
     "summitEventUrl":"https://bostonuniversity-b--spdevint.sandbox.my.site.com/s/eventshome"
+  },
+  "apstage": {
+    "LoginURL": "https://test.salesforce.com/",
+    "orgURL": "https://bu--apstage.sandbox.lightning.force.com/",
+    "MY_BU_PORTAL": "",
+    "summitEventUrl": ""
   }
 }

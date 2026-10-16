@@ -15,6 +15,10 @@ export class summitRegistrationPage
   firstName:Locator;
   lastName:Locator;
   email:Locator;
+  phone:Locator;
+  yourInformationStepActive:Locator;
+  ticketsStepActive:Locator;
+  completeRegistrationButton:Locator;
   dropdownButton:Locator;
   groupDiscussion:Locator;
   nextButton:Locator;
@@ -53,6 +57,7 @@ export class summitRegistrationPage
   emailError: Locator;
   otherDonation: Locator;
   customDonationInput: Locator;
+  donationStepActive: Locator;
   cardNumberError: Locator;
   expiryDateError: Locator;
   cvcError: Locator;
@@ -95,9 +100,9 @@ export class summitRegistrationPage
     // below for the new 2-click path (card -> "More Info" -> detail page ->
     // "Register") the 2026-09 /s/eventshome redesign now requires.
     this.registerButton =this.eventCard.locator("//a[contains(text(),'Register')]");
-    // Card's CTA now reads "More Info" and lands on /alumni/event-detail,
+    // Card's CTA now reads "More Info" and lands on /engage/events/detail,
     // which has its own separate "Register" button (below) that leads to the
-    // actual registration form (/alumni/event-registration). Matched by class,
+    // actual registration form (/engage/events/register). Matched by class,
     // not the button's text, since the class name is the stable part here.
     this.moreInfoLink=this.eventCard.locator("//a[@class='summit-events-register-btn']");
     this.detailPageRegisterButton=page.locator("//a[normalize-space()='Register']");
@@ -108,6 +113,27 @@ export class summitRegistrationPage
     this.firstName=page.locator("//label[text()='First Name']/following-sibling::div//input");
     this.lastName=page.locator("//label[text()='Last Name']/following-sibling::div//input");
     this.email=page.locator("//label[text()='Email']/following-sibling::div//input");
+    // As of the 2026-10 wizard redesign, "Your Information" requires a phone
+    // number to advance. The input has no stable name/label/placeholder/
+    // aria-label attribute — type='tel' is the only thing that uniquely
+    // identifies it (confirmed live: exactly 1 per registration form).
+    this.phone=page.locator("input[type='tel']");
+    // Same se-step/se-step_active/se-step-label pattern as appointmentStep/
+    // guestStep below. "Your Information" is always the first step, which
+    // carries an extra se-step_first class alongside se-step_active
+    // (confirmed live) — contains() rather than an exact class match handles
+    // that. Used to confirm we've actually left "Your Information" before
+    // acting on whatever step comes next, since that varies by event type.
+    this.yourInformationStepActive=page.locator("//span[@class='se-step-label' and text()='Your Information']/ancestor::li[contains(@class,'se-step_active')]");
+    // Same pattern — used to confirm we're actually on the new standalone
+    // "Tickets" step before clicking through it. Where Tickets falls varies
+    // by event type (confirmed live: right after "Your Information" for a
+    // plain event, but after "Guests" for a guest-enabled event), so this is
+    // checked explicitly rather than assumed to always be step 2.
+    this.ticketsStepActive=page.locator("//span[@class='se-step-label' and text()='Tickets']/ancestor::li[contains(@class,'se-step_active')]");
+    // Review step's final submit button reads "Complete registration", not
+    // "Next" — nextButton (text='Next') doesn't match it.
+    this.completeRegistrationButton=page.locator("//button[normalize-space()='Complete registration']");
     this.dropdownButton=page.locator("//label[text()='What is your preferred networking format?']/parent::span//following-sibling::div//button");
     this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
     this.nextButton=page.locator("//button[text()='Next']");
@@ -162,7 +188,15 @@ export class summitRegistrationPage
     this.additionalFee=page.locator("//span[normalize-space()='Additional Fee']");
     this.eventCostValue =page.locator("//span[normalize-space()='Event Cost']/following-sibling::span[@class='se-fee-amount']");
     this.additionalFeeCost=page.locator("//span[normalize-space()='Additional Fee']/following-sibling::span[@class='se-fee-amount']");
-    this.donationCommunity = page.locator("//p[contains(normalize-space(),'Donation for Community')]");
+    // As of the 2026-10 wizard redesign, Donation is its own standalone step
+    // (see donationStepActive below) instead of living inline on the
+    // attendee-info page. The collapsed step shows only a "No thank you"
+    // button — clicking it is what reveals the "Donation for Community
+    // Support Initiatives" card with the $0/$10/$20/$30/Other amount buttons
+    // (confirmed live on ueptest 2026-10-14). Kept as donationCommunity
+    // (rather than renamed) since every other donation-enabled spec still
+    // calls register.donationCommunity.click() to reveal the picker.
+    this.donationCommunity = page.locator("//button[normalize-space()='No thank you']");
     this.donationDropdown= page.getByRole('combobox', { name: 'Donation Fund' });
     // "Donation Fund" only renders as an interactive combobox (donationDropdown
     // above) when an event has 2+ allocations to choose between (e.g. "All
@@ -182,12 +216,30 @@ export class summitRegistrationPage
     this.donationAmount=page.locator(`//button[contains(@class,'se-btn se-donation-amt')and text()='$${registerData.donationFeeToAdd}']`);
     this.otherDonation=page.locator("//button[normalize-space(text())='Other']");
     this.customDonationInput=page.locator("//label[normalize-space()='Donation Amount']/following-sibling::div/input");
+    // Same se-step/se-step_active pattern as ticketsStepActive/appointmentStep
+    // — confirmed live 2026-10-14 that Donation is now its own standalone
+    // wizard step (Your Information -> Tickets -> Donation -> Billing ->
+    // Review -> Confirmation) rather than living inline on the attendee page.
+    this.donationStepActive=page.locator("//span[@class='se-step-label' and text()='Donation']/ancestor::li[contains(@class,'se-step_active')]");
 
    //Payment Locators
-    this.paymentStep=page.locator("//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']");
+    // Confirmed live 2026-10-14: the wizard step formerly labeled "Payment" is
+    // now labeled "Billing" (still the same step — card entry, same
+    // "Payment Due" heading/fee breakdown below). Matches either label so
+    // this keeps working regardless of which the current env renders.
+    // contains(@class,...) rather than an exact match for the same reason as
+    // ticketsStepActive/appointmentStep — se-step_first/other modifier
+    // classes can ride along on an active step's <li>.
+    this.paymentStep=page.locator("//span[text()='Payment' or text()='Billing']/ancestor::li[contains(@class,'se-step_active')]");
     this.paymentDue=page.locator("//h2[normalize-space()='Payment Due']");
-    this.paymentEventFee=page.locator("//span[text()='Event Fee']/following-sibling::span");
-    this.paymentAdditionalEventFee=page.locator("//span[text()='Additional Event Fee']/following-sibling::span");
+    // As of the 2026-10 wizard redesign, each fee line now reads
+    // "Event Fee — <Registrant Name>" / "Additional Event Fee — <Registrant
+    // Name>" instead of the bare label — starts-with (rather than an exact
+    // match) absorbs that suffix while still telling the two labels apart
+    // from each other (an "Additional Event Fee" line also contains the
+    // substring "Event Fee", so a plain contains() would wrongly match both).
+    this.paymentEventFee=page.locator("//span[starts-with(normalize-space(text()),'Event Fee')]/following-sibling::span");
+    this.paymentAdditionalEventFee=page.locator("//span[starts-with(normalize-space(text()),'Additional Event Fee')]/following-sibling::span");
     this.paymentoptionalDonation=page.locator("//span[text()='Optional Donation']/following-sibling::span");
     this.paymenttotal=page.locator("//span[contains(text(),'Total')]/following-sibling::span");
     this.cardNumber=frame.locator("//input[@id='payment-numberInput']");

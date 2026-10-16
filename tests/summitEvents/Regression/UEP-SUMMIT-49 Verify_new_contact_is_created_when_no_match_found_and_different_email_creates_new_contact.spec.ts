@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, checkPersonAccountExists, findMatchingPersonAccount, deletePersonAccountById, verifyPersonAccountCreatedOrTagged, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, makeUniqueEmail, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, checkPersonAccountExists, findMatchingPersonAccount, deletePersonAccountById, verifyPersonAccountCreatedOrTagged, verifyNoDuplicatePersonAccountsForEmail, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, verifyRegistration, getSummitRegistrationRows, makeUniqueEmail, verifyEventMetadataAssociatedWithContact, verifyCreatedAuditFields } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -23,6 +23,10 @@ const secondRegisterData = baseRegisterData
     : baseRegisterData;
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(baseRegisterData?.EventName);
+    });
 
     test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
         await ensureSummitEventReady(baseRegisterData?.EventName);
@@ -54,6 +58,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(baseRegisterData.FirstName));
             await register.lastName.fill(String(baseRegisterData.LastName));
             await register.email.fill(String(baseRegisterData.Email));
+            await completeYourInformationStep(register, baseRegisterData);
             await register.donationAmount.click();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, baseRegisterData);
@@ -106,6 +111,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.firstName.fill(String(secondRegisterData.FirstName));
             await register.lastName.fill(String(secondRegisterData.LastName));
             await register.email.fill(String(secondRegisterData.Email));
+            await completeYourInformationStep(register, secondRegisterData);
             await register.donationAmount.click();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, secondRegisterData);
@@ -164,8 +170,6 @@ test.describe('Summit Event Registration for various types', () => {
             await deletePersonAccountById(secondAccountId, `UEP-SUMMIT-49 second registration (${secondRegisterData?.Email})`);
 
         });
-
-        await markSummitEventDraft(baseRegisterData?.EventName);
 
     });
 });

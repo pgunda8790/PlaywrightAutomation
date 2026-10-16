@@ -160,9 +160,9 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 // register.registerButton.click(). As of the 2026-09 /s/eventshome redesign,
 // clicking straight into the registration form from the events list card no
 // longer works — the card's CTA now reads "More Info" and only opens a
-// per-instance detail page (/alumni/event-detail), which has its own
+// per-instance detail page (/engage/events/detail), which has its own
 // separate "Register" button that's what actually opens the registration
-// form (/alumni/event-registration, where firstName/lastName/email live).
+// form (/engage/events/register, where firstName/lastName/email live).
 export async function openRegistrationForm(page: Page, register: summitRegistrationPage) {
   await register.moreInfoLink.click();
   // The More Info -> detail page transition is a client-side SPA route
@@ -173,7 +173,7 @@ export async function openRegistrationForm(page: Page, register: summitRegistrat
   // while the events LIST is still showing — its own "Register"-labeled
   // cards then match instead of the single detail-page button, causing an
   // intermittent strict-mode "resolved to N elements" violation.
-  await page.waitForURL('**/alumni/event-detail**');
+  await page.waitForURL('**/engage/events/detail**');
   // waitForURL alone isn't enough — Salesforce updates the address bar via
   // pushState the instant the link is clicked, before the old events-LIST
   // page is actually torn down and the real single-event detail page mounts.
@@ -192,6 +192,43 @@ export async function openRegistrationForm(page: Page, register: summitRegistrat
   }).toPass({ timeout: 15000, intervals: [500] });
   await register.detailPageRegisterButton.click();
   await page.waitForLoadState('domcontentloaded');
+}
+
+// Run right after filling firstName/lastName/email, before any event-type-
+// specific step (Donation/Guests/Appointments/Payment/...). As of the 2026-10
+// wizard redesign, "Your Information" silently refuses to advance without a
+// phone number — no visible error, clicking Next just re-saves the same step
+// forever. This part is universal (every event type requires it), so it's
+// handled here once rather than in each spec.
+//
+// Deliberately does NOT also try to click past the new standalone "Tickets"
+// step — confirmed live that where Tickets falls varies by event type (right
+// after "Your Information" for a plain event, but after "Guests" for a
+// guest-enabled event, confirmed live on "Guest Event Automation" 2026-10-09).
+// Use passTicketsStep() once "Tickets" is actually the active step for a
+// given spec's flow.
+export async function completeYourInformationStep(register: summitRegistrationPage, registerData: any) {
+  // Confirmed live 2026-10-14 on "Paid Event and Donation_Automation": not
+  // every event's "Your Information" step collects a phone number — probe
+  // before filling instead of an unbounded fill() that hangs when it's absent.
+  const phoneVisible = await register.phone.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
+  if (phoneVisible) {
+    await register.phone.fill(String(registerData.Phone));
+  }
+  await register.nextButton.click();
+  await register.yourInformationStepActive.waitFor({ state: 'hidden', timeout: 15000 });
+}
+
+// Click through the standalone "Tickets" step (2026-10 wizard redesign) —
+// it has nothing to fill, just an informational "no charge"/ticket-count
+// message and a "Next" button. Call this once "Tickets" is confirmed to be
+// the active step in a given spec's flow; its position isn't fixed (see
+// completeYourInformationStep above), so don't call this blindly right after
+// that function for every event type.
+export async function passTicketsStep(register: summitRegistrationPage) {
+  await register.ticketsStepActive.waitFor({ state: 'visible', timeout: 15000 });
+  await register.nextButton.click();
+  await register.ticketsStepActive.waitFor({ state: 'hidden', timeout: 15000 });
 }
 
 // Run BEFORE filling out the registration form — reusing a static test email across
@@ -1566,18 +1603,33 @@ export async function cancelRegistration(page:Page,registerData:any)
 }
 
 export async function clickPayButtonWithRetry(page: Page, register: summitRegistrationPage, attempts = 3) {
+  // 2026-10 wizard redesign: Billing's card entry no longer ends in its own
+  // "Pay $..." button — it now requires "Continue to Review" first, landing
+  // on a separate Review step where Pay actually lives (confirmed live
+  // 2026-10-14). Guarded rather than assumed, in case an env/flow still shows
+  // the old single-step Billing-is-Payment layout.
+  const continueToReview = page.locator("//button[normalize-space()='Continue to Review']");
+  if (await continueToReview.isVisible().catch(() => false)) {
+    await continueToReview.click();
+    await page.waitForTimeout(1000);
+  }
+
   await expect(register.payButton, 'Pay button never became enabled').toBeEnabled({ timeout: 15000 });
 
-  // Stripe's payment element auto-defaults the billing Country from the
-  // runner's network geolocation, not from the test card itself — confirmed
-  // via a CI failure (2026-09-30): local runs auto-select India (no ZIP
-  // required), CI runs auto-select United States (ZIP required), so the same
-  // test code silently exercises two different billing-address paths
-  // depending on where it executes. Pin it to United States explicitly —
-  // matching the test card (4242...) — so the flow is deterministic
-  // everywhere, then always fill the ZIP that selection requires.
-  await register.billingCountry.selectOption({ label: 'United States' });
-  await register.postalCode.fill('02215');
+  // Stripe's old Card Element rendered its own billing Country/ZIP selects
+  // inside the card iframe, auto-defaulting Country from the runner's network
+  // geolocation rather than the test card itself — confirmed via a CI failure
+  // (2026-09-30): local runs auto-select India (no ZIP required), CI runs
+  // auto-select United States (ZIP required). Pinning it to United States
+  // (matching the test card, 4242...) kept that deterministic everywhere.
+  // The new unified Payment Element (2026-10 wizard redesign) doesn't render
+  // either field at all (confirmed live 2026-10-14: zero matches) — only act
+  // on them if they're actually there, for whichever env/flow still shows the
+  // old Card Element.
+  if (await register.billingCountry.isVisible().catch(() => false)) {
+    await register.billingCountry.selectOption({ label: 'United States' });
+    await register.postalCode.fill('02215');
+  }
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     await register.payButton.click();

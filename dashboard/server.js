@@ -14,6 +14,12 @@ const LATEST_REPORT_DIR = path.join(REPORTS_DIR, 'allure-report');
 const PROJECTS = ['chromium', 'firefox', 'webkit'];
 const PORT = process.env.DASHBOARD_PORT || 5175;
 
+// A run selection resolving to more tests than this needs an explicit
+// confirmation (both in /api/run and the live preview the UI shows before
+// that) - guards against someone kicking off an hours-long run because a
+// data sheet still has old execute=yes rows left on from a prior session.
+const CONFIRM_THRESHOLD = 15;
+
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -182,6 +188,32 @@ app.get('/api/history', (req, res) => {
   res.json(history);
 });
 
+app.post('/api/preview', async (req, res) => {
+  const { files, project, env } = req.body || {};
+  if (!Array.isArray(files) || files.length === 0) {
+    return res.status(400).json({ error: 'files must be a non-empty array' });
+  }
+
+  const resolved = [];
+  for (const f of files) {
+    const full = resolveTestFile(f);
+    if (!full) return res.status(400).json({ error: `Invalid test path: ${f}` });
+    resolved.push(toPosix(path.relative(ROOT, full)));
+  }
+
+  try {
+    const count = await countSelectionTests(resolved, project, env);
+    const avgMs = estimateAvgDurationMs();
+    res.json({
+      count,
+      confirmThreshold: CONFIRM_THRESHOLD,
+      estimatedTotalMs: avgMs != null ? Math.round(avgMs * count) : null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/stop', async (req, res) => {
   if (runState.status !== 'running' || !currentChild) {
     return res.status(409).json({ error: 'No test run is currently in progress.' });
@@ -210,6 +242,56 @@ app.get('/api/stream', (req, res) => {
     scheduleShutdownIfIdle();
   });
 });
+
+// Runs `playwright test --list` for a resolved selection (same files/project/env
+// a real run would use) to find out how many tests it would actually execute,
+// without touching Salesforce. dotenv (v17+) writes its own "injected env ..."
+// tip lines to stdout ahead of the JSON reporter's single JSON blob - those
+// lines start with "◇", so they're filtered out before parsing rather than
+// assuming the JSON starts at the first "{" in the output (a stray "{" can
+// show up inside dotenv's own tip text).
+function countSelectionTests(resolvedFiles, project, env) {
+  return new Promise((resolve, reject) => {
+    const args = ['playwright', 'test', '--list', '--reporter=json', ...resolvedFiles];
+    if (project) args.push('--project', project);
+    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+    const child = spawn(cmd, args, {
+      cwd: ROOT,
+      env: { ...process.env, TEST_ENV: env || 'ueptest' },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', () => {
+      const jsonText = stdout.split(/\r?\n/).filter((l) => !l.trimStart().startsWith('◇')).join('\n');
+      try {
+        const data = JSON.parse(jsonText);
+        const stats = data.stats || {};
+        const count = (stats.expected || 0) + (stats.skipped || 0) + (stats.unexpected || 0) + (stats.flaky || 0);
+        resolve(count);
+      } catch (err) {
+        reject(new Error(`Could not read back the test count (${err.message}).${stderr ? ` stderr: ${stderr.slice(0, 300)}` : ''}`));
+      }
+    });
+  });
+}
+
+// Rough per-test duration estimate from this dashboard's own run history, so
+// the preview can say "~X" instead of just a bare count. Deliberately coarse
+// (one global average across whatever's in history) - good enough to flag
+// "this is a multi-hour run", not meant to be a precise forecast.
+function estimateAvgDurationMs() {
+  const durations = [];
+  for (const entry of history) {
+    for (const step of entry.steps || []) {
+      if (typeof step.durationMs === 'number' && step.status !== 'skipped') durations.push(step.durationMs);
+    }
+  }
+  if (!durations.length) return null;
+  return durations.reduce((a, b) => a + b, 0) / durations.length;
+}
 
 function resolveTestFile(relPath) {
   const full = path.resolve(ROOT, relPath);
@@ -310,7 +392,7 @@ app.post('/api/run', async (req, res) => {
     return res.status(409).json({ error: 'A run is already in progress. Wait for it to finish before starting another.' });
   }
 
-  const { files, project, env, headed } = req.body || {};
+  const { files, project, env, headed, confirmed } = req.body || {};
   if (!Array.isArray(files) || files.length === 0) {
     return res.status(400).json({ error: 'files must be a non-empty array' });
   }
@@ -331,6 +413,25 @@ app.post('/api/run', async (req, res) => {
   }
   if (project && !PROJECTS.includes(project)) {
     return res.status(400).json({ error: `Unknown project: ${project}` });
+  }
+
+  // Re-derive the count server-side rather than trusting whatever the UI's
+  // last preview call showed - the data sheet's execute column (or the env
+  // filter) could have changed between that preview and this click.
+  let count;
+  try {
+    count = await countSelectionTests(resolved, project, env);
+  } catch (err) {
+    return res.status(500).json({ error: `Could not determine how many scenarios this selection would run: ${err.message}` });
+  }
+  if (count > CONFIRM_THRESHOLD && !confirmed) {
+    const avgMs = estimateAvgDurationMs();
+    return res.status(409).json({
+      requiresConfirmation: true,
+      count,
+      confirmThreshold: CONFIRM_THRESHOLD,
+      estimatedTotalMs: avgMs != null ? Math.round(avgMs * count) : null,
+    });
   }
 
   const startedAt = new Date().toISOString().replace(/[:.]/g, '-');

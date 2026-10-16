@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
@@ -13,6 +13,10 @@ const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEventWit
 const flow = createFlowState('summitFreeWithDonationFlowState.json');
 
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('[UEP-SUMMIT-01] Summit Event needs to  created', async () => {
         flow.resetState();
@@ -43,6 +47,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
            // await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
             await register.donationAmount.click();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, registerData);
@@ -50,7 +55,6 @@ test.describe('Summit Event Registration for various types', () => {
         });
 
         await test.step('Fill the card details', async () => {
-
 
             await page.mouse.wheel(0, 300); // scrolls down 300px
             await register.cardNumber.scrollIntoViewIfNeeded();
@@ -142,8 +146,6 @@ test.describe('Summit Event Registration for various types', () => {
                 expect(isRegistered, 'Registration verification failed').toBe(false);
 
             });
-
-            await markSummitEventDraft(registerData?.EventName);
 
         });
 

@@ -9,6 +9,9 @@ blob-report/
 playwright/.cache/
 playwright/.auth/
 reports/state.json
+# Excel lock files
+~$*.xlsx
+
 # Environment files
 .env
 tests/.env
@@ -23,3 +26,6 @@ server.crt
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# QA Agent (local tool/training material, not part of the test suite)
+/QA Agent/

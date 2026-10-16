@@ -10,6 +10,7 @@ const TARGET_ENV = (process.env.TEST_ENV || 'ueptest') as EnvName;
 //sptest
 //ueptest
 //uepdevint
+//apstage
 const envConfig = environments[TARGET_ENV];
 
 if (!envConfig) {
@@ -96,6 +97,16 @@ export default defineConfig({
       name: 'webkit',
       use: {
         headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
+      },
+    },
+    {
+      name: 'msedge',
+      use: {
+        channel: 'msedge',
+        headless: isHeadless,                          // ✅ headless in CI, headed locally (or PW_HEADLESS override)
+        launchOptions: {
+          args: commonArgs,
+        },
       },
     },
   ],

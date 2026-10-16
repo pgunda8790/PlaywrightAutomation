@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, cancelRegistration, checkPersonAccountExists, findMatchingPersonAccount, clickRequiredEvent, verifyPersonAccountCreatedOrTagged, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
@@ -21,6 +21,10 @@ const flow = createFlowState('summitDuplicateRegistrationFlowState.json');
 // Person Account the first one created (findMatchingPersonAccount / Rule 2 -
 // exact Email+First+Last), not a new Unverified one.
 test.describe('Summit Event Registration for various types', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         flow.resetState();
@@ -51,6 +55,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
            // await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
             await expect(register.appointmentStepNonActive).not.toBeVisible();
             await register.donationAmount.click();
             await register.nextButton.click();
@@ -83,6 +88,7 @@ test.describe('Summit Event Registration for various types', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
            // await selectNetworkingFormat(page, register);
+            await completeYourInformationStep(register, registerData);
             await register.donationAmount.click();
             await register.nextButton.click();
 
@@ -148,8 +154,6 @@ test.describe('Summit Event Registration for various types', () => {
                 await page.waitForLoadState('domcontentloaded');
                 await cancelRegistration(page,registerData);
             });
-
-            await markSummitEventDraft(registerData?.EventName);
 
         });
 

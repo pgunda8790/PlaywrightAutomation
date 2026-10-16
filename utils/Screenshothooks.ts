@@ -500,9 +500,11 @@ function patchLocatorMethodsOnce(page: Page): void {
   if (typeof originalExpect === 'function') {
     proto._expect = async function (
       this: Locator,
-      expression: string,
-      options: { isNot?: boolean; [k: string]: unknown },
+      expressionArg: unknown,
+      optionsArg: unknown,
     ) {
+      const expression = expressionArg as string;
+      const options = optionsArg as { isNot?: boolean; [k: string]: unknown };
       const friendly = await describeElement(this);
       const phrase = humanizeExpectExpression(expression);
       const label = `Verified '${friendly}' ${options?.isNot ? negatePhrase(phrase) : phrase}`;

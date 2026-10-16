@@ -30,6 +30,18 @@ const categoryScenarios = [
 
 test.describe('Summit Events Filter Bar', () => {
 
+    // Guaranteed to run once after every test in this file regardless of
+    // pass/fail — an inline call at the end of a test never runs if an
+    // earlier step in that same test throws, which is why events were
+    // previously found still Active after a run with a failure partway
+    // through. Drafts every event this file touches (all of
+    // categoryScenarios), not just whichever one the old-UI test used.
+    test.afterAll(async () => {
+        for (const { eventData } of categoryScenarios) {
+            await markSummitEventDraft(eventData?.EventName);
+        }
+    });
+
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         for (const { eventData } of categoryScenarios) {
             await ensureSummitEventReady(eventData?.EventName);
@@ -68,8 +80,6 @@ test.describe('Summit Events Filter Bar', () => {
             await expect(alumniRegister.eventCard).toBeVisible();
             await expect(freeEventRegister.eventCard).not.toBeVisible();
         });
-
-        await markSummitEventDraft(alumniEventData.EventName);
 
     });
 
@@ -118,8 +128,6 @@ test.describe('Summit Events Filter Bar', () => {
                     await expect(otherRegisters[i].eventCard, `${otherScenarios[i].eventData?.EventName} not visible after clearing the Category filter`).toBeVisible();
                 }
             });
-
-            await markSummitEventDraft(eventData?.EventName);
 
         });
     }

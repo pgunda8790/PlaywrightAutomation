@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, verifyRegistration, appointmentSelection, addGuests, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, checkPersonAccountExists, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, verifyRegistration, appointmentSelection, addGuests, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, checkPersonAccountExists, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -11,6 +11,10 @@ const registerData = testDataRows.find(row => row.Type === 'PaidAndDonationEvent
 const flow = createFlowState('summitStripeTransactionFlowState.json');
 
 test.describe('Summit Event Registration', () => {
+
+    test.afterAll(async () => {
+        await markSummitEventDraft(registerData?.EventName);
+    });
 
     test('UEP-SUMMIT-01 Summit Event needs to  created', async () => {
         const eventId = await ensureSummitEventReady(registerData?.EventName);
@@ -38,6 +42,7 @@ test.describe('Summit Event Registration', () => {
             await register.firstName.fill(registerData.FirstName);
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
+            await completeYourInformationStep(register, registerData);
 
         });
 
@@ -111,8 +116,6 @@ test.describe('Summit Event Registration', () => {
         });
 
         flow.markPassed('test1');
-
-        await markSummitEventDraft(registerData?.EventName);
 
     });
 
