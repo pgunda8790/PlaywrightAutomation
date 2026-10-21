@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, verifyRegistration,cancelRegistration,clickRequiredEvent,appointmentSelection,addGuests,selectGuestCount,verifyPersonAccountCreatedOrTagged,checkPersonAccountExists, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows} from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF} from '../../../pages/summitEvents/summitEventPage';
@@ -50,6 +50,13 @@ test.describe('Summit Event Registration', () => {
             await register.email.fill(registerData.Email);
             //await selectNetworkingFormat(page, register);
             await completeYourInformationStep(register, registerData);
+
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 
@@ -104,7 +111,6 @@ test.describe('Summit Event Registration', () => {
             expect(totalCost.trim()).toBe(`$${registerData.totalDue}`);
             await page.mouse.wheel(0, 300); // scrolls down 300px
             await register.cardNumber.scrollIntoViewIfNeeded();
-            await register.payButton.scrollIntoViewIfNeeded();
             await register.cardNumber.click();
             await register.cardNumber.fill(registerData.cardNumber);
             await register.expiryDate.fill(registerData.expiryDate);
@@ -285,6 +291,13 @@ test.describe('Summit Event Registration', () => {
             await register.email.fill(registerData.Email);
             //await selectNetworkingFormat(page, register);
             await completeYourInformationStep(register, registerData);
+
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 

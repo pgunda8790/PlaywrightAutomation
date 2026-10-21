@@ -83,7 +83,13 @@ export class summitRegistrationPage
  
   constructor(private page: Page,registerData:any) {
 
-    const frame = page.frameLocator("//iframe[@title='Secure payment input frame']");
+    // Stripe's Payment Element can mount a second iframe sharing this exact
+    // title — an aria-hidden ACH bank-search-results frame — alongside the
+    // real, visible card-entry frame. Both match the bare title, so excluding
+    // the hidden one keeps this a single-element locator (confirmed live
+    // 2026-10-17: a bare title match intermittently resolved to 2 elements,
+    // breaking cardNumber/expiryDate/cvc with a strict-mode violation).
+    const frame = page.frameLocator("//iframe[@title='Secure payment input frame' and not(@aria-hidden='true')]");
 
     
 
@@ -143,7 +149,6 @@ export class summitRegistrationPage
     this.lastNameError = page.locator("//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']")
     this.emailError = page.locator("//div[span[text()='Email'] and normalize-space(text())='Complete this field.']")
     this.registrationExsistsError=page.locator(`//p[contains(normalize-space(),"It appears you've already registered for this event")]`);
-    this.paymentDeclinedError=page.locator("//*[normalize-space(text())='Your card has been declined.']");
     this.cardExpiredBannerError=page.locator("//*[@role='alert']//p[contains(normalize-space(),'expiration') and contains(normalize-space(),'past')]");
     this.previousMonthButton=page.locator("//button[@aria-label='Previous month']");
     this.nextMonthButton=page.locator("//button[@aria-label='Next month']");
@@ -251,7 +256,15 @@ export class summitRegistrationPage
     this.cardNumberError=frame.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
     this.expiryDateError=frame.locator("//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']");
     this.cvcError=frame.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
-    this.paymentDeclinedError=page.locator("//p[contains(normalize-space(),'Your card has been declined.')]");
+    // Confirmed live 2026-10-17: the exact sentence this used to match no
+    // longer renders (likely changed by the same Billing/Review redesign as
+    // "Continue to Review" — see clickPayButtonWithRetry's own comment) — the
+    // user watched a real decline show a banner at the top of the page.
+    // Scoped to the same role="alert" container as cardExpiredBannerError
+    // (Stripe's shared error-banner pattern) and matched case-insensitively on
+    // "declin" so wording drift (declined/decline/Declined) doesn't break it
+    // again.
+    this.paymentDeclinedError=page.locator("//*[@role='alert']//p[contains(translate(normalize-space(),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'declin')]");
 
 
 
