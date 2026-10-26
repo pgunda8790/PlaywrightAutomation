@@ -1,166 +1,238 @@
 {
   "createdCases": [
     {
-      "caseNumber": "00002918",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lg27GYAQ/view",
+      "caseNumber": "00001631",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAIPpYAO/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Inquiry",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001632",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mABg6YAG/view",
       "recordType": "Financial Aid",
       "type": "Financial Aid Inquiry",
       "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
     },
     {
-      "caseNumber": "00002919",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgQcYYAU/view",
+      "caseNumber": "00001633",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mA6LUYA0/view",
       "recordType": "Financial Aid",
       "type": "Financial Aid Inquiry",
+      "caseReason": "Missing Materials",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001634",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mA6lKYAS/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Status Update",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001635",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAIxhYAG/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Appeal",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001636",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAJ7NYAW/view",
+      "recordType": "Financial Aid",
+      "type": "Scholarships",
+      "caseReason": "Status Update",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001637",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mA1dZYAS/view",
+      "recordType": "Financial Aid",
+      "type": "Scholarships",
       "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
     },
     {
-      "caseNumber": "00002920",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lfub6YAA/view",
+      "caseNumber": "00001638",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAJQjYAO/view",
       "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
+      "type": "Student Employment",
+      "caseReason": "Inquiry",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001640",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAJc1YAG/view",
+      "recordType": "Financial Aid",
+      "type": "Student Employment",
+      "caseReason": "Missing Materials",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001641",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mA4LHYA0/view",
+      "recordType": "Financial Aid",
+      "type": "Student Employment",
       "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
     },
     {
-      "caseNumber": "00002922",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgalZYAQ/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002923",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgLwGYAU/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002924",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgPYRYA2/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002925",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgbRWYAY/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002926",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgKaMYAU/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002927",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgd8LYAQ/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002928",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgdOTYAY/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002929",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lge2nYAA/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002930",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgeNmYAI/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002931",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgWTSYA2/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002932",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgfwXYAQ/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002933",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgRC3YAM/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
-    },
-    {
-      "caseNumber": "00002934",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgMkEYAU/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
+      "caseNumber": "00001642",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000m9jSDYAY/view",
+      "recordType": "Admissions",
+      "type": "General Inquiry",
       "caseReason": "Inquiry",
       "origin": "Web",
       "accountName": "Test Test0502"
     },
     {
-      "caseNumber": "00002935",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgXaxYAE/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Inquiry",
+      "caseNumber": "00001643",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAKY5YAO/view",
+      "recordType": "Admissions",
+      "type": "Application Status",
+      "caseReason": "Missing Materials",
       "origin": "Web",
       "accountName": "Test Test0502"
     },
     {
-      "caseNumber": "00002936",
-      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000lgouzYAA/view",
-      "recordType": "Financial Aid",
-      "type": "Financial Aid Inquiry",
-      "caseReason": "Eligibility Question",
-      "origin": "Web",
-      "accountName": "Test Test0502"
+      "caseNumber": "00001644",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAKg9YAG/view",
+      "recordType": "Admissions",
+      "type": "Admission Decision",
+      "caseReason": "Status Update",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001645",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAKoDYAW/view",
+      "recordType": "Admissions",
+      "type": "International Admissions",
+      "caseReason": "Technical Issue",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001646",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000m9KtXYAU/view",
+      "recordType": "Admissions",
+      "type": "QuestBridge",
+      "caseReason": "Status Update",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001647",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAMZtYAO/view",
+      "recordType": "Student Services",
+      "type": "Extension of Leave of Absence",
+      "caseReason": "Personal",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001648",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAKgAYAW/view",
+      "recordType": "Student Services",
+      "type": "Leave of Absence (LoA)",
+      "caseReason": "Personal",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001650",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000m9tDGYAY/view",
+      "recordType": "Student Services",
+      "type": "Leave of Absence (LoA)",
+      "caseReason": "Medical",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001649",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mALIsYAO/view",
+      "recordType": "Student Services",
+      "type": "Leave of Absence (LoA)",
+      "caseReason": "Inquiry",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001651",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAMbVYAW/view",
+      "recordType": "Student Services",
+      "type": "Extension of Leave of Absence",
+      "caseReason": "Medical",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001652",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAMq1YAG/view",
+      "recordType": "Student Services",
+      "type": "Withdrawal",
+      "caseReason": "Administrative",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001653",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAEu7YAG/view",
+      "recordType": "Student Services",
+      "type": "Withdrawal",
+      "caseReason": "Personal",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001654",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAG7uYAG/view",
+      "recordType": "Student Services",
+      "type": "Return from Leave of Absence",
+      "caseReason": "Personal",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001655",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000m9ZXiYAM/view",
+      "recordType": "Student Services",
+      "type": "Return from Leave of Absence",
+      "caseReason": "Medical",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001673",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAP6LYAW/view",
+      "recordType": "Student Services",
+      "type": "Missing Materials",
+      "caseReason": "Missing Materials",
+      "origin": "Walk-In",
+      "accountName": "Test Test2201"
+    },
+    {
+      "caseNumber": "00001676",
+      "url": "https://bostonuniversity-b--sptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mAQtdYAG/view",
+      "recordType": "Student Services",
+      "type": "Required Intervention",
+      "caseReason": "Administrative",
+      "origin": "Chat",
+      "accountName": "Test Test2201"
     }
   ]
 }

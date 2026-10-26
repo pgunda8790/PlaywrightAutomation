@@ -30,20 +30,29 @@ export interface CreatedCaseRecord extends CaseCombination {
   url: string;
 }
 
-// Case Owner is routed by the org's assignment rule based on Case Origin:
-// Email-origin cases stay with the integration user that files them, every
-// other Origin (Walk-In, Web) lands on the shared Financial Assistance
-// queue. Fall back to the queue for any Origin not listed here.
+// Case Owner is routed by the org's assignment rule based on Case Origin
+// first, then Record Type: Email-origin cases stay with the integration user
+// that files them regardless of Record Type, every other Origin (Walk-In,
+// Web) lands on that Record Type's own shared queue (confirmed live:
+// "Financial Assistance" for Financial Aid, "Admissions" for Admissions).
 const CASE_OWNER_BY_ORIGIN: Record<string, string> = {
   Email: 'CRM Test Automation',
+};
+const DEFAULT_QUEUE_BY_RECORD_TYPE: Record<string, string> = {
+  'Financial Aid': 'Financial Assistance',
+  Admissions: 'Admissions',
+  // Unconfirmed - "Admissions" happens to match its Record Type name exactly,
+  // but "Financial Aid" routes to "Financial Assistance" instead, so this is
+  // a guess pending a live run against the Student Services queue.
+  'Student Services': 'Student Services',
 };
 const DEFAULT_CASE_OWNER = 'Financial Assistance';
 
 // Resolves the Case Owner the assignment rule is expected to set for a given
-// Case Origin, so verification can assert the right value per combination
-// instead of a single hardcoded owner.
-export function getExpectedCaseOwner(origin: string): string {
-  return CASE_OWNER_BY_ORIGIN[origin] ?? DEFAULT_CASE_OWNER;
+// Case Origin/Record Type pair, so verification can assert the right value
+// per combination instead of a single hardcoded owner.
+export function getExpectedCaseOwner(origin: string, recordType?: string): string {
+  return CASE_OWNER_BY_ORIGIN[origin] ?? (recordType && DEFAULT_QUEUE_BY_RECORD_TYPE[recordType]) ?? DEFAULT_CASE_OWNER;
 }
 
 // Effective Semester/Year only makes sense for a Type that's starting a leave;
@@ -99,7 +108,7 @@ export async function navigateToNewCaseForm(page: Page, combo: CaseCombination):
   });
 
   await test.step('Open the Cases tab and start a New Case', async () => {
-    await casePage.casesTab.click();
+    await casePage.openCasesTab();
     await page.waitForTimeout(1000);
     await casePage.newButton.click();
     await page.waitForTimeout(2000);
@@ -153,10 +162,18 @@ export async function createCase(page: Page, combo: CaseCombination): Promise<Cr
     }
     await casePage.selectPicklist('Case Origin', combo.origin);
     console.log(`Selected Case Origin: "${combo.origin}".`);
+
+    // Case Reason is a Type-dependent picklist, and the org intermittently
+    // renders it with zero options right after Type is set (a live
+    // rendering bug reproduced repeatedly against ueptest, not a locator
+    // issue - see memory on the Financial Aid Inquiry Case Reason flake).
+    // selectPicklist itself now retries internally (closing and reopening,
+    // and verifying the selection actually registered) for both that and a
+    // separate click-doesn't-register flake confirmed live on Type - no
+    // extra orchestration needed here on top of that.
     await casePage.selectPicklist('Type', combo.type);
-    console.log(`Selected Type: "${combo.type}".`);
     await casePage.selectPicklist('Case Reason', combo.caseReason);
-    console.log(`Selected Case Reason: "${combo.caseReason}".`);
+    console.log(`Selected Type: "${combo.type}", Case Reason: "${combo.caseReason}".`);
   });
 
   // Only Student Services Types that start or end a leave show a
@@ -242,7 +259,7 @@ export async function verifyCaseAppearsInList(page: Page, caseNumber: string) {
     // clicking the "Cases" nav link, same as reaching the list to begin with,
     // reliably lands on the real datatable instead.
     const casePage = new NewCasePage(page);
-    await casePage.casesTab.click();
+    await casePage.openCasesTab();
     await page.waitForLoadState('domcontentloaded');
     await page.getByPlaceholder('Search this list...').first().fill(caseNumber);
     await expect(page.getByRole('link', { name: caseNumber, exact: true })).toBeVisible({ timeout: 15000 });

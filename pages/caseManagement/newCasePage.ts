@@ -5,6 +5,7 @@ export class NewCasePage {
   appSearch: Locator;
   serviceConsoleAppLink: Locator;
   casesTab: Locator;
+  navMenuButton: Locator;
   newButton: Locator;
   recordTypeNextButton: Locator;
   subjectInput: Locator;
@@ -15,6 +16,15 @@ export class NewCasePage {
   pathActionButton: Locator;
   caseOwnerValue: Locator;
   caseDetailsStatusValue: Locator;
+  priorityValue: Locator;
+  editCaseOwnerButton: Locator;
+  editPriorityButton: Locator;
+  caseOwnerEditCombobox: Locator;
+  clearCaseOwnerButton: Locator;
+  ownerObjectTypeCombobox: Locator;
+  priorityEditCombobox: Locator;
+  caseDetailsSaveButton: Locator;
+  caseDetailsCancelButton: Locator;
   feedRegion: Locator;
   refreshFeedButton: Locator;
   feedItemCountStatus: Locator;
@@ -24,6 +34,12 @@ export class NewCasePage {
     this.appSearch = page.locator("//input[contains(@placeholder,'Search apps and items')]");
     this.serviceConsoleAppLink = page.locator("//a[@data-label='Service Console']");
     this.casesTab = page.getByRole('link', { name: 'Cases', exact: true });
+    // On sptest the Service Console's nav bar renders with only "Accounts"
+    // as a direct tab - "Cases" and the rest are collapsed behind this
+    // overflow button (confirmed live, 2026-10-26, same app/profile that
+    // shows Cases directly on other envs). openCasesTab() below opens this
+    // first whenever the Cases link isn't already visible.
+    this.navMenuButton = page.getByRole('button', { name: 'Show Navigation Menu' });
     // Was a raw a[title='New']/button[title='New'] CSS selector - the Status
     // Path's "New" stage tab-link also carries a literal title="New"
     // attribute (confirmed live, 2026-10-16), and once a prior Case record's
@@ -78,6 +94,35 @@ export class NewCasePage {
     this.caseDetailsStatusValue = caseDetailsPanel
       .getByRole('listitem')
       .filter({ has: page.getByRole('button', { name: 'Edit Status' }) });
+    this.priorityValue = caseDetailsPanel.getByRole('listitem').filter({ hasText: 'Priority' });
+
+    // "Edit Case Owner"/"Edit Status"/"Edit Priority" all open the exact same
+    // shared inline-edit mode on this one panel (Case Owner, Status, Priority,
+    // Subject and Description all become editable comboboxes/textboxes at
+    // once, with a single Cancel/Save pair) - confirmed live, 2026-10-22. So
+    // either edit button is just a different entry point into the same form.
+    this.editCaseOwnerButton = caseDetailsPanel.getByRole('button', { name: 'Edit Case Owner' });
+    this.editPriorityButton = caseDetailsPanel.getByRole('button', { name: 'Edit Priority' });
+    this.caseDetailsSaveButton = caseDetailsPanel.getByRole('button', { name: 'Save', exact: true });
+    this.caseDetailsCancelButton = caseDetailsPanel.getByRole('button', { name: 'Cancel', exact: true });
+
+    // Once in edit mode, Case Owner renders as a polymorphic lookup (it can
+    // point at a User or a Queue) rather than the simple text lookups
+    // elsewhere on this page - confirmed live. Its "Choose an object" type
+    // selector defaults to whatever type the *current* Owner already is (e.g.
+    // stays scoped to "Search Queues..." after clearing a Queue-owned Case),
+    // so searching for a User while still scoped to Queues silently returns
+    // zero results instead of erroring - the type has to be switched
+    // explicitly first when changing Owner across types.
+    this.caseOwnerEditCombobox = page.getByRole('combobox', { name: 'Case Owner', exact: true });
+    this.clearCaseOwnerButton = page.getByRole('button', { name: 'Clear Case Owner Selection' });
+    this.ownerObjectTypeCombobox = page.getByRole('combobox', { name: 'Choose an object' });
+    // Unlike the New Case form's picklists (selectPicklist, an Aura
+    // lightning-base-combobox needing the aria-controls/data-value trick),
+    // this edit panel's Priority field opens a plain role=listbox of
+    // role=option items that a direct getByRole('option', ...).click()
+    // lands on with no extra wiring - confirmed live.
+    this.priorityEditCombobox = page.getByRole('combobox', { name: 'Priority', exact: true });
 
     // The record page's Feed panel. Both an outer tabpanel and this inner
     // panel share the accessible name "Feed" - scoping to role=region (not
@@ -123,22 +168,87 @@ export class NewCasePage {
   // match more than one element (strict-mode violation) since a closed
   // combobox's listbox stays in the DOM. Scoping the click to the trigger's
   // own aria-controls listbox avoids that collision.
+  // Confirmed live (two distinct failure modes, both needing a full
+  // close-and-reopen rather than just waiting longer on the same open
+  // dropdown):
+  //  1. A Type-dependent field (e.g. Case Reason right after Type changes)
+  //     can open with its listbox mounted but genuinely empty.
+  //  2. Even an always-populated field like Type can open normally, show the
+  //     target option, and still have the click on it silently not register
+  //     - the dropdown closes but the combobox's displayed value never
+  //     actually changes, as if the click landed a beat before Salesforce's
+  //     own handler was ready for it.
+  // So every attempt here re-opens from scratch and verifies the combobox's
+  // displayed text actually updated to `value` before calling it done,
+  // rather than trusting that a visible option + a click means it was
+  // selected.
   async selectPicklist(label: string, value: string) {
     const combobox = this.page.getByRole('combobox', { name: label, exact: true });
-    await combobox.click();
-    // The dropdown panel's options render asynchronously after the click (a
-    // Lightning open animation) - reading aria-controls and clicking an
-    // option immediately after can grab a listbox that hasn't finished
-    // rendering yet, which under load intermittently times out waiting for
-    // an option that's actually there, just not yet. Same hard-pause +
-    // explicit waitFor pattern already proven for the "Edit Dependencies"
-    // dialog comboboxes in advanceCaseThroughStatusPath and for the async
-    // lookup listbox in selectLookup() below.
-    await this.page.waitForTimeout(1000);
-    const listboxId = await combobox.getAttribute('aria-controls');
-    const option = this.page.locator(`#${listboxId} lightning-base-combobox-item[data-value="${value}"]`);
-    await option.waitFor({ state: 'visible', timeout: 10000 });
-    await option.click();
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await combobox.click();
+      // The dropdown panel's options render asynchronously after the click
+      // (a Lightning open animation) - reading aria-controls and clicking an
+      // option immediately after can grab a listbox that hasn't finished
+      // rendering yet. Same hard-pause pattern already proven for the "Edit
+      // Dependencies" dialog comboboxes in advanceCaseThroughStatusPath and
+      // for the async lookup listbox in selectLookup() below.
+      await this.page.waitForTimeout(1000);
+
+      const listboxId = await combobox.getAttribute('aria-controls');
+      const option = this.page.locator(`#${listboxId} lightning-base-combobox-item[data-value="${value}"]`);
+
+      const appeared = await option
+        .waitFor({ state: 'visible', timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+
+      if (appeared) {
+        await option.click();
+        await this.page.waitForTimeout(300);
+        const selected = (await combobox.innerText()).trim();
+        if (selected === value) return;
+      }
+
+      // Either the option never appeared or the click on it didn't actually
+      // register - closing (Escape, since the combobox may or may not still
+      // be open depending on which of those two happened) and starting the
+      // next attempt fresh is what recovers both cases.
+      await this.page.keyboard.press('Escape').catch(() => {});
+      await this.page.waitForTimeout(300);
+    }
+
+    throw new Error(`Could not select "${value}" on the "${label}" picklist after 5 attempts.`);
+  }
+
+  // Reads a picklist's currently displayed value (its trigger's visible
+  // text).
+  async getPicklistValue(label: string): Promise<string> {
+    const combobox = this.page.getByRole('combobox', { name: label, exact: true });
+    return (await combobox.innerText()).trim();
+  }
+
+  // Clicks the "Cases" nav link, opening the overflow "Show Navigation Menu"
+  // first if Cases isn't already a direct tab (the case on sptest - see
+  // navMenuButton above). That dropdown renders its items as role=menuitem
+  // (confirmed live, 2026-10-26), not role=link like the direct tab, so the
+  // fallback has to click a different locator rather than just re-trying
+  // casesTab.
+  async openCasesTab() {
+    const directlyVisible = await this.casesTab
+      .waitFor({ state: 'visible', timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+
+    if (directlyVisible) {
+      await this.casesTab.click();
+      return;
+    }
+
+    await this.navMenuButton.click();
+    const casesMenuItem = this.page.getByRole('menuitem', { name: 'Cases', exact: true });
+    await casesMenuItem.waitFor({ state: 'visible', timeout: 5000 });
+    await casesMenuItem.click();
   }
 
   // Unlike the static picklists above, a lookup field (e.g. "Account Name")
@@ -154,5 +264,50 @@ export class NewCasePage {
     const option = this.page.locator(`#${listboxId}`).getByText(optionText, { exact: true });
     await option.waitFor({ state: 'visible', timeout: 10000 });
     await option.click();
+  }
+
+  // Opens the Case Details panel's inline edit mode (via whichever "Edit X"
+  // button is passed in - they all land on the same shared form) and swaps
+  // the Owner lookup to a new User or Queue, switching the "Choose an
+  // object" type selector first since it stays scoped to whatever type the
+  // current Owner already is. Leaves the edit form open on the caller's Save
+  // click so the caller can assert the save actually went through.
+  async changeCaseOwner(ownerType: 'User' | 'Queue', searchText: string, optionText: string) {
+    await this.editCaseOwnerButton.click();
+    await this.page.waitForTimeout(1500);
+
+    if (await this.clearCaseOwnerButton.count()) {
+      await this.clearCaseOwnerButton.click();
+      await this.page.waitForTimeout(1000);
+    }
+
+    await this.ownerObjectTypeCombobox.click();
+    await this.page.waitForTimeout(1000);
+    await this.page.getByRole('option', { name: ownerType, exact: true }).click();
+    await this.page.waitForTimeout(1000);
+
+    await this.caseOwnerEditCombobox.click();
+    await this.caseOwnerEditCombobox.fill(searchText);
+    await this.page.waitForTimeout(1500);
+    // Exact match matters here - a non-exact "contains" match also catches
+    // the listbox's own "Show more results for ..." option, which sorts
+    // ahead of the real match and opens an Advanced Search dialog instead of
+    // picking the Owner directly (confirmed live).
+    await this.page.getByRole('option', { name: optionText, exact: true }).click();
+
+    await this.caseDetailsSaveButton.click();
+  }
+
+  // Opens the Case Details panel's inline edit mode via "Edit Priority" and
+  // picks a new Priority value, leaving the Save click to the caller.
+  async changeCasePriority(priority: string) {
+    await this.editPriorityButton.click();
+    await this.page.waitForTimeout(1500);
+
+    await this.priorityEditCombobox.click();
+    await this.page.waitForTimeout(1000);
+    await this.page.getByRole('option', { name: priority, exact: true }).click();
+
+    await this.caseDetailsSaveButton.click();
   }
 }
