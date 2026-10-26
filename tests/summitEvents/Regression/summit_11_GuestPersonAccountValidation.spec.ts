@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, addGuests, verifyRegistration, verifyGuestPersonAccountCreated, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueName, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, addGuests, verifyRegistration, verifyGuestPersonAccountCreated, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows, makeUniqueName, makeUniqueEmail } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -144,6 +144,14 @@ test.describe('Summit Event Registration for various types', () => {
             await register.noOfGuests.click();
             await addGuests(page, registerData);
             await register.nextButton.click();
+
+            // Tickets falls right after Guests for a guest-enabled event like
+            // this one (confirmed live on "Guest Event Automation" —
+            // see passTicketsStep's own comment) — only click through it if
+            // it's actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 

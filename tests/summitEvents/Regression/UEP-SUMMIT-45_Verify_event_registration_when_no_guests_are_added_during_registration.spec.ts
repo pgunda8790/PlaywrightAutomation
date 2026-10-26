@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -47,6 +47,14 @@ test.describe('Summit Event Registration for various types', () => {
 
             await expect(register.guestStep).toBeVisible();
             await register.nextButton.click();
+
+            // Tickets falls right after Guests for a guest-enabled event like
+            // this one (confirmed live on "Guest Event Automation" —
+            // see passTicketsStep's own comment) — only click through it if
+            // it's actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 
