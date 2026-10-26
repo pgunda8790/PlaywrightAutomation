@@ -15,7 +15,7 @@ import {
 // Salesforce separately enforces exactly which Case Reason goes with which
 // Type via the Enforce_Type_Reason_Map_FinAid validation rule (see
 // data/caseManagement_test_data.xlsx, "Notes" sheet, for the full per-Type
-// map used by the 30 positive scenarios in newCaseCreation.spec.ts). So a
+// map used by the 30 positive scenarios in caseCreation_FinancialAid.spec.ts). So a
 // Case Reason that's valid for Financial Aid generally, but wrong for the
 // specific Type chosen, is still fillable on the form and gets caught by
 // Salesforce only at Save - exactly the gap these two combinations target.

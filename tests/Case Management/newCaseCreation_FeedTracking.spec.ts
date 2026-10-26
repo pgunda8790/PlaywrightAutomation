@@ -11,7 +11,7 @@ import {
 import { verifyFeedLogTriggered, verifyStatusChangeVisibleInFeed } from '../../utils/CaseManagementHelpers/caseFeedHelper';
 
 // Any valid, already-covered combination works here - this spec isn't
-// re-testing the New Case form itself (newCaseCreation.spec.ts already
+// re-testing the New Case form itself (caseCreation_FinancialAid.spec.ts already
 // covers that across 30 combinations), just whether Salesforce logs a Feed
 // entry for the Case's creation and for each Status path transition.
 const combo: CaseCombination = {
