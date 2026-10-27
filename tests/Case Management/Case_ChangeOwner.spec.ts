@@ -5,7 +5,6 @@ import {
   navigateToNewCaseForm,
   createCase,
   verifyCaseOwnerInUI,
-  getExpectedCaseOwner,
   trackCreatedCase,
   CaseCombination,
 } from '../../utils/CaseManagementHelpers/caseCreationHelper';
@@ -24,11 +23,15 @@ const combo: CaseCombination = {
   caseReason: 'Status Update',
   origin: 'Web',
   accountName: 'Test Test0502',
+  // Web-origin Financial Aid cases route to this queue - see the
+  // "expectedOwner" column/Notes in caseManagement_test_data.xlsx, which this
+  // hardcoded combo mirrors since it isn't read from that sheet.
+  expectedOwner: 'Financial Assistance',
 };
 
-// The User this org's assignment rule already routes Email-origin Cases to
-// (see caseCreationHelper's CASE_OWNER_BY_ORIGIN) - reused here as a
-// known-good User to change ownership to, rather than inventing a new one.
+// The User this org's assignment rule already routes Email-origin Cases to -
+// reused here as a known-good User to change ownership to, rather than
+// inventing a new one.
 const TARGET_USER = 'CRM Test Automation';
 
 test.describe('Case Management - Changing Case Owner', () => {
@@ -46,7 +49,7 @@ test.describe('Case Management - Changing Case Owner', () => {
     expect(result.caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
     trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
 
-    const defaultOwner = getExpectedCaseOwner(combo.origin, combo.recordType);
+    const defaultOwner = combo.expectedOwner;
     await verifyCaseOwnerInUI(page, defaultOwner);
 
     // Queue -> User. Case Owner is a polymorphic lookup (confirmed live) - the

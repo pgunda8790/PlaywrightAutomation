@@ -16,6 +16,11 @@ export interface CaseCombination {
   // data sheet's "user" column rather than hardcoded, so different rows can
   // use different test Person Accounts.
   accountName: string;
+  // The Case Owner (Queue or integration User) the org's assignment rule is
+  // expected to set, read straight from the data sheet's "expectedOwner"
+  // column - see that workbook's "Notes" sheet for how each row's value was
+  // derived, rather than recomputed from Origin/Record Type here.
+  expectedOwner: string;
   // Only Student Services cases carry a Reason for Request (its "Student
   // Services Details" section); other record types (e.g. Financial Aid)
   // don't show that field at all, so it's left undefined for them.
@@ -28,31 +33,6 @@ export interface CaseCombination {
 export interface CreatedCaseRecord extends CaseCombination {
   caseNumber: string;
   url: string;
-}
-
-// Case Owner is routed by the org's assignment rule based on Case Origin
-// first, then Record Type: Email-origin cases stay with the integration user
-// that files them regardless of Record Type, every other Origin (Walk-In,
-// Web) lands on that Record Type's own shared queue (confirmed live:
-// "Financial Assistance" for Financial Aid, "Admissions" for Admissions).
-const CASE_OWNER_BY_ORIGIN: Record<string, string> = {
-  Email: 'CRM Test Automation',
-};
-const DEFAULT_QUEUE_BY_RECORD_TYPE: Record<string, string> = {
-  'Financial Aid': 'Financial Assistance',
-  Admissions: 'Admissions',
-  // Unconfirmed - "Admissions" happens to match its Record Type name exactly,
-  // but "Financial Aid" routes to "Financial Assistance" instead, so this is
-  // a guess pending a live run against the Student Services queue.
-  'Student Services': 'Student Services',
-};
-const DEFAULT_CASE_OWNER = 'Financial Assistance';
-
-// Resolves the Case Owner the assignment rule is expected to set for a given
-// Case Origin/Record Type pair, so verification can assert the right value
-// per combination instead of a single hardcoded owner.
-export function getExpectedCaseOwner(origin: string, recordType?: string): string {
-  return CASE_OWNER_BY_ORIGIN[origin] ?? (recordType && DEFAULT_QUEUE_BY_RECORD_TYPE[recordType]) ?? DEFAULT_CASE_OWNER;
 }
 
 // Effective Semester/Year only makes sense for a Type that's starting a leave;
@@ -239,7 +219,7 @@ export async function createCase(page: Page, combo: CaseCombination): Promise<Cr
 // open from createCase's save) matches the queue the assignment rule is
 // expected to route it to. Deliberately UI-only - unlike
 // verifyCaseInSalesforce, this doesn't cross-check Owner via API.
-export async function verifyCaseOwnerInUI(page: Page, expectedOwner: string = DEFAULT_CASE_OWNER) {
+export async function verifyCaseOwnerInUI(page: Page, expectedOwner: string) {
   await test.step(`Verify Case Owner="${expectedOwner}" in the UI`, async () => {
     const casePage = new NewCasePage(page);
     await expect(casePage.caseOwnerValue).toContainText(expectedOwner, { timeout: 15000 });

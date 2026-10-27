@@ -27,6 +27,7 @@ const combo: CaseCombination = {
   caseReason: 'Status Update',
   origin: 'Web',
   accountName: 'Test Test0502',
+  expectedOwner: 'Financial Assistance',
 };
 
 test.describe('Case Management - Status path negative validation', () => {
