@@ -6,9 +6,9 @@ import {
   navigateToNewCaseForm,
   createCase,
   verifyCaseOwnerInUI,
-  getExpectedCaseOwner,
   verifyCaseAppearsInList,
   verifyCaseInSalesforce,
+  advanceCaseThroughStatusPath,
   trackCreatedCase,
   CaseCombination,
 } from '../../utils/CaseManagementHelpers/caseCreationHelper';
@@ -23,6 +23,7 @@ interface CaseCreationRow {
   type: string;
   caseReason: string;
   origin: string;
+  expectedOwner: string;
   user: string;
   reasonForRequest?: string;
 }
@@ -44,6 +45,7 @@ const COMBINATIONS: CaseCombination[] = rows.map(row => ({
   caseReason: row.caseReason,
   origin: row.origin,
   accountName: row.user,
+  expectedOwner: row.expectedOwner,
   reasonForRequest: row.reasonForRequest || undefined,
 }));
 
@@ -59,12 +61,13 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
   for (const [index, combo] of COMBINATIONS.entries()) {
     const reasonForRequestLabel = combo.reasonForRequest ? ` | Reason for Request="${combo.reasonForRequest}"` : '';
     test(`[Case ${index + 1}/${COMBINATIONS.length}] Record Type="${combo.recordType}" | Type="${combo.type}" | Case Reason="${combo.caseReason}"${reasonForRequestLabel}`, async ({ page }) => {
-      // Login + case creation under normal Salesforce latency routinely runs
-      // past Playwright's default 120s test timeout - when that default hits,
-      // Playwright force-closes the page mid-action rather than failing a
-      // single assertion, which is far harder to diagnose than a plain
-      // timeout.
-      test.setTimeout(180000);
+      // Login + case creation + 4 Status path transitions (each with its own
+      // dialog waits and up to a 45s retry budget) routinely runs past
+      // Playwright's default 120s test timeout under normal Salesforce
+      // latency - when that default hits, Playwright force-closes the page
+      // mid-action rather than failing a single assertion, which is far
+      // harder to diagnose than a plain timeout.
+      test.setTimeout(300000);
 
       await test.step('Login to Salesforce', async () => {
         await loginSF(page);
@@ -82,17 +85,17 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
       expect(result.caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
 
       // Tracked as soon as the Case exists in Salesforce — not after the
-      // verification steps below — so a later failure in this same test (a
-      // failed assertion) still leaves the Case discoverable for cleanup
-      // instead of silently orphaning it untracked in the shared sandbox.
+      // verification/Status-path steps below — so a later failure in this
+      // same test (a flaky status-path transition, a failed assertion) still
+      // leaves the Case discoverable for cleanup instead of silently
+      // orphaning it untracked in the shared sandbox.
       trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
 
       // Confirms the Case Owner the assignment rule set is shown correctly on
       // the record page that's still open right after save (UI-only check).
-      // Expected owner depends on Case Origin: Email cases stay with the
-      // "CRM Test Automation" integration user, Walk-In and Web cases route
-      // to the "Financial Assistance" queue.
-      await verifyCaseOwnerInUI(page, getExpectedCaseOwner(combo.origin, combo.recordType));
+      // Expected owner comes straight from the data sheet's "expectedOwner"
+      // column rather than being recomputed here.
+      await verifyCaseOwnerInUI(page, combo.expectedOwner);
 
       // Confirms the new Case shows up in the Cases list view (a UI-level check).
       //await verifyCaseAppearsInList(page, result.caseNumber);
@@ -100,6 +103,10 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
       // every field we set actually landed as expected (an API-level check,
       // independent of what the UI displays).
       await verifyCaseInSalesforce(combo, result);
+
+      // Drives the still-open Case's Status path through to Closed, checking
+      // the UI reflects each transition as it happens.
+      await advanceCaseThroughStatusPath(page, result.caseNumber);
     });
   }
 

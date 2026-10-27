@@ -6,7 +6,6 @@ import {
   navigateToNewCaseForm,
   createCase,
   verifyCaseOwnerInUI,
-  getExpectedCaseOwner,
   verifyCaseAppearsInList,
   verifyCaseInSalesforce,
   trackCreatedCase,
@@ -23,6 +22,7 @@ interface CaseCreationRow {
   type: string;
   caseReason: string;
   origin: string;
+  expectedOwner: string;
   user: string;
   reasonForRequest?: string;
 }
@@ -44,6 +44,7 @@ const COMBINATIONS: CaseCombination[] = rows.map(row => ({
   caseReason: row.caseReason,
   origin: row.origin,
   accountName: row.user,
+  expectedOwner: row.expectedOwner,
   reasonForRequest: row.reasonForRequest || undefined,
 }));
 
@@ -89,10 +90,9 @@ test.describe('Case Management - New Case Creation (Financial Aid)', () => {
 
       // Confirms the Case Owner the assignment rule set is shown correctly on
       // the record page that's still open right after save (UI-only check).
-      // Expected owner depends on Case Origin: Email cases stay with the
-      // "CRM Test Automation" integration user, Walk-In and Web cases route
-      // to the "Financial Assistance" queue.
-      await verifyCaseOwnerInUI(page, getExpectedCaseOwner(combo.origin, combo.recordType));
+      // Expected owner comes straight from the data sheet's "expectedOwner"
+      // column rather than being recomputed here.
+      await verifyCaseOwnerInUI(page, combo.expectedOwner);
 
       // Confirms the new Case shows up in the Cases list view (a UI-level check).
       //await verifyCaseAppearsInList(page, result.caseNumber);

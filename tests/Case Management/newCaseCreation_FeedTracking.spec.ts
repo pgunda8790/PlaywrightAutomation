@@ -20,6 +20,7 @@ const combo: CaseCombination = {
   caseReason: 'Eligibility Question',
   origin: 'Web',
   accountName: 'Test Test0502',
+  expectedOwner: 'Financial Assistance',
 };
 
 test.describe('Case Management - Feed logging on Status updates', () => {

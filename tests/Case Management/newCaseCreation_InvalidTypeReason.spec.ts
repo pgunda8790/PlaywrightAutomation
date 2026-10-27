@@ -29,6 +29,7 @@ const INVALID_COMBINATIONS: CaseCombination[] = [
     caseReason: 'Other',
     origin: 'Web',
     accountName: 'Test Test0502',
+    expectedOwner: 'Financial Assistance',
   },
   {
     recordType: 'Financial Aid',
@@ -41,6 +42,7 @@ const INVALID_COMBINATIONS: CaseCombination[] = [
     caseReason: 'Appeal',
     origin: 'Web',
     accountName: 'Test Test0502',
+    expectedOwner: 'Financial Assistance',
   },
 ];
 
