@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 const testDataRows = getSummitRegistrationRows();
@@ -49,6 +49,13 @@ test.describe('Summit Event Registration for various types', () => {
             await register.email.fill(String(registerData.Email));
             await completeYourInformationStep(register, registerData);
 
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
+
         });
 
         await test.step('Verify no donation-related fields are shown', async () => {
@@ -66,7 +73,12 @@ test.describe('Summit Event Registration for various types', () => {
                 throw new Error('Donation "Other" option is visible even though Display_Optional_Donation__c is disabled for this event');
             }
 
-            await register.nextButton.click();
+            // "Skipped automatically" can mean the step never renders at all —
+            // the wizard may already have advanced straight to Payment with no
+            // Donation screen (and so no Next button) to click past.
+            if (await register.nextButton.isVisible().catch(() => false)) {
+                await register.nextButton.click();
+            }
 
         });
 

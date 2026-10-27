@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, selectNetworkingFormat, getSummitRegistrationRows, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
@@ -41,6 +41,14 @@ let evrValue: string="";
 
         const register = new summitRegistrationPage(page, registerData);
 
+        // 2026-10 wizard redesign: Billing's card entry no longer ends in its
+        // own "Pay $..." button — it now requires "Continue to Review" first
+        // (see clickPayButtonWithRetry's own comment). Stripe's field-level
+        // validation errors this test checks for are triggered by attempting
+        // to advance regardless of which button does it, so target whichever
+        // one is actually showing.
+        const submitButton = page.locator("//button[normalize-space()='Continue to Review']").or(register.payButton);
+
         await test.step('Navigate to Event', async () => {
 
             await reactivateSummitEvent(registerData?.EventName);
@@ -59,6 +67,13 @@ let evrValue: string="";
             await register.email.fill(String(registerData.Email));
             //await selectNetworkingFormat(page, register);
             await completeYourInformationStep(register, registerData);
+
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 
@@ -86,15 +101,15 @@ let evrValue: string="";
 
             await page.mouse.wheel(0, 300); // scrolls down 300px
             await register.cardNumber.scrollIntoViewIfNeeded();
-            await register.payButton.scrollIntoViewIfNeeded();
-            await register.payButton.click();
+            await submitButton.scrollIntoViewIfNeeded();
+            await submitButton.click();
             await register.cardNumberError.scrollIntoViewIfNeeded();
             await expect(register.cardNumberError).toBeVisible();
             await expect(register.expiryDateError).toBeVisible();
             await expect(register.cvcError).toBeVisible();
             await register.cardNumber.click();
             await register.cardNumber.fill('4242');
-            await register.payButton.click();
+            await submitButton.click();
             await expect(register.cardNumberError).toBeVisible();
 
             // 3. Enter valid card number + expired date + valid CVC — verify expiry error shown
@@ -104,7 +119,7 @@ let evrValue: string="";
             await register.expiryDate.fill('01/20'); // expired date
             await register.cvc.click();
             await register.cvc.fill(String(registerData.cvc));
-            await register.payButton.click();
+            await submitButton.click();
             await expect(register.expiryDateError).toBeVisible();
 
             //4. Enter valid card number + valid expiry + 1-digit CVC — verify CVC error shown
@@ -121,7 +136,7 @@ let evrValue: string="";
             // checks for it (intermittent — same explicit-blur pattern already
             // used before payButton.click() elsewhere, e.g. summit_6_AllFeatures).
             await register.cvc.blur();
-            await register.payButton.click();
+            await submitButton.click();
             await expect(register.cvcError).toBeVisible();
 
         });

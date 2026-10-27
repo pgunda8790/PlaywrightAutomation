@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, verifyRegistration, appointmentSelection, addGuests, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, checkPersonAccountExists, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, verifyRegistration, appointmentSelection, addGuests, verifySummitEventFeeAndPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, checkPersonAccountExists, handleAlreadyRegisteredError, clickPayButtonWithRetry, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -43,6 +43,13 @@ test.describe('Summit Event Registration', () => {
             await register.lastName.fill(registerData.LastName);
             await register.email.fill(registerData.Email);
             await completeYourInformationStep(register, registerData);
+
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
 
         });
 
@@ -96,7 +103,6 @@ test.describe('Summit Event Registration', () => {
 
             await page.mouse.wheel(0, 300); // scrolls down 300px
             await register.cardNumber.scrollIntoViewIfNeeded();
-            await register.payButton.scrollIntoViewIfNeeded();
             await register.cardNumber.click();
             await register.cardNumber.fill(registerData.cardNumber);
             await register.expiryDate.fill(registerData.expiryDate);

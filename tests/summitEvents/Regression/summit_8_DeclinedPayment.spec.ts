@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, verifyNoPaymentCreatedOnFailedPayment, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, handleAlreadyRegisteredError, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { createFlowState } from '../../../utils/flowStateManager';
 
@@ -52,6 +52,14 @@ test.describe('Summit Event Registration - declined payment', () => {
             await register.lastName.fill(String(registerData.LastName));
             await register.email.fill(String(registerData.Email));
             await completeYourInformationStep(register, registerData);
+
+            // Tickets isn't always the next step for every event type (see
+            // passTicketsStep's own comment) — only click through it if it's
+            // actually what we landed on.
+            if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+                await passTicketsStep(register);
+            }
+
             await register.otherDonation.click();
             await register.nextButton.click();
             await handleAlreadyRegisteredError(page, register, registerData);
@@ -63,11 +71,23 @@ test.describe('Summit Event Registration - declined payment', () => {
             await expect(register.paymentStep).toBeVisible();
             await page.mouse.wheel(0, 300);
             await register.cardNumber.scrollIntoViewIfNeeded();
-            await register.payButton.scrollIntoViewIfNeeded();
             await register.cardNumber.click();
             await register.cardNumber.fill('4000 0000 0000 0002'); // Stripe test card: always declined
             await register.expiryDate.fill('12/30');
             await register.cvc.fill('123');
+
+            // 2026-10 wizard redesign: Billing's card entry no longer ends in
+            // its own "Pay $..." button — it now requires "Continue to
+            // Review" first (see clickPayButtonWithRetry's own comment). This
+            // card is valid-format (only processor-declined), so it clears
+            // that step fine.
+            const continueToReview = page.locator("//button[normalize-space()='Continue to Review']");
+            if (await continueToReview.isVisible().catch(() => false)) {
+                await continueToReview.click();
+                await page.waitForTimeout(1000);
+            }
+            await expect(register.payButton, 'Pay button never became enabled').toBeEnabled({ timeout: 15000 });
+
             // Stripe's billing Country auto-defaults from network geolocation and
             // only some countries (e.g. United States) require a ZIP — left
             // unhandled, a CI runner resolving to "United States" would block
@@ -75,8 +95,12 @@ test.describe('Summit Event Registration - declined payment', () => {
             // for a decline decision, same root cause fixed in
             // clickPayButtonWithRetry. Pin it explicitly here too since this test
             // drives its own submit/retry logic instead of using that helper.
-            await register.billingCountry.selectOption({ label: 'United States' });
-            await register.postalCode.fill('02215');
+            // The new unified Payment Element doesn't render this field at all
+            // (confirmed in clickPayButtonWithRetry) — only act on it if present.
+            if (await register.billingCountry.isVisible().catch(() => false)) {
+                await register.billingCountry.selectOption({ label: 'United States' });
+                await register.postalCode.fill('02215');
+            }
             await register.payButton.click();
             // isVisible({timeout}) is deprecated/ignored in this Playwright version —
             // it checks the DOM instantly instead of waiting, so this always saw
