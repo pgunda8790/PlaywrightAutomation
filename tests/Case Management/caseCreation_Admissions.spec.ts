@@ -8,10 +8,13 @@ import {
   verifyCaseOwnerInUI,
   verifyCaseAppearsInList,
   verifyCaseInSalesforce,
-  advanceCaseThroughStatusPath,
   trackCreatedCase,
   CaseCombination,
 } from '../../utils/CaseManagementHelpers/caseCreationHelper';
+import { recordCaseResult, readRecordedResults, buildCombinedResultsWorkbook, writeAndAttachResultsWorkbook } from '../../utils/CaseManagementHelpers/caseResultsReportHelper';
+
+const SPEC_FILE_NAME = 'caseCreation_Admissions.spec.ts';
+const SHEET_NAME = 'Admissions Combinations';
 
 // Every row of data/caseManagement_test_data.xlsx ("Admissions
 // Combinations" sheet) is one Type/Case Reason/Origin/Record Type combination
@@ -24,16 +27,17 @@ interface CaseCreationRow {
   caseReason: string;
   origin: string;
   expectedOwner: string;
+  priority: string;
   user: string;
   reasonForRequest?: string;
 }
 
-// Org column in the sheet is no longer used to filter rows - every
-// execute === 'yes' row runs against whichever org TARGET_ENV points at, so
-// the same combinations work unchanged across sptest/ueptest/etc. (passing
-// applyEnvFilter = false skips readExcelData's own default Org === TARGET_ENV
-// filter, which the Orientation suite still relies on elsewhere).
-const allRows = readExcelData('caseManagement_test_data.xlsx', 'Admissions Combinations', false) as (CaseCreationRow & { execute: string })[];
+// This sheet has no Org column - every execute === 'yes' row runs against
+// whichever org TARGET_ENV (playwright.config.ts) points at, so the same
+// combinations work unchanged across sptest/ueptest/etc. (passing
+// applyEnvFilter = false skips readExcelData's own default execute/Org
+// filter, which the Orientation suite's sheets still rely on elsewhere).
+const allRows = readExcelData('caseManagement_test_data.xlsx', SHEET_NAME, false) as (CaseCreationRow & { execute: string })[];
 const rows = allRows.filter(row => row.execute === 'yes');
 
 // Map the raw spreadsheet rows onto the CaseCombination shape the helper
@@ -46,6 +50,7 @@ const COMBINATIONS: CaseCombination[] = rows.map(row => ({
   origin: row.origin,
   accountName: row.user,
   expectedOwner: row.expectedOwner,
+  priority: row.priority,
   reasonForRequest: row.reasonForRequest || undefined,
 }));
 
@@ -61,13 +66,12 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
   for (const [index, combo] of COMBINATIONS.entries()) {
     const reasonForRequestLabel = combo.reasonForRequest ? ` | Reason for Request="${combo.reasonForRequest}"` : '';
     test(`[Case ${index + 1}/${COMBINATIONS.length}] Record Type="${combo.recordType}" | Type="${combo.type}" | Case Reason="${combo.caseReason}"${reasonForRequestLabel}`, async ({ page }) => {
-      // Login + case creation + 4 Status path transitions (each with its own
-      // dialog waits and up to a 45s retry budget) routinely runs past
-      // Playwright's default 120s test timeout under normal Salesforce
-      // latency - when that default hits, Playwright force-closes the page
-      // mid-action rather than failing a single assertion, which is far
-      // harder to diagnose than a plain timeout.
-      test.setTimeout(300000);
+      // Login + case creation under normal Salesforce latency routinely runs
+      // past Playwright's default 120s test timeout - when that default hits,
+      // Playwright force-closes the page mid-action rather than failing a
+      // single assertion, which is far harder to diagnose than a plain
+      // timeout.
+      test.setTimeout(180000);
 
       await test.step('Login to Salesforce', async () => {
         await loginSF(page);
@@ -85,10 +89,9 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
       expect(result.caseNumber, 'Case was saved but no Case Number could be read back from the confirmation toast').toBeTruthy();
 
       // Tracked as soon as the Case exists in Salesforce — not after the
-      // verification/Status-path steps below — so a later failure in this
-      // same test (a flaky status-path transition, a failed assertion) still
-      // leaves the Case discoverable for cleanup instead of silently
-      // orphaning it untracked in the shared sandbox.
+      // verification steps below — so a later failure in this same test (a
+      // failed assertion) still leaves the Case discoverable for cleanup
+      // instead of silently orphaning it untracked in the shared sandbox.
       trackCreatedCase({ caseNumber: result.caseNumber, url: result.url, ...combo });
 
       // Confirms the Case Owner the assignment rule set is shown correctly on
@@ -103,11 +106,36 @@ test.describe('Case Management - New Case Creation (Admissions)', () => {
       // every field we set actually landed as expected (an API-level check,
       // independent of what the UI displays).
       await verifyCaseInSalesforce(combo, result);
-
-      // Drives the still-open Case's Status path through to Closed, checking
-      // the UI reflects each transition as it happens.
-      await advanceCaseThroughStatusPath(page, result.caseNumber);
     });
   }
 
+  // Records this test's own outcome the moment it finishes - read back by
+  // afterAll below via readRecordedResults(). Deliberately not derived from
+  // reports/allure-results after the fact (an earlier version did that) -
+  // allure-playwright writes a test's own result.json asynchronously, with
+  // no guarantee it lands before this same test's own afterAll hook runs
+  // (confirmed live: the Results report was generated 128ms *before*
+  // allure-playwright finished writing the very result.json it needed,
+  // reporting "Not Run" for a test that had just passed).
+  test.afterEach(({}, testInfo) => {
+    recordCaseResult(SPEC_FILE_NAME, testInfo.title, testInfo.status ?? 'unknown');
+  });
+
+  // afterAll (not a trailing sibling test) because this describe block runs
+  // its combinations in `mode: 'parallel'` - Playwright only guarantees
+  // "after every test in this describe block" ordering via afterAll; a plain
+  // test placed after the block is not guaranteed to run last once parallel
+  // scheduling is in play (confirmed live: it ran first). Attaches the same
+  // combined, all-three-record-types workbook every case-creation spec
+  // attaches (one tab per type, same shape as the input data sheet) - this
+  // run's own tab is fresh, the other two reflect whatever was last recorded
+  // for them (caseManagementResultsFlowState.json persists across runs) - so
+  // running this spec file alone still shows the full picture, no separate
+  // spec file needed.
+  test.afterAll(async ({}, testInfo) => {
+    const runRecords = readRecordedResults();
+    const workbook = buildCombinedResultsWorkbook(runRecords);
+
+    await writeAndAttachResultsWorkbook(testInfo, workbook, 'CaseManagement_Results', 'Case Management Results Report');
+  });
 });

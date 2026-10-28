@@ -98,13 +98,6 @@ jobs:
           path: allure-report-${{ matrix.env }}/
           retention-days: 30
 
-      - name: 📤 Upload Playwright HTML Report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-html-report-${{ matrix.env }}
-          path: reports/html-report-*/
-
   publish-landing-page:
     name: 📄 Publish Reports Landing Page
     needs: playwright-tests

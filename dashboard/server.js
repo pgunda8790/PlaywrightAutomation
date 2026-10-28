@@ -20,6 +20,26 @@ const PORT = process.env.DASHBOARD_PORT || 5175;
 // data sheet still has old execute=yes rows left on from a prior session.
 const CONFIRM_THRESHOLD = 15;
 
+// These three spec files each create their own independent Case (no shared
+// record, no ordering dependency between combinations - see their own
+// `mode: 'parallel'` describe blocks), so they're safe to spread across
+// workers. Still capped well under this org's already-confirmed concurrency
+// ceiling for this suite (8 workers caused ~40% failures from tab collisions
+// against the one shared Salesforce login every worker uses; 5 was found
+// safe) - 3 is a deliberately conservative choice under that, for a run
+// triggered from the dashboard rather than a deliberate CI/batch script.
+// Only applied when the whole selection is exclusively these three files -
+// mixed in with anything else (e.g. Case_ChangeOwner.spec.ts, which edits a
+// single already-created record rather than creating its own) runs at the
+// config's normal default (1 worker) instead, since those specs weren't
+// tuned for or tested under this concurrency.
+const CASE_CREATION_PARALLEL_FILES = new Set([
+  'tests/Case Management/caseCreation_Admissions.spec.ts',
+  'tests/Case Management/caseCreation_FinancialAid.spec.ts',
+  'tests/Case Management/caseCreation_StudentServices.spec.ts',
+]);
+const CASE_CREATION_WORKERS = 3;
+
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -526,6 +546,9 @@ app.post('/api/run', async (req, res) => {
 
   const args = ['playwright', 'test', ...resolved];
   if (project) args.push('--project', project);
+  if (resolved.every(f => CASE_CREATION_PARALLEL_FILES.has(f))) {
+    args.push('--workers', String(CASE_CREATION_WORKERS));
+  }
   const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const child = spawn(cmd, args, {
     cwd: ROOT,
