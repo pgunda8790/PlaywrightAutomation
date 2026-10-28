@@ -29,8 +29,6 @@ const isHeadless = process.env.PW_HEADLESS !== undefined
   ? process.env.PW_HEADLESS === 'true'
   : !!process.env.CI;
 
-const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-
 const commonArgs = [
   '--disable-blink-features=AutomationControlled',
   '--no-sandbox',
@@ -49,7 +47,6 @@ export default defineConfig({
   workers: 1,
   reporter: [
     ['list'],
-    ['html', { open: 'never', outputFolder: `reports/html-report-${timestamp}` }],
     ['allure-playwright', { resultsDir: 'reports/allure-results' }],
     ['./utils/WordreportReporter.ts'],
   ],

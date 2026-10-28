@@ -3,6 +3,7 @@ import { NewCasePage } from '../../pages/caseManagement/newCasePage';
 import { createFlowState } from '../flowStateManager';
 import { getSFAccessToken } from '../sfJwtAuth';
 import { runSOQL } from '../apiHelper';
+import { changeCasePriority } from './caseEditHelper';
 
 // One row of the New Case form: which Record Type to pick on the initial
 // picker screen, then the Type/Case Reason/Origin values to fill in on the
@@ -25,6 +26,14 @@ export interface CaseCombination {
   // Services Details" section); other record types (e.g. Financial Aid)
   // don't show that field at all, so it's left undefined for them.
   reasonForRequest?: string;
+  // Priority isn't a field on the New Case form itself - every new Case
+  // starts at the org's own default ("Medium", confirmed live) and can only
+  // be changed afterward via the Case Details panel's inline edit (see
+  // changeCasePriority in caseEditHelper.ts). Optional so combos that build
+  // their own hardcoded CaseCombination (e.g. newCaseCreation_ChangePriority
+  // .spec.ts, which starts at the default on purpose to then change it) can
+  // leave it unset and get that default rather than an extra UI step.
+  priority?: string;
 }
 
 // A CaseCombination plus the Case Number/URL Salesforce assigned once it was
@@ -203,6 +212,14 @@ export async function createCase(page: Page, combo: CaseCombination): Promise<Cr
     console.log(`Case created successfully. Case Number: ${caseNumber}.`);
   });
 
+  // Driven from the data sheet's "priority" column rather than left at the
+  // org's own default, so changing that column is enough to change what gets
+  // created - no code change needed. Skipped entirely when combo.priority
+  // isn't set (see the field's own doc comment above).
+  if (combo.priority) {
+    await changeCasePriority(page, combo.priority);
+  }
+
   return {
     caseNumber,
     url: page.url(),
@@ -255,7 +272,7 @@ export async function verifyCaseInSalesforce(combo: CaseCombination, result: Cre
   await test.step(`Verify Case ${result.caseNumber} in Salesforce via API`, async () => {
     const accessToken = await getSFAccessToken();
     const query = `
-      SELECT Id, CaseNumber, Subject, Origin, Type, Reason, Account.Name, RecordType.Name,
+      SELECT Id, CaseNumber, Subject, Origin, Type, Reason, Priority, Account.Name, RecordType.Name,
              zBU_Reason_for_Request__c, zBU_Effective_Semester__c, zBU_Effective_Year__c,
              zBU_Return_Semester__c, zBU_Return_Year__c
       FROM Case
@@ -273,6 +290,9 @@ export async function verifyCaseInSalesforce(combo: CaseCombination, result: Cre
     expect(record.Reason, 'Case Reason').toBe(combo.caseReason);
     if (combo.reasonForRequest) {
       expect(record.zBU_Reason_for_Request__c, 'Reason for Request').toBe(combo.reasonForRequest);
+    }
+    if (combo.priority) {
+      expect(record.Priority, 'Priority').toBe(combo.priority);
     }
 
     if (result.effectiveSemester) {

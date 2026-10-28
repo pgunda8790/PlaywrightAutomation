@@ -367,14 +367,6 @@ npm run allure:generate
 npm run allure:open
 ```
 
-### Playwright HTML
-
-After each run a timestamped HTML report is created under `reports/`. Open it with:
-
-```bash
-npx playwright show-report reports/html-report-<timestamp>
-```
-
 ### Word step reports
 
 Every test also gets a `.docx` report under `reports/word-reports/` — one screenshot per `test.step()`, locator action, and assertion, with a plain-English label ("Clicked 'Register'", "Verified 'Email' has the expected value") and any console output captured in between. It's built by `Screenshothooks.ts` + `WordreportReporter.ts` and shows up as a downloadable attachment on that test's page in the Allure report.
