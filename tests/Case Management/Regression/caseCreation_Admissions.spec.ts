@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
-import { readExcelData } from '../../utils/excelReader';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
+import { readExcelData } from '../../../utils/excelReader';
 import {
   navigateToNewCaseForm,
   createCase,
@@ -10,8 +10,8 @@ import {
   verifyCaseInSalesforce,
   trackCreatedCase,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
-import { recordCaseResult, readRecordedResults, buildCombinedResultsWorkbook, writeAndAttachResultsWorkbook } from '../../utils/CaseManagementHelpers/caseResultsReportHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
+import { recordCaseResult, readRecordedResults, buildCombinedResultsWorkbook, writeAndAttachResultsWorkbook } from '../../../utils/CaseManagementHelpers/caseResultsReportHelper';
 
 const SPEC_FILE_NAME = 'caseCreation_Admissions.spec.ts';
 const SHEET_NAME = 'Admissions Combinations';

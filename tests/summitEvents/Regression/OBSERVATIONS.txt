@@ -1,0 +1,109 @@
+Summit Events automation — observations log
+=============================================
+Running log of things found/changed while building out UEP-SUMMIT-90/91/81/95
+(step-indicator + required-question coverage) that need a human decision
+(BA/dev to confirm: expected behavior change vs. automation regression vs.
+pre-existing known issue). Append new entries at the bottom, dated.
+
+---
+
+2026-10-28 — "FY27 | " Name prefix now appears on single-level events too
+---------------------------------------------------------------------------
+Context: UEP-SUMMIT-90 exploration (step-indicator Next/Back check against
+"Free Event Automation").
+
+Finding: Salesforce returned this event's live Name as
+"FY27 | Free Event Automation". Earlier in this same work session — before
+any Multi-Level automation existed — direct SOQL against this exact event
+confirmed its Name was plain "Free Event Automation" with Multi_Level_Event__c
+= false, and the "FY27 | " prefix was only ever observed on Multi-Level events
+(Multi_Level_Event__c = true).
+
+Not something this automation did: nothing in the Multi-Level Event work (or
+any other change this session) writes to Free Event Automation's Name field —
+only the new "Multi-Level Event Automation" record was ever created/renamed.
+
+Impact so far: none — the name-matching fallback added for Multi-Level events
+(checkSummitEventExists / verifyEventAvailabilityAndDate / clickRequiredEvent
+now accept a live Name ending in "| <expected name>", not just an exact
+match) already covers this, so every existing single-level spec kept passing
+without any code change needed.
+
+ACTION NEEDED: confirm with BA/dev whether Salesforce started applying the
+"FY27 | " naming prefix to ALL events (an intentional, newly-rolled-out
+naming convention), not just Multi-Level ones as originally assumed. If so,
+no further action needed on our side (already handled). If this is
+unexpected/unintentional on the org side, flag it there — it is not a test
+automation bug.
+
+---
+
+2026-10-28 — "All Features Event Automation" still blocked by known live bug
+---------------------------------------------------------------------------
+Context: attempted to use this event as the "Guest + Donation both ON" case
+for UEP-SUMMIT-91 (step list varies with Guest/Donation config).
+
+Finding: confirms the already-documented issue (see memory
+project_summit_allfeatures_register_microsoft_href_bug, found 2026-10-14) —
+the event card's "Register" link still resolves to an unrelated/broken href.
+Not a new issue, not fixed by anything here.
+
+Workaround: UEP-SUMMIT-91 instead verifies the Guest-ON and Donation-ON cases
+independently using "Guest Event Automation" and "Free Event Automation"
+(both already-working fixtures), rather than depending on this broken event
+for a combined "both on" case. No changes made to "All Features Event
+Automation" itself.
+
+---
+
+2026-10-28 — "FY27 | " prefix confirmed on 3 more single-level events
+---------------------------------------------------------------------------
+Context: building UEP-SUMMIT-91 (step list vs. Guest/Donation config).
+
+Finding: "Guest Event Automation" and "Paid Event No Donation Automation"
+also came back prefixed live ("FY27 | Guest Event Automation", "FY27 | Paid
+Event No Donation Automation"), on top of "Free Event Automation" from the
+entry above. 4 single-level events confirmed prefixed now, 0 confirmed
+NOT prefixed since this session started. Strengthens the read that this is
+an org-wide rename, not something isolated to one event or to Multi-Level
+events specifically. Still no action needed on the automation side (same
+fallback-matching already covers it) — raising the confidence level on the
+"confirm with BA/dev" item above, not a new action item.
+
+---
+
+2026-10-28 — Required custom question for the main Registrant: wrong
+mechanism tried first, then corrected (UEP-SUMMIT-81)
+---------------------------------------------------------------------------
+Context: building a fixture event with one required question on the main
+attendee ("Your Information") step, to automate UEP-SUMMIT-81.
+
+What didn't work: created a Summit_Events_Question__c record with
+Registrant_Type__c = 'Registrant' (the same object/pattern used for Guest
+questions, just a different Registrant_Type__c value). Confirmed live this
+renders NOWHERE in the registration wizard and does not block anything —
+dead end. The record was deleted immediately after confirming this (no
+orphaned data left behind).
+
+What actually works: the main attendee's custom questions are configured via
+5 pairs of fields directly on Summit_Events__c — Add_Info_Question_Type_N__c
+(picklist: 'Text box'/'Text box required'/'Text area'/'Text area
+required'/'Pick-list'/'Pick-list required') and Add_Info_Question_Text_N__c
+(the question's label text), for N = 1-5. Confirmed live: setting slot 1 to
+'Text box required' / 'Job Title' renders a real required "Job Title" field
+on "Your Information", blocks Next with the same inline "Complete this
+field." error pattern as the built-in fields, and correctly allows Next once
+answered.
+
+Not a product bug — just two genuinely different configuration surfaces on
+this object (Summit_Events_Question__c for Guest-type questions,
+Add_Info_Question_*_N__c fields for the main Registrant) that aren't
+obviously related from the schema alone. Worth knowing if anyone else goes
+looking for "how do I add a question to the main registration step" in the
+future — it's these 5 field-pairs on Summit_Events__c, not a related
+Question record.
+
+No action needed — purely a note for anyone else configuring a Summit Event
+by hand and expecting the same object/pattern Guest questions use.
+
+---

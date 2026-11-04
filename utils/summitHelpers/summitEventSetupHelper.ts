@@ -109,7 +109,7 @@ const BOOLEAN_FIELDS = new Set([
   'Attendee_List__c',
   'Private_Instance__c',
 ]);
-const NUMBER_FIELDS = new Set(['Guest_Max_Amount__c', 'Event_Fee__c', 'Event_Fee_Additional__c', 'Capacity__c']);
+const NUMBER_FIELDS = new Set(['Guest_Max_Amount__c', 'Event_Fee__c', 'Event_Fee_Additional__c', 'Capacity__c', 'Event_Fee_Override__c']);
 const DATE_FIELDS = new Set(['Start_Date__c', 'End_Date__c', 'Instance_Start_Date__c', 'Instance_End_Date__c']);
 
 // Columns that drive test-row selection, not Salesforce fields — stripped before create.
@@ -323,6 +323,18 @@ export function buildSummitEventFields(row: Record<string, any> = {}): Record<st
     fields.Event_Name__c = fields.Name;
   }
 
+  // [UEP-SUMMIT-09] A Multi-Level Event requires a Multi-Level Registration
+  // URL to save — the events-list page builds its card's "Register" link as
+  // exactly "<this value>?eventId=<Id>" (confirmed live 2026-10-28 on
+  // ueptest: an existing Multi-Level event, "TW Tess Paid", resolves to
+  // ".../engage/events/multi-level-event-registration?eventId=..."). No Excel
+  // row supplies one (this sheet isn't env-specific — see
+  // getSummitEventCreationRows), so default it to this same org's own public
+  // events site + that confirmed path, rather than a static cross-env value.
+  if (fields.Multi_Level_Event__c && !fields.Multi_Level_Registration_URL__c) {
+    fields.Multi_Level_Registration_URL__c = `${String(process.env.summitEventUrl).replace(/\/$/, '')}/events/multi-level-event-registration`;
+  }
+
   return fields;
 }
 
@@ -435,14 +447,25 @@ export async function createSummitEvent(row: Record<string, any> = {}): Promise<
   return eventId;
 }
 
-// Existence check, date-agnostic — step 1 of the setup flow. Exact match only
-// (not substring) — a loose match here would let an unrelated similarly-named
-// record silently mask the fact that the actual named event doesn't exist yet.
+// Existence check, date-agnostic — step 1 of the setup flow. Exact match, OR
+// a live Name ending in "| <eventName>" — confirmed live 2026-10-28: Salesforce
+// auto-prefixes a Multi-Level Event's own Name with "FY27 | " on insert (e.g.
+// "Multi-Level Event Automation" -> "FY27 | Multi-Level Event Automation"),
+// same convention as the real "FY27 | Discover Careers in Higher Education | AE"
+// record referenced in summit_12_ValidEventCreation.spec.ts, while every
+// Multi_Level_Event__c=false automation event keeps its plain Name unprefixed.
+// Still tight enough to avoid a false match on an unrelated similarly-named
+// stray record (e.g. "<Name> old") — that still requires the literal "| "
+// delimiter immediately before the exact expected name.
 export async function checkSummitEventExists(eventName: string): Promise<{ Id: string; Name: string } | null> {
   const accessToken = await getSFAccessToken();
 
   const records = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
-  const matched = records.find((r: any) => r.Name.toLowerCase() === eventName.toLowerCase());
+  const target = eventName.toLowerCase();
+  const matched = records.find((r: any) => {
+    const liveName = r.Name.toLowerCase();
+    return liveName === target || liveName.endsWith(`| ${target}`);
+  });
 
   return matched ?? null;
 }
@@ -464,6 +487,16 @@ const RECONCILABLE_EVENT_FIELDS = [
   'Donation_Suggested_Amount_List__c',
   'Display_Guest_Registration__c',
   'Guest_Max_Amount__c',
+  'Multi_Level_Registration_URL__c',
+  // [UEP-SUMMIT-81] "Additional Info Question" slot 1 — confirmed live
+  // 2026-10-28 to be the real mechanism for a custom question on the main
+  // attendee ("Your Information") step. NOT Summit_Events_Question__c (that
+  // object only renders for Guest-type questions in this UI — a
+  // Registrant-type question record was created and confirmed to render
+  // nowhere). Type__c picklist values: 'Text box'/'Text box required',
+  // 'Text area'/'Text area required', 'Pick-list'/'Pick-list required'.
+  'Add_Info_Question_Type_1__c',
+  'Add_Info_Question_Text_1__c',
 ];
 
 // Type-aware equality for one field, reusing the same BOOLEAN_FIELDS/
@@ -669,6 +702,13 @@ const INSTANCE_FIELD_NAMES = new Set([
   'Instance_Title__c',
   'Instance_Start_Date__c',
   'Instance_End_Date__c',
+  // [Multi-Level Event Registration] Per-instance fee override — the field
+  // behind the "Event Fee Override" the Edit layout shows on an instance, and
+  // the one UEP-SUMMIT-64's fee-breakdown fixture actually drives. Only ever
+  // populated by "Summit Event Instances" rows (see getSummitEventInstanceRows
+  // below) — the single-instance flow's own row (from "Summit Event Creation")
+  // never sets it, so this is a no-op there.
+  'Event_Fee_Override__c',
 ]);
 
 // Merges an Excel row over the fixed instance defaults, ignoring any column
@@ -734,11 +774,33 @@ export async function checkSummitEventInstanceExists(
   return records[0] ?? null;
 }
 
+// Existence check scoped to one named instance under an event — the
+// multi-instance equivalent of checkSummitEventInstanceExists above (which
+// only ever looks at the single most-recent instance, LIMIT 1, and so can't
+// tell two sibling instances on the same Multi-Level Event apart). Exact
+// match only, same reasoning as checkSummitEventQuestionExists.
+export async function checkSummitEventInstanceByTitle(
+  eventId: string,
+  instanceTitle: string
+): Promise<{ Id: string; Active_Status__c: string; Instance_Start_Date__c: string } | null> {
+  const accessToken = await getSFAccessToken();
+
+  const records = await runSOQL(
+    `SELECT Id, Active_Status__c, Instance_Start_Date__c
+     FROM Summit_Events_Instance__c
+     WHERE Event__c = '${eventId}' AND Instance_Title__c = '${String(instanceTitle).replace(/'/g, "\\'")}'
+     LIMIT 1`,
+    accessToken
+  );
+
+  return records[0] ?? null;
+}
+
 // Instance fields worth diffing on an *existing* record — same scoping
 // rationale as RECONCILABLE_EVENT_FIELDS. Dates are handled separately below
 // (self-healed on staleness, not diffed against a fixed expected value —
 // there is no "correct" static date, only "not stale").
-const RECONCILABLE_INSTANCE_FIELDS = ['Active_Status__c', 'Capacity__c', 'Capacity_Control__c', 'Instance_Title__c'];
+const RECONCILABLE_INSTANCE_FIELDS = ['Active_Status__c', 'Capacity__c', 'Capacity_Control__c', 'Instance_Title__c', 'Event_Fee_Override__c'];
 
 // Diffs the live Summit_Events_Instance__c against expected field values and
 // self-heals its dates if they've gone stale, PATCHing only what's actually
@@ -806,6 +868,45 @@ export async function reconcileSummitEventInstanceFields(
 
   await updateRecord('Summit_Events_Instance__c', instanceId, changes, accessToken);
   console.log(`🔧 Reconciled Summit_Events_Instance__c ${instanceId} — updated: ${Object.keys(changes).join(', ')}`);
+}
+
+// [Multi-Level Event Registration] Reads the "Summit Event Instances" tab —
+// one row per child instance a Multi-Level event needs, keyed by the parent
+// event's Name (from "Summit Event Creation"). A plain (single-instance)
+// event has no rows here and keeps using checkSummitEventInstanceExists/
+// createSummitEventInstance above unchanged. Same execute='yes'-only
+// filtering as getSummitEventCreationRows — not Org-scoped, for the same
+// reason (a check-then-create/reconcile flow behaves the same in any org).
+export function getSummitEventInstanceRows(eventName: string): Record<string, any>[] {
+  const allRows = readExcelData('summitEvents_test_data.xlsx', 'Summit Event Instances', false);
+  return allRows.filter((row: any) => row.execute === 'yes' && row.EventName === eventName);
+}
+
+// One-call setup entry point for a Multi-Level event's children: ensures
+// every instance named in the "Summit Event Instances" rows for this event
+// exists and matches (creating or reconciling exactly like the single-
+// instance flow, just once per row instead of once for the whole event).
+// Call this INSTEAD OF checkSummitEventInstanceExists/createSummitEventInstance
+// when the parent event's own row has Multi_Level_Event__c = true — see
+// ensureSummitEventReady.
+export async function ensureMultiLevelSummitEventInstances(eventId: string, eventName: string): Promise<string[]> {
+  const rows = getSummitEventInstanceRows(eventName);
+  if (rows.length === 0) {
+    console.log(`⚠️ No "Summit Event Instances" rows found for Multi-Level event "${eventName}" — it will have no child instances.`);
+    return [];
+  }
+
+  const ids: string[] = [];
+  for (const row of rows) {
+    const existing = await checkSummitEventInstanceByTitle(eventId, row.Instance_Title__c);
+    if (!existing) {
+      ids.push(await createSummitEventInstance(eventId, row));
+    } else {
+      await reconcileSummitEventInstanceFields(eventId, existing.Id, row);
+      ids.push(existing.Id);
+    }
+  }
+  return ids;
 }
 
 // The questions every guest-enabled event needs, asked of the Guest
@@ -1038,11 +1139,21 @@ export async function ensureSummitEventReady(eventName: string | undefined): Pro
   // over from a previous run rejects that field reconciliation with
   // "Event Start Date cannot be prior to Today" even though it never
   // touches the date fields itself.
-  const existingInstance = await checkSummitEventInstanceExists(event.Id);
-  if (!existingInstance) {
-    await createSummitEventInstance(event.Id, row);
+  const isMultiLevel = String(row.Multi_Level_Event__c).toUpperCase() === 'TRUE';
+  if (isMultiLevel) {
+    // row.Name (the Excel key), NOT event.Name — once the event already
+    // exists, event.Name is whatever checkSummitEventExists found live,
+    // which for a Multi-Level event is the SF-auto-prefixed "FY27 | <Name>"
+    // (see checkSummitEventExists' comment), not the plain key
+    // getSummitEventInstanceRows looks rows up by.
+    await ensureMultiLevelSummitEventInstances(event.Id, row.Name);
   } else {
-    await reconcileSummitEventInstanceFields(event.Id, existingInstance.Id, row);
+    const existingInstance = await checkSummitEventInstanceExists(event.Id);
+    if (!existingInstance) {
+      await createSummitEventInstance(event.Id, row);
+    } else {
+      await reconcileSummitEventInstanceFields(event.Id, existingInstance.Id, row);
+    }
   }
 
   if (eventExisted) {

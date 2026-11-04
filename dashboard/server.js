@@ -26,7 +26,7 @@ const CONFIRM_THRESHOLD = 15;
 // workers. Still capped well under this org's already-confirmed concurrency
 // ceiling for this suite (8 workers caused ~40% failures from tab collisions
 // against the one shared Salesforce login every worker uses; 5 was found
-// safe) - 3 is a deliberately conservative choice under that, for a run
+// safe) - 4 is a deliberately conservative choice under that, for a run
 // triggered from the dashboard rather than a deliberate CI/batch script.
 // Only applied when the whole selection is exclusively these three files -
 // mixed in with anything else (e.g. Case_ChangeOwner.spec.ts, which edits a
@@ -34,11 +34,11 @@ const CONFIRM_THRESHOLD = 15;
 // config's normal default (1 worker) instead, since those specs weren't
 // tuned for or tested under this concurrency.
 const CASE_CREATION_PARALLEL_FILES = new Set([
-  'tests/Case Management/caseCreation_Admissions.spec.ts',
-  'tests/Case Management/caseCreation_FinancialAid.spec.ts',
-  'tests/Case Management/caseCreation_StudentServices.spec.ts',
+  'tests/Case Management/Regression/caseCreation_Admissions.spec.ts',
+  'tests/Case Management/Regression/caseCreation_FinancialAid.spec.ts',
+  'tests/Case Management/Regression/caseCreation_StudentServices.spec.ts',
 ]);
-const CASE_CREATION_WORKERS = 3;
+const CASE_CREATION_WORKERS = 4;
 
 const app = express();
 app.use(express.json());

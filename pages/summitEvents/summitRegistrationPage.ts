@@ -70,14 +70,50 @@ export class summitRegistrationPage
   monthYearHeading:Locator;
   description:Locator;
 
+  // Step-indicator locators (generic — not tied to one named step like
+  // ticketsStepActive/donationStepActive/etc. above). activeStepLabel reads
+  // whichever step is currently active (UEP-SUMMIT-90); stepLabels lists
+  // every step currently rendered in the breadcrumb, letting a test confirm
+  // which named steps are present/absent for a given event config
+  // (UEP-SUMMIT-91/95).
+  activeStepLabel:Locator;
+  stepLabels:Locator;
+
   //Filter bar Locators
   alumniFilterPill:Locator;
   applyFilterButton:Locator;
   clearFilterButton:Locator;
+  // Confirmed live 2026-11-03 (UEP-SUMMIT-74).
+  keywordFilterInput:Locator;
+  // Confirmed live 2026-11-03 via screenshot (UEP-SUMMIT-71/74) — shared
+  // empty-state shown whether a month has no events or a filter/keyword
+  // matches nothing. Matched on the stable "No events found" prefix; the
+  // calendar's variant appends "for <Month Year>", the filter/keyword variant
+  // doesn't.
+  noEventsFoundMessage:Locator;
 
   //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum) — filters
   //live under a "Group" dropdown and apply immediately on click, no Apply button
   categoryFilterButton:Locator;
+
+  // Multi-Level Event Registration locators. Confirmed live 2026-10-28: a
+  // Multi-Level event's card shows "Register" directly (no "More Info" ->
+  // detail page hop — see registerButton above, reused here) and its href
+  // goes straight to a dedicated page (Multi_Level_Registration_URL__c +
+  // "?eventId=..." — see summitEventSetupHelper.ts) that folds instance
+  // selection into the "Your Information" step itself: a real
+  // getByRole('checkbox', ...) per instance (accessible name is the full
+  // "<Instance_Title__c>, <date>, <time+tz>, <fee>" string — substring match
+  // on just the title is enough and survives the dynamic date), its own
+  // First/Last/Email textboxes (different markup from the single-instance
+  // firstName/lastName/email above — real <label>/textbox role pairing, not
+  // the label-sibling-div XPath), and a dynamic submit button whose label is
+  // literally "Register for N Events" (N = number of instances checked).
+  multiLevelFirstName: Locator;
+  multiLevelLastName: Locator;
+  multiLevelEmail: Locator;
+  multiLevelContinueButton: Locator;
+  multiLevelSelectEventsHeading: Locator;
 
 
  
@@ -153,11 +189,22 @@ export class summitRegistrationPage
     this.previousMonthButton=page.locator("//button[@aria-label='Previous month']");
     this.nextMonthButton=page.locator("//button[@aria-label='Next month']");
     this.monthYearHeading=page.locator("//h2[@class='se-month-title']");
+    this.activeStepLabel=page.locator("//li[contains(@class,'se-step_active')]//span[@class='se-step-label']");
+    this.stepLabels=page.locator("//span[@class='se-step-label']");
 
     //Filter bar Locators
     this.alumniFilterPill=page.locator("//span[normalize-space()='Alumni']");
     this.applyFilterButton=page.locator("//button[normalize-space()='Apply']");
     this.clearFilterButton=page.locator("//button[normalize-space()='Clear']");
+    this.keywordFilterInput=page.locator("//input[@aria-label='Filter by keyword']");
+    this.noEventsFoundMessage=page.getByText(/No events found/i);
+
+    //Multi-Level Event Registration locators — see field declarations above.
+    this.multiLevelFirstName=page.getByRole('textbox', { name: 'First Name' });
+    this.multiLevelLastName=page.getByRole('textbox', { name: 'Last Name' });
+    this.multiLevelEmail=page.getByRole('textbox', { name: 'Email Address' });
+    this.multiLevelContinueButton=page.getByRole('button', { name: /^Register for \d+ Events?$/ });
+    this.multiLevelSelectEventsHeading=page.getByRole('heading', { name: 'Select Events to Attend' });
 
     //Filter bar Locators - Category dropdown (new UI: ueptest/uepdevsum).
     //This checklist's options aren't exactly Filter_Category__c's active
@@ -279,5 +326,15 @@ export class summitRegistrationPage
   // locator since UEP-SUMMIT-34 now checks multiple categories, not just one.
   categoryOption(label: string): Locator {
     return this.page.locator(`//span[normalize-space()='${label}']`);
+  }
+
+  // One checkbox per Summit_Events_Instance__c on a Multi-Level event's
+  // registration page. Accessible name is the full "<title>, <date>,
+  // <time+tz>, <fee>" string (confirmed live 2026-10-28) — getByRole's
+  // default substring match on just the title is deliberate: the date/time
+  // portion is dynamic (computed off "today" at setup time), so matching
+  // the whole string would break the moment the instance's date rolls.
+  multiLevelInstanceCheckbox(instanceTitle: string): Locator {
+    return this.page.getByRole('checkbox', { name: instanceTitle });
   }
 }

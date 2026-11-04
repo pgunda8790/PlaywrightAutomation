@@ -17,7 +17,7 @@ test.describe('Summit Event Registration for various types', () => {
         await ensureSummitEventReady(registerData?.EventName);
     });
 
-    test('[UEP-SUMMIT-45] Verify event registration when no guests are added during registration', async ({ page }) => {
+    test('[UEP-SUMMIT-46] Verify event registration when no guests are added during registration', async ({ page }) => {
 
         await cancelExistingRegistrationIfPresent(registerData);
         await page.goto(process.env.summitEventUrl!);
@@ -43,7 +43,7 @@ test.describe('Summit Event Registration for various types', () => {
 
         });
 
-        await test.step('[UEP-SUMMIT-45] Guest step is displayed and no guests are selected', async () => {
+        await test.step('[UEP-SUMMIT-46] Guest step is displayed and no guests are selected', async () => {
 
             await expect(register.guestStep).toBeVisible();
             await register.nextButton.click();

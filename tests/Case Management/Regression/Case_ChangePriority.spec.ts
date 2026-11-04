@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
 import {
   navigateToNewCaseForm,
   createCase,
   trackCreatedCase,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
-import { changeCasePriority, verifyCaseOwnerAndPriorityInSalesforce } from '../../utils/CaseManagementHelpers/caseEditHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
+import { changeCasePriority, verifyCaseOwnerAndPriorityInSalesforce } from '../../../utils/CaseManagementHelpers/caseEditHelper';
 
 // A Case is created with whatever Priority the org defaults to (Medium,
 // confirmed live) and then changed to each of these - every value on the
