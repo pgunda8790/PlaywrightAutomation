@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
 import {
   navigateToNewCaseForm,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
 
 // Case Reason is a Record-Type-controlled picklist - selecting a Record Type
 // already narrows the Case Reason dropdown down to just the values valid for

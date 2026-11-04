@@ -1,15 +1,15 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
 import {
   navigateToNewCaseForm,
   createCase,
   trackCreatedCase,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
-import { NewCasePage } from '../../pages/caseManagement/newCasePage';
-import { getSFAccessToken } from '../../utils/sfJwtAuth';
-import { runSOQL } from '../../utils/apiHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
+import { NewCasePage } from '../../../pages/caseManagement/newCasePage';
+import { getSFAccessToken } from '../../../utils/sfJwtAuth';
+import { runSOQL } from '../../../utils/apiHelper';
 
 // Any valid, already-covered combination works here - this spec isn't
 // re-testing the New Case form, just the org's "Sub-Status is required when

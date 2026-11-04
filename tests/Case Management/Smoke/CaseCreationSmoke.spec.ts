@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
 import {
   navigateToNewCaseForm,
   createCase,
   advanceCaseThroughStatusPath,
   trackCreatedCase,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
-import { verifyFeedLogTriggered, verifyStatusChangeVisibleInFeed } from '../../utils/CaseManagementHelpers/caseFeedHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
+import { verifyFeedLogTriggered, verifyStatusChangeVisibleInFeed } from '../../../utils/CaseManagementHelpers/caseFeedHelper';
 
 // Any valid, already-covered combination works here - this spec isn't
 // re-testing the New Case form itself (caseCreation_FinancialAid.spec.ts already

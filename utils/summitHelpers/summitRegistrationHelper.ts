@@ -90,16 +90,18 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Event must exist in Salesforce. Exact match only (not substring) —
-  // a loose match here can pick up an unrelated similarly-named stray record
-  // (e.g. a leftover "<Name> old" record) instead of the actual event this
-  // run created/healed, since SOQL row order isn't guaranteed without an
-  // ORDER BY. Same exact-match rule as checkSummitEventExists in
-  // summitEventSetupHelper.ts.
+  // 1. Event must exist in Salesforce. Exact match, OR a live Name ending in
+  // "| <EventName>" — same Multi-Level "FY27 | " auto-prefix handling as
+  // checkSummitEventExists in summitEventSetupHelper.ts (see its comment).
+  // Still tight enough to avoid a false match on an unrelated similarly-named
+  // stray record (e.g. a leftover "<Name> old" record), since SOQL row order
+  // isn't guaranteed without an ORDER BY.
   const events = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
-  const matchedEvent = events.find((r: any) =>
-    r.Name.toLowerCase() === registerData.EventName.toLowerCase()
-  );
+  const targetEventName = registerData.EventName.toLowerCase();
+  const matchedEvent = events.find((r: any) => {
+    const liveName = r.Name.toLowerCase();
+    return liveName === targetEventName || liveName.endsWith(`| ${targetEventName}`);
+  });
 
   if (!matchedEvent) {
     throw new Error(`❌ Event "${registerData.EventName}" is not available — no matching event found in Salesforce`);
@@ -353,13 +355,14 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   const accessToken = await getSFAccessToken();
   const records = await runSOQL(query, accessToken);
 
-  // Exact match only (not substring) — same reasoning as
-  // verifyEventAvailabilityAndDate: a loose match can pick up an unrelated
-  // similarly-named stray record (e.g. a leftover "<Name> old" record)
-  // instead of the actual event this run is targeting.
-  const matchedEvent = records.find((r: any) =>
-    r.Name.toLowerCase() === registerData.EventName.toLowerCase()
-  );
+  // Exact match, OR a live Name ending in "| <EventName>" — same reasoning
+  // and Multi-Level "FY27 | " auto-prefix handling as verifyEventAvailabilityAndDate
+  // above / checkSummitEventExists in summitEventSetupHelper.ts.
+  const targetEventName = registerData.EventName.toLowerCase();
+  const matchedEvent = records.find((r: any) => {
+    const liveName = r.Name.toLowerCase();
+    return liveName === targetEventName || liveName.endsWith(`| ${targetEventName}`);
+  });
 
   if (!matchedEvent) {
     throw new Error(`No event found matching: "${registerData.EventName}"`);
@@ -1698,4 +1701,94 @@ export async function verifyAllRequiredFieldErrors(page: Page) {
 
   expect(checked, 'No visible required fields were found on the page — locator may need updating')
     .toBeGreaterThan(0);
+}
+
+// Run INSTEAD OF openRegistrationForm for a Multi-Level event. Confirmed live
+// 2026-10-28: clicking register.registerButton (the card's own "Register"
+// link, present directly on a Multi-Level event's card — no "More Info" ->
+// detail page hop) reliably bounces back to the bare events-home URL instead
+// of landing on the actual registration page, while navigating the browser
+// straight to that same link's href lands correctly every time. Root cause
+// unconfirmed (client-side router quirk on a simulated click vs a real
+// navigation) — reading the href and using page.goto() sidesteps it.
+export async function openMultiLevelRegistrationForm(page: Page, register: summitRegistrationPage) {
+  const href = await register.registerButton.getAttribute('href');
+  if (!href) {
+    throw new Error('Multi-Level event card has no "Register" link href — is Multi_Level_Registration_URL__c set?');
+  }
+  await page.goto(href);
+  await register.multiLevelSelectEventsHeading.waitFor({ state: 'visible', timeout: 15000 });
+}
+
+// Checks one checkbox per instance title on a Multi-Level event's "Your
+// Information" step (see multiLevelInstanceCheckbox's own comment for why
+// matching is title-only, not the full dynamic date string).
+export async function selectMultiLevelInstances(register: summitRegistrationPage, instanceTitles: string[]) {
+  for (const title of instanceTitles) {
+    await register.multiLevelInstanceCheckbox(title).check();
+  }
+}
+
+// Run after selectMultiLevelInstances — fills the Multi-Level step's own
+// First/Last/Email fields (no Phone field on this component, unlike the
+// single-instance "Your Information" step — confirmed live 2026-10-28: none
+// rendered regardless of event config) and clicks the dynamic "Register for N
+// Events" submit button, then waits for the Tickets step to become active.
+// Reuses register.ticketsStepActive — the registration-steps breadcrumb
+// widget (Your Information/Tickets/Billing/Review/Confirmation) is the same
+// shared component on both the single-instance and Multi-Level flows.
+export async function completeMultiLevelYourInformationStep(register: summitRegistrationPage, registerData: any) {
+  await register.multiLevelFirstName.fill(String(registerData.FirstName));
+  await register.multiLevelLastName.fill(String(registerData.LastName));
+  await register.multiLevelEmail.fill(String(registerData.Email));
+  await register.multiLevelContinueButton.click();
+  await register.ticketsStepActive.waitFor({ state: 'visible', timeout: 15000 });
+}
+
+// Run AFTER a Multi-Level registration completes payment. Unlike
+// verifyRegistration (which expects exactly one "Registered" row per email),
+// a Multi-Level registration creates one Summit_Events_Registration__c PER
+// selected instance — confirmed live 2026-10-28: selecting 2 instances and
+// completing payment produced exactly 2 "Registered" rows sharing a single
+// Contact__c. Polls the same way verifyPersonAccountCreatedOrTagged does,
+// since all rows flip from "Started" to "Registered" together once payment
+// processing finishes.
+export async function verifyMultiLevelRegistrationRecords(
+  registerData: any,
+  expectedInstanceCount: number
+): Promise<boolean> {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const query = `
+    SELECT Id, Contact__c, Status__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
+    ORDER BY CreatedDate DESC
+  `;
+
+  let registrations: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    registrations = await runSOQL(query, accessToken);
+    if (registrations.length >= expectedInstanceCount) break;
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise((res) => setTimeout(res, POLL_INTERVAL_MS));
+    }
+  }
+
+  if (registrations.length !== expectedInstanceCount) {
+    console.error(
+      `❌ Expected ${expectedInstanceCount} "Registered" Summit_Events_Registration__c row(s) for ${email}, found ${registrations.length}`
+    );
+    return false;
+  }
+
+  const contactIds = new Set(registrations.map((r: any) => r.Contact__c));
+  if (contactIds.size !== 1 || [...contactIds][0] == null) {
+    console.error(`❌ Registration rows for ${email} don't all share one Contact__c: ${JSON.stringify([...contactIds])}`);
+    return false;
+  }
+
+  console.log(`✅ ${expectedInstanceCount} "Registered" row(s) created for ${email}, all linked to Contact ${[...contactIds][0]}`);
+  return true;
 }

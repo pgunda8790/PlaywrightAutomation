@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
-import '../../utils/Screenshothooks';
-import { loginSF } from '../../utils/auth';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
 import {
   navigateToNewCaseForm,
   createCase,
   verifyCaseOwnerInUI,
   trackCreatedCase,
   CaseCombination,
-} from '../../utils/CaseManagementHelpers/caseCreationHelper';
-import { changeCaseOwner, verifyCaseOwnerAndPriorityInSalesforce } from '../../utils/CaseManagementHelpers/caseEditHelper';
+} from '../../../utils/CaseManagementHelpers/caseCreationHelper';
+import { changeCaseOwner, verifyCaseOwnerAndPriorityInSalesforce } from '../../../utils/CaseManagementHelpers/caseEditHelper';
 
 const combo: CaseCombination = {
   recordType: 'Financial Aid',
