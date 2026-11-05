@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { openRegistrationForm, completeYourInformationStep, passTicketsStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { openRegistrationForm, completeYourInformationStep, passTicketsStep, cancelRegistration, clickRequiredEvent, verifyRegistration, verifyEventAvailabilityAndDate, cancelExistingRegistrationIfPresent, selectNetworkingFormat, handleAlreadyRegisteredError, getSummitRegistrationRows, clickPayButtonWithRetry, matchSummitEventByName } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
 import { createFlowState } from '../../../utils/flowStateManager';
+import { getSFAccessToken } from '../../../utils/sfJwtAuth';
+import { runSOQL } from '../../../utils/apiHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type?.trim() === 'FreeEventWithDonation');
@@ -143,6 +145,37 @@ test.describe('Summit Event Registration for various types', () => {
                 const summitCancel = new summitEventSF(newPage, registerData);
 
                 await newPage.waitForLoadState('domcontentloaded');
+
+                // [UEP-SUMMIT-03] "Cancel Review Page" is this public
+                // confirmation page the Experience Cancel Link opens — not a
+                // Salesforce-admin edit screen (confirmed live 2026-11-04:
+                // no inline-edit UI for these fields exists on the
+                // Summit_Events__c record page at all). Verifies the
+                // configured Event_Cancel_Review_Title__c/Description__c
+                // actually render here, before the button below completes
+                // the cancellation.
+                await test.step('[UEP-SUMMIT-03] Verify the Cancel Review Page title/description render on the public confirmation page', async () => {
+                    const accessToken = await getSFAccessToken();
+                    const events = await runSOQL(
+                        `SELECT Id, Name, Event_Name__c, Event_Cancel_Review_Title__c, Event_Cancel_Review_Description__c FROM Summit_Events__c`,
+                        accessToken
+                    );
+                    const matchedEvent = matchSummitEventByName(events, registerData!.EventName);
+                    expect(matchedEvent, `Event "${registerData!.EventName}" not found in Salesforce`).toBeTruthy();
+
+                    const expectedTitle = matchedEvent.Event_Cancel_Review_Title__c;
+                    const expectedDescriptionText = String(matchedEvent.Event_Cancel_Review_Description__c ?? '')
+                        .replace(/<[^>]*>/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+
+                    const pageText = await newPage.locator('body').innerText();
+                    expect(pageText, `Cancel Review page should display the configured Title ("${expectedTitle}")`).toContain(expectedTitle);
+                    if (expectedDescriptionText) {
+                        expect(pageText, 'Cancel Review page should display the configured Description text').toContain(expectedDescriptionText);
+                    }
+                });
+
                 await summitCancel.cancelRegistrationButton.click();
                 await newPage.waitForLoadState('domcontentloaded');
                 await summitCancel.cancelConfirmationtext.click();

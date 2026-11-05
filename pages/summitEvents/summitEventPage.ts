@@ -94,12 +94,19 @@ export class summitEventSF {
     await this.page.mouse.move(viewport.width / 2, viewport.height / 2);
   }
 
+  // Scroll distance/timeout sized for a long-lived shared fixture — confirmed
+  // live 2026-11-04 the real "Free Event Automation" registrations list has
+  // accumulated 90+ rows from past runs, and a fresh row lands at the end of
+  // it (list order looks CreatedDate-ascending). The previous 300px/30s
+  // budget was tuned against a near-empty list and timed out well before
+  // reaching that far down; a long-lived fixture only accumulates more rows
+  // over time, never fewer.
   await expect(async () => {
-    await this.page.mouse.wheel(0, 300);
+    await this.page.mouse.wheel(0, 800);
     await this.page.waitForTimeout(1000);
     const isVisible = await evrLink.isVisible();
     if (!isVisible) throw new Error('EVR link not visible yet');
-  }).toPass({ timeout: 30000, intervals: [2000] });
+  }).toPass({ timeout: 60000, intervals: [2000] });
   await evrLink.scrollIntoViewIfNeeded();
 
   return evrLink;

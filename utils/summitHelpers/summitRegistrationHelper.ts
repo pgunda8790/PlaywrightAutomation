@@ -14,6 +14,41 @@ export function getSummitRegistrationRows() {
   return allRows.filter((row: any) => row.execute === 'yes');
 }
 
+// Matches a live Summit_Events__c row against an expected scenario name
+// (e.g. "Free Event Automation"). Prefers Event_Name__c — a clean, stable
+// custom field that mirrors the Excel row's own Name and, confirmed live
+// 2026-11-04, is never touched by Salesforce's automatic Name mangling.
+// Name itself gets a "FY27 | " prefix on every event, and on at least some
+// events ALSO an additional "| <team>" suffix appended after that (e.g.
+// "FY27 | Free Event Automation | Alumni Relations"). The every call site
+// used to match only against Name via `liveName.endsWith('| ' + target)`,
+// which assumes nothing is ever appended AFTER the expected name — true for
+// the prefix-only case, false once a suffix is added too. That gap let an
+// existence check legitimately fail to find an already-existing event with a
+// suffixed live Name, so ensureSummitEventReady created a brand-new
+// DUPLICATE event instead of reusing the real one — confirmed live: exactly
+// this happened to "Free Event Automation" (two separate Summit_Events__c
+// records both ended up named "FY27 | Free Event Automation | Alumni
+// Relations" — one the real long-standing fixture, one an accidental
+// duplicate this automation created and then kept self-healing all day,
+// while the real one — and the public site — sat untouched). Falls back to
+// the old Name-based match for the handful of non-automation records that
+// have no Event_Name__c at all.
+export function matchSummitEventByName<T extends { Name: string; Event_Name__c?: string }>(
+  events: T[],
+  targetName: string
+): T | undefined {
+  const target = targetName.toLowerCase();
+
+  const byEventName = events.find((r) => r.Event_Name__c?.toLowerCase() === target);
+  if (byEventName) return byEventName;
+
+  return events.find((r) => {
+    const liveName = r.Name.toLowerCase();
+    return liveName === target || liveName.endsWith(`| ${target}`);
+  });
+}
+
 // yyyyMMdd_HHmmss — shared by makeUniqueEmail/makeUniqueName so every
 // execution mints a brand-new value — no counter file to keep in sync
 // between local and CI/CD, and nothing that can collide on rerun/retry.
@@ -90,18 +125,10 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 
   const accessToken = await getSFAccessToken();
 
-  // 1. Event must exist in Salesforce. Exact match, OR a live Name ending in
-  // "| <EventName>" — same Multi-Level "FY27 | " auto-prefix handling as
-  // checkSummitEventExists in summitEventSetupHelper.ts (see its comment).
-  // Still tight enough to avoid a false match on an unrelated similarly-named
-  // stray record (e.g. a leftover "<Name> old" record), since SOQL row order
-  // isn't guaranteed without an ORDER BY.
-  const events = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
-  const targetEventName = registerData.EventName.toLowerCase();
-  const matchedEvent = events.find((r: any) => {
-    const liveName = r.Name.toLowerCase();
-    return liveName === targetEventName || liveName.endsWith(`| ${targetEventName}`);
-  });
+  // 1. Event must exist in Salesforce — matched via matchSummitEventByName
+  // (see its own comment for why this isn't a plain Name match).
+  const events = await runSOQL(`SELECT Id, Name, Event_Name__c FROM Summit_Events__c`, accessToken);
+  const matchedEvent = matchSummitEventByName(events, registerData.EventName);
 
   if (!matchedEvent) {
     throw new Error(`❌ Event "${registerData.EventName}" is not available — no matching event found in Salesforce`);
@@ -295,10 +322,18 @@ export async function verifyRegistration(registerData: any) {
   const lastName  = registerData.LastName.trim();
   const eventName = registerData.EventName.trim();
 
+  // ORDER BY CreatedDate DESC: a second registration for the same email (e.g.
+  // a fuzzy-name repeat registration test) can leave more than one
+  // Status__c = 'Registered' row behind — without an explicit order, SOQL's
+  // default row order isn't guaranteed to be the most recent one, so an
+  // unordered query can validate against a stale record. Matches the same
+  // ORDER BY already used for this exact reason in
+  // verifyPersonAccountCreatedOrTagged's own registration lookup.
   const query = `
     SELECT Status__c, Registrant_Email__c, Registrant_First_Name__c, Registrant_Last_Name__c, Event_Name__c
   FROM Summit_Events_Registration__c
   WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
+  ORDER BY CreatedDate DESC
   `;
 
   const accessToken = await getSFAccessToken();
@@ -351,18 +386,11 @@ export async function verifyRegistration(registerData: any) {
 }
 export async function clickRequiredEvent(page: Page,registerData:any) {
 
-  const query = `SELECT Id, Name, OwnerID FROM Summit_Events__c`;
+  const query = `SELECT Id, Name, Event_Name__c, OwnerID FROM Summit_Events__c`;
   const accessToken = await getSFAccessToken();
   const records = await runSOQL(query, accessToken);
 
-  // Exact match, OR a live Name ending in "| <EventName>" — same reasoning
-  // and Multi-Level "FY27 | " auto-prefix handling as verifyEventAvailabilityAndDate
-  // above / checkSummitEventExists in summitEventSetupHelper.ts.
-  const targetEventName = registerData.EventName.toLowerCase();
-  const matchedEvent = records.find((r: any) => {
-    const liveName = r.Name.toLowerCase();
-    return liveName === targetEventName || liveName.endsWith(`| ${targetEventName}`);
-  });
+  const matchedEvent = matchSummitEventByName(records, registerData.EventName);
 
   if (!matchedEvent) {
     throw new Error(`No event found matching: "${registerData.EventName}"`);
@@ -381,7 +409,13 @@ export async function clickRequiredEvent(page: Page,registerData:any) {
   await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events__c/${matchedEvent.Id}/view`);
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(2000);
-  await expect(page.getByRole("heading", { name: matchedEvent.Name, exact: false })).toBeVisible();
+  // The record page's own heading renders Event_Name__c (the clean, un-prefixed
+  // name), not the Name field — confirmed live 2026-11-04 when Name grew both a
+  // "FY27 | " prefix and, for this event, an additional "| <team>" suffix,
+  // leaving the heading showing just "Free Event Automation" while Name had
+  // become "FY27 | Free Event Automation | Alumni Relations". Asserting
+  // against Name here would never match once any such mangling is present.
+  await expect(page.getByRole("heading", { name: matchedEvent.Event_Name__c || matchedEvent.Name, exact: false })).toBeVisible();
 }
 
 // UEP-SUMMIT UI update: ueptest (backed by the uepdevsum sandbox) moved the

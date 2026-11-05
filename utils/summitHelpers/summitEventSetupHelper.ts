@@ -1,7 +1,7 @@
 import { getSFAccessToken } from "../sfJwtAuth";
 import { runSOQL, createRecord, updateRecord, describeObject } from "../apiHelper";
 import { readExcelData } from "../excelReader";
-import { getSummitRegistrationRows } from "./summitRegistrationHelper";
+import { getSummitRegistrationRows, matchSummitEventByName } from "./summitRegistrationHelper";
 
 // Fields confirmed field-by-field against the "Edit BU Summit Events" layout.
 // These are the defaults used when a given field's column is absent from (or
@@ -54,6 +54,11 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
 
   Event_Confirmation_Title__c: 'BU Event Confirmation',
   Event_Cancel_Review_Title__c: 'Cancellation',
+  // Rich text field — Salesforce stores/returns these as HTML even via API.
+  // [UEP-SUMMIT-03] checks this is non-blank, so it needs a real default
+  // same as Event_Cancel_Review_Title__c just above, not just that field.
+  Event_Cancel_Review_Description__c:
+    '<p>Are you sure you want to cancel your event registration? This action cannot be undone.</p>',
   Event_Submit_Title__c: 'Submit',
 
   // Lead_matching_rules__c is deliberately omitted — leaving it unset keeps
@@ -447,25 +452,17 @@ export async function createSummitEvent(row: Record<string, any> = {}): Promise<
   return eventId;
 }
 
-// Existence check, date-agnostic — step 1 of the setup flow. Exact match, OR
-// a live Name ending in "| <eventName>" — confirmed live 2026-10-28: Salesforce
-// auto-prefixes a Multi-Level Event's own Name with "FY27 | " on insert (e.g.
-// "Multi-Level Event Automation" -> "FY27 | Multi-Level Event Automation"),
-// same convention as the real "FY27 | Discover Careers in Higher Education | AE"
-// record referenced in summit_12_ValidEventCreation.spec.ts, while every
-// Multi_Level_Event__c=false automation event keeps its plain Name unprefixed.
-// Still tight enough to avoid a false match on an unrelated similarly-named
-// stray record (e.g. "<Name> old") — that still requires the literal "| "
-// delimiter immediately before the exact expected name.
+// Existence check, date-agnostic — step 1 of the setup flow. Matched via
+// matchSummitEventByName (see its own comment in summitRegistrationHelper.ts
+// for why this prefers Event_Name__c over pattern-matching the
+// Salesforce-mangled Name field) — critical here specifically, since this
+// function decides whether ensureSummitEventReady reuses an existing event
+// or creates a brand-new one; a missed match here creates a duplicate.
 export async function checkSummitEventExists(eventName: string): Promise<{ Id: string; Name: string } | null> {
   const accessToken = await getSFAccessToken();
 
-  const records = await runSOQL(`SELECT Id, Name FROM Summit_Events__c`, accessToken);
-  const target = eventName.toLowerCase();
-  const matched = records.find((r: any) => {
-    const liveName = r.Name.toLowerCase();
-    return liveName === target || liveName.endsWith(`| ${target}`);
-  });
+  const records = await runSOQL(`SELECT Id, Name, Event_Name__c FROM Summit_Events__c`, accessToken);
+  const matched = matchSummitEventByName(records, eventName);
 
   return matched ?? null;
 }
@@ -488,6 +485,10 @@ const RECONCILABLE_EVENT_FIELDS = [
   'Display_Guest_Registration__c',
   'Guest_Max_Amount__c',
   'Multi_Level_Registration_URL__c',
+  // [UEP-SUMMIT-03] checks this is configured — unlike the general
+  // "description-ish" fields this list otherwise skips (see comment above),
+  // this one is now actually depended on by a spec.
+  'Event_Cancel_Review_Description__c',
   // [UEP-SUMMIT-81] "Additional Info Question" slot 1 — confirmed live
   // 2026-10-28 to be the real mechanism for a custom question on the main
   // attendee ("Your Information") step. NOT Summit_Events_Question__c (that
