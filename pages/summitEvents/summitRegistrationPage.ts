@@ -95,6 +95,8 @@ export class summitRegistrationPage
   //Filter bar Locators - Group dropdown (new UI: ueptest/uepdevsum) — filters
   //live under a "Group" dropdown and apply immediately on click, no Apply button
   categoryFilterButton:Locator;
+  categoryFilterButtonElement:Locator;
+  categoryFilterBadge:Locator;
 
   // Multi-Level Event Registration locators. Confirmed live 2026-10-28: a
   // Multi-Level event's card shows "Register" directly (no "More Info" ->
@@ -216,6 +218,12 @@ export class summitRegistrationPage
     //no longer active in ueptest. "Public" is NOT one of these options and
     //never shows as a checkbox anymore.
     this.categoryFilterButton=page.locator("//span[normalize-space()='Category']");
+    // Confirmed live 2026-11-04 via DevTools: the actual <button> (not the
+    // inner label span categoryFilterButton targets) gains class
+    // "se-fdrop-btn_active" once 1+ options are checked, and carries a
+    // "<span class='se-fdrop-badge'>N</span>" showing the selected count.
+    this.categoryFilterButtonElement=page.locator("//button[@title='Category']");
+    this.categoryFilterBadge=this.categoryFilterButtonElement.locator(".se-fdrop-badge");
 
     //Appointment Locators
 
@@ -290,8 +298,16 @@ export class summitRegistrationPage
     // match) absorbs that suffix while still telling the two labels apart
     // from each other (an "Additional Event Fee" line also contains the
     // substring "Event Fee", so a plain contains() would wrongly match both).
-    this.paymentEventFee=page.locator("//span[starts-with(normalize-space(text()),'Event Fee')]/following-sibling::span");
-    this.paymentAdditionalEventFee=page.locator("//span[starts-with(normalize-space(text()),'Additional Event Fee')]/following-sibling::span");
+    // .first(): for a paid event with guests, the Payment Due breakdown lists
+    // one "Event Fee"/"Additional Event Fee" row PER PERSON — "Event Fee —
+    // <Registrant>" first, then "Event Fee — Guest: <Name>" for each guest
+    // (confirmed live on "All Features Event Automation") — so the unscoped
+    // starts-with match resolves to multiple elements once guests are
+    // involved. The main registrant's own row is always listed first; .first()
+    // is a no-op for the single-registrant, no-guest events every other
+    // caller of this locator uses, where there's only ever one match anyway.
+    this.paymentEventFee=page.locator("//span[starts-with(normalize-space(text()),'Event Fee')]/following-sibling::span").first();
+    this.paymentAdditionalEventFee=page.locator("//span[starts-with(normalize-space(text()),'Additional Event Fee')]/following-sibling::span").first();
     this.paymentoptionalDonation=page.locator("//span[text()='Optional Donation']/following-sibling::span");
     this.paymenttotal=page.locator("//span[contains(text(),'Total')]/following-sibling::span");
     this.cardNumber=frame.locator("//input[@id='payment-numberInput']");

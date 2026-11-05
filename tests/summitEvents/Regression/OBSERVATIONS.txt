@@ -107,3 +107,152 @@ No action needed — purely a note for anyone else configuring a Summit Event
 by hand and expecting the same object/pattern Guest questions use.
 
 ---
+
+2026-11-04 — Calendar view not visible on the registration site; Jira doesn't
+explain why
+---------------------------------------------------------------------------
+Context: checking the registration/discovery site live while filling in
+locators for the FilterBar/Calendar Tier 2 test cases.
+
+Finding: no Calendar view (or a toggle to reach one) is visible on
+`summitEventUrl` — only the List view with its own Prev/Next month navigation
+is reachable. Checked Jira for an explanation:
+
+  - UEP-1009 ("Build summitEventsCalendar LWC") is Done, AC requires a
+    monthly view, highlighted event-days, click-to-register, and respecting
+    active filters — i.e. the component is supposed to exist and work.
+  - Three Calendar-specific bugs (UEP-2650, UEP-2401, UEP-2403, all labeled
+    Summit_Calendar) were found and fixed recently, as late as this current
+    cycle — meaning Calendar has been actively maintained, not deprecated.
+  - No ticket found anywhere describing a decision to remove, disable, or
+    descope Calendar view.
+  - One ticket, UEP-177 ("Homepage: Calendar View of Events - Advancement"),
+    is still "Ready for Build" (not Done) — but this is specifically about
+    Calendar on the separate Alumni Events Homepage, which may not be the
+    same page/entry point as `summitEventUrl`.
+
+ACTION NEEDED: confirm with BA/dev whether Calendar view should currently be
+reachable from `summitEventUrl` specifically. If yes, this looks like a real
+regression worth filing (the built, AC'd, actively-bug-fixed component simply
+isn't surfaced) — not something this automation caused. If `summitEventUrl`
+was never meant to expose Calendar (e.g. it's homepage-only, per UEP-177,
+and still pending), then this is expected and no action is needed here.
+
+---
+
+2026-11-04 — "Cancel Review Page" (UEP-SUMMIT-03) resolved: it's the public
+confirmation page, not a Salesforce admin edit screen
+---------------------------------------------------------------------------
+Context: building UEP-SUMMIT-03's "admin edit controls are reachable" check,
+based on a DevTools screenshot earlier in this session that appeared to show
+a "Cancel Review Page" accordion with pencil-icon inline-edit triggers for
+"Event Cancel Review Title"/"Event Cancel Review Description" on the
+Summit_Events__c record page.
+
+Spent a while confirming that premise was wrong: navigated directly to
+`/lightning/r/Summit_Events__c/<Id>/view` in the Service Console app, fully
+expanded every section on all 3 real tabs (Event Details, Standard Options &
+Labels, Add'l Configuration & Options — confirmed via the "More" dropdown
+these are the only 3), on both an event with the field blank and one with it
+set — zero elements containing "Cancel" anywhere. No such accordion exists on
+this page in this app, for either record.
+
+Resolution (confirmed with the user): "Cancel Review Page" is the public
+Experience Cloud page a registrant lands on when they click the "Cancel
+Registration" link on their own registration — reached in Salesforce via the
+registration record's "Experience Cancel Link" field (a rendered hyperlink,
+not an edit control), which opens `/engage/events/cancel?eventInfo=<token>`
+in a new tab showing a read-only "Review Cancellation" card (Title +
+Description + a red "Cancel My Registration" button). There is no edit
+affordance for these fields anywhere in the UI — Title/Description are only
+ever set via the Salesforce record's own field edit (whatever path that is;
+not investigated further since it wasn't needed) and just rendered here.
+
+This exact flow (SF admin → event → registration → Experience Cancel Link →
+new tab → Cancel My Registration) was already automated end-to-end in
+summit_4_FreeWithDonation.spec.ts's `[UEP-SUMMIT-03][UEP-SUMMIT-33] Cancel the
+registration for Attendee` test (the SUMMIT-03 tag was already on it) — it
+just never asserted the Title/Description text. Added that assertion there
+(fetches live Event_Cancel_Review_Title__c/Description__c via SOQL, strips
+HTML from Description, asserts both appear in the new tab's page text, right
+before the Cancel My Registration click) instead of building a parallel
+UI flow from scratch. UEP-SUMMIT-03_Verify_cancel_review_page_configured.spec.ts
+now only carries the backend config-is-set half, same split as
+UEP-SUMMIT-06/UEP-SUMMIT-60.
+
+Side finding (unrelated, already fixed): while chasing the original premise,
+found Event_Cancel_Review_Description__c was null on our own self-healed
+fixture events ("Free Event Automation", "...| Alumni Relations") — the setup
+helper's FIXED_SUMMIT_EVENT_FIELDS only ever set Event_Cancel_Review_Title__c,
+never the Description. Added the Description default (and added the field to
+RECONCILABLE_EVENT_FIELDS so existing drifted events self-heal too) in
+summitEventSetupHelper.ts.
+
+Confirmed end-to-end after the fix below: summit_4_FreeWithDonation.spec.ts
+passed cleanly (2 consecutive full runs, exit code 0) including this
+assertion.
+
+---
+
+2026-11-04 — RESOLVED: "stale date" on the public events list was actually
+an accidental duplicate Summit_Events__c record, caused by a gap in our own
+name-matching logic
+---------------------------------------------------------------------------
+Context: re-running summit_4_FreeWithDonation.spec.ts to verify the new
+Cancel Review Page assertion (entry above) end-to-end.
+
+What it looked like at first: verifyEventAvailabilityAndDate's date check
+failed consistently (reproduced identically across 2 separate full spec
+runs) with "Salesforce shows '2026-11-19' but UI displays '2026-11-17'" for
+"Free Event Automation". Initially drafted as a caching/CDN-staleness defect
+against the public site — WRONG, retracted once the user pointed out other
+events they'd just edited updated on the site correctly, which a page-level
+cache theory couldn't explain.
+
+Actual root cause: TWO separate Summit_Events__c records existed, both named
+"FY27 | Free Event Automation | Alumni Relations" —
+a3WVZ000001R3UH2A0 (the real one, created 2026-09-09, 92+ real historical
+registrations) and a3WVZ000001U2F72AK (an accidental duplicate created THIS
+session, zero registrations/questions on it). checkSummitEventExists (and 5
+other call sites doing the same inline matching) only matched a live Name
+via `liveName.endsWith('| ' + target)` — correct for Salesforce's "FY27 | "
+auto-PREFIX, but this event's Name also gets an additional "| Alumni
+Relations" SUFFIX appended after that, so the live Name no longer ended with
+"| Free Event Automation" and the existence check legitimately found no
+match. ensureSummitEventReady then created a brand-new duplicate instead of
+reusing the real one, and every run this session since kept self-healing
+that duplicate (hence its date climbing 17 -> 19 -> 20 across the day) while
+the real record — and the public site, correctly — sat untouched at Nov 17.
+
+Confirmed via Event_Name__c (a clean custom field mirroring the Excel row's
+own name, never touched by Salesforce's Name mangling): every other known
+fixture had exactly one record for its Event_Name__c; only "Free Event
+Automation" had two.
+
+Fix: added matchSummitEventByName() in summitRegistrationHelper.ts — matches
+on Event_Name__c first, falling back to the old Name-based logic only for
+the few non-automation records with no Event_Name__c. Replaced all 6 call
+sites (checkSummitEventExists, verifyEventAvailabilityAndDate,
+clickRequiredEvent, and the inline matching in summit_4_FreeWithDonation.spec.ts/
+UEP-SUMMIT-03/UEP-SUMMIT-06) with it. Also fixed clickRequiredEvent's own
+post-navigation heading assertion, which was asserting against the full
+(mangled) Name — the record page's heading actually renders Event_Name__c —
+and widened getEVRLinkByName's scroll budget (300px/30s -> 800px/60s) once
+operating on the real fixture exposed that its 90+-row registrations list
+needs more scroll distance than the near-empty duplicate ever did.
+
+Cleanup: with the approval of the user, deleted the duplicate event
+(a3WVZ000001U2F72AK) and its one child instance (survey confirmed zero
+registrations/questions attached first) via direct API delete calls. Real
+record (a3WVZ000001R3UH2A0) and its 92+ historical registrations were
+untouched.
+
+Verified: 2 consecutive clean full runs of summit_4_FreeWithDonation.spec.ts
+(exit code 0) — date matches exactly, heading assertion passes, EVR lookup
+finds the fresh registration, and the Cancel Review Page title/description
+assertion passes against the real record.
+
+No action needed from BA/dev — this was entirely a test-automation bug, now
+fixed, not a product defect.
+
+---

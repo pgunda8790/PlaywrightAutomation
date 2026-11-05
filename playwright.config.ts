@@ -47,7 +47,12 @@ export default defineConfig({
   workers: 1,
   reporter: [
     ['list'],
-    ['allure-playwright', { resultsDir: 'reports/allure-results' }],
+    // detail:true (the default) keeps Playwright's own raw action steps
+    // (click/fill/goto/expect) in the report — Playwright nests these inside
+    // whichever test.step() call is active when they run, and allure-playwright
+    // preserves that same parent/child structure, so each clean test.step()
+    // name is collapsed by default and expandable into its technical detail.
+    ['allure-playwright', { resultsDir: 'reports/allure-results', detail: true }],
     ['./utils/WordreportReporter.ts'],
   ],
   expect: {
