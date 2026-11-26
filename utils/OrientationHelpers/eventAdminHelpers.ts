@@ -176,12 +176,17 @@ export async function cancelAttendeeRegistration(page: Page, registerData: any){
     if (viewport) {
       await page.mouse.move(viewport.width / 2, viewport.height / 2);
     }
+    // The related list is a virtualized Lightning grid that lazily renders
+    // more rows as you approach the bottom — it keeps growing every automation
+    // run (68+ attendee rows as of 2026-11), so a small per-tick scroll can run
+    // out of time before reaching this student's row. Scroll further per tick
+    // and allow more overall time so this scales with list growth.
     await expect(async () => {
-    await page.mouse.wheel(0, 300);
+    await page.mouse.wheel(0, 1200);
     await page.waitForTimeout(1000);
     const isVisible = await event.getRegisteredAttendeeByUsername.isVisible();
     if (!isVisible) throw new Error('Not visible yet');
-      }).toPass({ timeout: 30000, intervals: [2000] });
+      }).toPass({ timeout: 60000, intervals: [2000] });
     await event.getRegisteredAttendeeByUsername.scrollIntoViewIfNeeded();
     await event.getRegisteredAttendeeByUsername.click();
     await event.editRegistrationStatus.click();

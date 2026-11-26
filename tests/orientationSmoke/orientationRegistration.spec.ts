@@ -22,6 +22,7 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
   // ─── TEST 1 ───────────────────────────────────────────────────────────────
   test('Student Orientation Event Registration', async ({ page: pageFixture,context }) => {
+    test.setTimeout(180000);
 
     flow.resetState();
 
@@ -150,6 +151,9 @@ test.describe('Registration Creation and Cancellation validations', () => {
 
       await newPage.waitForLoadState('domcontentloaded');
       expect(newPage.url()).toContain('events.blackthorn.io');
+      // Blackthorn's widget is still hydrating when domcontentloaded fires —
+      // same settle delay already used below in "Update Non mandatory sessions".
+      await page.waitForTimeout(5000);
       const attendee = new AttendeePage(newPage, registerData);
 
       await attendee.dateLocator.waitFor({ state: 'visible' });
