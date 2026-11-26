@@ -9,14 +9,18 @@ blob-report/
 playwright/.cache/
 playwright/.auth/
 reports/state.json
-# Excel lock files
-~$*.xlsx
+# Office lock files
+~$*
 
 # Environment files
 .env
 tests/.env
 state.json
 c:\Users\pgunda\PlayWright Automation\Projects\state.json
+
+# Saved auth/session state (contains live cookies/tokens)
+ueptest-auth.json
+*-auth.json
 # open .gitignore in VS Code and add these 2 lines
 server.key
 server.crt

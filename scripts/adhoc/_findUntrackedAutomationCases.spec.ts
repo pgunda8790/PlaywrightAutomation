@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL } from '../utils/apiHelper';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL } from '../../utils/apiHelper';
 
 // Read-only investigation: lists every Case in the current org (TEST_ENV)
 // whose Subject starts with "Automation" (the prefix newCaseCreation tests

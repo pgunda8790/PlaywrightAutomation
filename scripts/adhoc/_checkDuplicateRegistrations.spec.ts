@@ -1,8 +1,8 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL } from '../utils/apiHelper';
-import { loginSF } from '../utils/auth';
-import { summitEventSF } from '../pages/summitEvents/summitEventPage';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL } from '../../utils/apiHelper';
+import { loginSF } from '../../utils/auth';
+import { summitEventSF } from '../../pages/summitEvents/summitEventPage';
 
 test('dump Summit Events Registrations related list table structure', async ({ page }) => {
   const accessToken = await getSFAccessToken();

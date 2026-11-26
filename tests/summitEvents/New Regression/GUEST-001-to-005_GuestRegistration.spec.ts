@@ -36,6 +36,12 @@ test.describe('Guest Registration', () => {
     await ensureSummitEventReady(allFeaturesBase?.EventName);
   });
 
+  // ── JIRA STORY: UEP-1014 (Done) — Build summitEventsGuestRegistration LWC ──
+  // Validation points covered in this scenario:
+  //   1. [GUEST-001] The Guest step renders for a guest-enabled event.
+  //   2. [GUEST-002] Registration completes successfully with 0 guests added.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [GUEST-001] "Configure Guest Registration" is confirmed by the Guest step
   // actually rendering during registration — same signal DON-003 uses for
   // "Donation is configured". Folded into GUEST-002 below rather than a
@@ -89,6 +95,14 @@ test.describe('Guest Registration', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1014 (Done) — Build summitEventsGuestRegistration LWC (required fields) ──
+  // Validation points covered in this scenario:
+  //   1. Next is blocked with required-field errors before any guest field
+  //      is filled.
+  //   2. Relationship-to-registrant field is marked aria-required="true".
+  //   3. Filling guest details (First/Last/Relationship) clears the errors
+  //      and allows registration to complete successfully.
+  // ──────────────────────────────────────────────────────────────
   test('[GUEST-003] Mandatory fields are enforced during Guest Registration', async ({ page }) => {
     const data = { ...guestBase, Email: makeUniqueEmail(guestBase.Email) };
     await cancelExistingRegistrationIfPresent(data);
@@ -145,6 +159,14 @@ test.describe('Guest Registration', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1014 (Done) — Build summitEventsGuestRegistration LWC (required questions) ──
+  // Validation points covered in this scenario:
+  //   1. Each guest card shows its own First Name/Last Name/Relationship
+  //      questions.
+  //   2. The Relationship-to-registrant question is marked required for
+  //      every guest card (not just the first).
+  // ──────────────────────────────────────────────────────────────
+  //
   // [GUEST-004] Required questions configured for guest registration are
   // visible — "allEventFeatures" is the fixture with per-guest required
   // questions (First Name/Last Name/Relationship) configured.
@@ -197,6 +219,13 @@ test.describe('Guest Registration', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1014 (Done) — Build summitEventsGuestRegistration LWC (invalid data) ──
+  // Validation points: NOT AUTOMATED. No existing spec exercises invalid
+  // (vs. missing) guest-field input, and the guest form's fields don't
+  // obviously accept a value that would even BE invalid without a live
+  // exploration pass.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [GUEST-005] Genuinely not yet automated — no existing spec exercises
   // invalid-data error handling during Guest Registration (e.g. an
   // unexpected value in a guest field). Needs live exploration of what

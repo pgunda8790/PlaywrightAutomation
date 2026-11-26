@@ -391,7 +391,7 @@ async function preserveAllureHistory() {
 function draftAllSummitEvents(env) {
   return new Promise((resolve) => {
     const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    const args = ['playwright', 'test', 'tests/_draftAllSummitEvents.spec.ts', '--project=chromium'];
+    const args = ['playwright', 'test', 'scripts/adhoc/_draftAllSummitEvents.spec.ts', '--project=chromium'];
     const child = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, TEST_ENV: env || 'ueptest' } });
     const feed = makeLineFeeder(appendLog);
     child.stdout.on('data', feed);

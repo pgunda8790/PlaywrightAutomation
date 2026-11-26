@@ -34,6 +34,15 @@ test.describe('Donation', () => {
     expect(eventId).toBeTruthy();
   });
 
+  // ── JIRA STORY: UEP-481 (Done) [DON-003] + UEP-1564 (Done) [DON-010] ──
+  // Donation Allocation / Fund Designation configuration.
+  // Validation points covered in this scenario:
+  //   1. [DON-010] The event's Donation_Allocation_1__c is populated and the
+  //      backing Summit_Events_Fee_Allocation__c record exists and is Active.
+  //   2. [DON-003] Donation section fields (campaign/fund, suggested amount,
+  //      "Other" custom option) are all presented during registration.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [DON-003][DON-010] Donation section fields populate correctly and a Fee
   // Allocation record backs the event's donation configuration. A single
   // configured allocation rendering correctly (DON-010 — regression for a
@@ -76,6 +85,13 @@ test.describe('Donation', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-481 (Done) — Donation Allocation on Summit Events ──
+  // Validation points covered in this scenario:
+  //   1. Changing the event's linked donation campaign (Donation_Allocation_1__c)
+  //      is reflected on the registration page's donation section.
+  //   2. The original campaign is restorable (round-trip verified via SOQL).
+  // ──────────────────────────────────────────────────────────────
+  //
   // [DON-001] Admin links/delinks/changes the donation campaign on an event via
   // the API (same mechanism ensureSummitEventFeeAllocation already uses), and
   // the change is reflected in the campaign/fund shown during registration.
@@ -115,6 +131,13 @@ test.describe('Donation', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1246 (Done) — Suggested Donation Amounts ──
+  // Validation points covered in this scenario:
+  //   1. The donation campaign/fund is presented before selecting an amount.
+  //   2. Selecting a suggested amount shows it in the fee breakdown on
+  //      Billing.
+  //   3. Registration completes successfully with the donation attached.
+  // ─────────────────────────────────────────────────────────
   test('[DON-004] A suggested donation amount tied to a campaign completes registration and shows in the fee breakdown', async ({ page }) => {
     await cancelExistingRegistrationIfPresent(freeDonationData);
     await reactivateSummitEvent(freeDonationData?.EventName);
@@ -161,6 +184,14 @@ test.describe('Donation', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-481 (Done) — Donation Allocation on Summit Events ──
+  // Validation points covered in this scenario:
+  //   1. The linked donation campaign name should display prominently on
+  //      the public event listing card.
+  //   CONFIRMED FAILING (live bug, story-only) — it only ever appears
+  //   inside the registration form's own Donation step.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [DON-005] KNOWN LIVE BUG, confirmed 2026-11-03 (UEP-SUMMIT-98) — the
   // donation campaign name is only shown inside the registration form's
   // Donation step, never on the public event listing card itself.
@@ -182,6 +213,13 @@ test.describe('Donation', () => {
     expect(cardText, `Event listing card should show the linked donation campaign ("${campaignName}")`).toContain(campaignName);
   });
 
+  // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount ──
+  // Validation points covered in this scenario:
+  //   1. Entering a custom "Other" donation amount updates the Billing fee
+  //      breakdown in real time to match.
+  //   2. Navigating Back retains the custom amount (selected state + input
+  //      value) for further editing.
+  // ─────────────────────────────────────────────────────────
   test('[DON-006] Donation step custom amount updates in real time', async ({ page }) => {
     await cancelExistingRegistrationIfPresent(freeDonationData);
     await reactivateSummitEvent(freeDonationData?.EventName);
@@ -230,6 +268,13 @@ test.describe('Donation', () => {
   // leaving it empty is NOT equivalent (not proven — a live run showed it
   // blocks progress, consistent with Other being meant for a real custom
   // amount) so this doesn't attempt that variant.
+  // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount (donation is optional) ──
+  // Validation points covered in this scenario:
+  //   1. Selecting $0 as the donation amount still allows registration to
+  //      proceed (donation is genuinely optional, not silently required).
+  //   2. No donation line item appears on the Billing page when $0 was
+  //      selected.
+  // ──────────────────────────────────────────────────────────────
   test('[DON-007] Donation is optional — selecting $0 still completes registration with no donation on the Payment Page', async ({ page }) => {
     const base = testDataRows.find(row => row.Type?.trim() === 'PaidAndDonationEvent')!;
     const data = { ...base, Email: makeUniqueEmail(base.Email), donationFeeToAdd: '0' };
@@ -266,6 +311,13 @@ test.describe('Donation', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount (large-value handling) ──
+  // Validation points covered in this scenario:
+  //   1. An unusually large custom donation amount ($999,999) is accepted
+  //      without erroring out.
+  //   2. Billing correctly displays the large amount (with thousands
+  //      separator formatting) rather than truncating/overflowing.
+  // ──────────────────────────────────────────────────────────────
   test('[DON-008] An unusually large custom donation amount is handled gracefully', async ({ page }) => {
     const base = testDataRows.find(row => row.Type?.trim() === 'FreeEventWithDonation')!;
     const data = { ...base, Email: makeUniqueEmail(base.Email) };
@@ -308,6 +360,11 @@ test.describe('Donation', () => {
   // appeared. "PaidEventNoDonation" ("Paid Event No Donation Automation") is
   // the fixture with Display_Optional_Donation__c explicitly FALSE in the
   // "Summit Event Creation" sheet.
+  // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount (not-configured case) ──
+  // Validation points covered in this scenario:
+  //   1. For an event with Display_Optional_Donation__c = FALSE, the
+  //      Donation step/section does not render at all during registration.
+  // ──────────────────────────────────────────────────────────────
   test('[DON-009] Donation step is skipped automatically when donations are not configured for the event', async ({ page }) => {
     const noDonationData = testDataRows.find(row => row.Type?.trim() === 'PaidEventNoDonation')!;
     const data = { ...noDonationData, Email: makeUniqueEmail(noDonationData.Email) };
@@ -341,6 +398,15 @@ test.describe('Donation', () => {
     await markSummitEventDraft(data?.EventName);
   });
 
+  // ── JIRA STORY: UEP-2108 (Done) — Designation Fund Active-Only Enforcement ──
+  // Validation points covered in this scenario:
+  //   1. Attempting to link an inactive (zBU_Active__c = false) Fee
+  //      Allocation to an event's Donation_Allocation_N__c field is
+  //      rejected by the validation rule.
+  //   NOT covered: the 5-fund cap — enforced by the object schema itself
+  //   (only 5 slots exist), not a separate assertable rule.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [DON-011] Designation Funds: 5-fund cap is enforced by the object schema
   // itself (only Donation_Allocation_1__c..5__c exist — there is no 6th slot
   // to even attempt), so only the Active-only enforcement half is a real,
@@ -362,6 +428,12 @@ test.describe('Donation', () => {
     expect(rejected, 'Linking an inactive Fee Allocation should be rejected by the Donation_Allocation_Active validation rule').toBe(true);
   });
 
+  // ── JIRA STORY: UEP-179 (Done) — Fund Designation Records ──
+  // Validation points covered in this scenario:
+  //   1. The known seeded funds ("Child Support", "Scholarship Fund") exist.
+  //   2. Their Name and zBU_Active__c field values are correct (Active).
+  // ──────────────────────────────────────────────────────────
+  //
   // [DON-012] Spot-check the known seeded funds this suite's own
   // ensureSummitEventFeeAllocation() relies on expose sane, correct values.
   test('[DON-012] Loaded Fund Designation records expose correct read-only field values', async () => {

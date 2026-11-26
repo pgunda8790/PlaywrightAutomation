@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { loginSF } from '../utils/auth';
+import { loginSF } from '../../utils/auth';
 
 // Scratch dev tool, not a real test — opens Salesforce already authenticated
 // via the JWT bearer / frontdoor.jsp flow (bypasses interactive login and any

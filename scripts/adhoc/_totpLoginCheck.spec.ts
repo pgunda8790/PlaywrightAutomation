@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { generate } from 'otplib';
-import { LoginPage } from '../pages/loginPage';
+import { LoginPage } from '../../pages/loginPage';
 
 // Scratch/dev tool: fully automated interactive login (username -> password ->
 // TOTP verification -> forced "Create a Passkey" step) using a Chromium virtual

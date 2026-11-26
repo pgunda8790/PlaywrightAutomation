@@ -25,7 +25,7 @@
   },
   "apstage": {
     "LoginURL": "https://test.salesforce.com/",
-    "orgURL": "https://bu--apstage.sandbox.lightning.force.com/",
+    "orgURL": "https://bu--apstage.sandbox.my.salesforce.com",
     "MY_BU_PORTAL": "",
     "summitEventUrl": ""
   }

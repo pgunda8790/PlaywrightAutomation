@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL, updateRecord } from '../utils/apiHelper';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL, updateRecord } from '../../utils/apiHelper';
 
 // Scratch/dev one-shot fix: clears the stray "external event" config on
 // "All Features Event Automation" that was sending its Register button to

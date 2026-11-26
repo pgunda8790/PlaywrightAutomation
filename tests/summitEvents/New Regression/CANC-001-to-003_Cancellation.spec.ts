@@ -90,6 +90,14 @@ test.describe('Cancellation', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1021 (Done) — Registration Cancellation ──
+  // Validation points covered in this scenario:
+  //   1. [CANC-001] The public Cancel Review page shows the configured
+  //      Title/Description.
+  //   2. [CANC-002] The attendee can complete the cancellation action.
+  //   3. [CANC-003] The registration's Status__c updates to "Cancelled" in
+  //      Salesforce after cancellation.
+  // ────────────────────────────────────────────────────────────
   test('[CANC-001][CANC-002][CANC-003] Cancel Review Page renders the configured Title/Description, the attendee can complete cancellation, and the Registration status reflects Cancelled', async ({ page, context }) => {
     const summitSF = new summitEventSF(page, registerData);
     let newPage: import('@playwright/test').Page;

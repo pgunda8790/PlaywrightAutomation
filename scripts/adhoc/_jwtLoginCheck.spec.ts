@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
 
 // Scratch/dev tool: checks the plain JWT bearer -> frontdoor.jsp login flow
 // as it existed before resolveIdentityVerificationChallenges() was added to

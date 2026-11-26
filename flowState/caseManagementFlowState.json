@@ -19,6 +19,26 @@
       "origin": "Web",
       "accountName": "Test Test0502",
       "expectedOwner": "Financial Assistance"
+    },
+    {
+      "caseNumber": "00003630",
+      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mwVnmYAE/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Eligibility Question",
+      "origin": "Web",
+      "accountName": "Test Test0502",
+      "expectedOwner": "Financial Assistance"
+    },
+    {
+      "caseNumber": "00003631",
+      "url": "https://bostonuniversity-b--ueptest.sandbox.lightning.force.com/lightning/r/Case/500VZ00000mwxdZYAQ/view",
+      "recordType": "Financial Aid",
+      "type": "Financial Aid Inquiry",
+      "caseReason": "Eligibility Question",
+      "origin": "Web",
+      "accountName": "Test Test0502",
+      "expectedOwner": "Financial Assistance"
     }
   ]
 }

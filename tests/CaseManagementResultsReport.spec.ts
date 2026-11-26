@@ -20,3 +20,4 @@ test('Generate Case Management combinations results report', async ({}, testInfo
 
   await writeAndAttachResultsWorkbook(testInfo, workbook, 'CaseManagement_Results', 'Case Management Results Report');
 });
+

@@ -25,6 +25,13 @@ test.describe('List & Calendar View', () => {
     expect(eventId).toBeTruthy();
   });
 
+  // ── JIRA STORY: UEP-1010 (Done) — Build summitEventsEventList LWC ──
+  // Validation points covered in this scenario:
+  //   1. Paging to a month with no events shows a "No events found" message
+  //      with guidance text.
+  //   2. Selecting a listed event (after paging back to one with events)
+  //      renders its card as selectable.
+  // ──────────────────────────────────────────────────────────────
   test('[LIST-001] No upcoming events shows an appropriate message; selecting a listed event navigates to its details', async ({ page }) => {
     const register = new summitRegistrationPage(page, { EventName: '' });
     await page.goto(process.env.summitEventUrl!);
@@ -50,6 +57,11 @@ test.describe('List & Calendar View', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1009 (Done) — Build summitEventsCalendar LWC ──
+  // Validation points covered in this scenario:
+  //   1. Clicking "Next month" changes the displayed month/year heading.
+  //   2. Clicking "Previous month" returns to the original month/year.
+  // ──────────────────────────────────────────────────────────────
   test('[LIST-002] Previous/Next month navigation works correctly', async ({ page }) => {
     const register = new summitRegistrationPage(page, registerData);
     await reactivateSummitEvent(registerData?.EventName);

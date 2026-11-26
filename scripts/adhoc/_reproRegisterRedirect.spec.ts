@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { summitRegistrationPage } from '../pages/summitEvents/summitRegistrationPage';
-import { getSummitRegistrationRows } from '../utils/summitHelpers/summitRegistrationHelper';
+import { summitRegistrationPage } from '../../pages/summitEvents/summitRegistrationPage';
+import { getSummitRegistrationRows } from '../../utils/summitHelpers/summitRegistrationHelper';
 
 // Scratch/dev tool: reproduces the "clicking Register on All Features Event
 // Automation navigates to a Microsoft page" report. Public registration

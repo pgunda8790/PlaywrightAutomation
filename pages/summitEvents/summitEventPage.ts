@@ -23,6 +23,13 @@ export class summitEventSF {
   cancelRegistrationButton:Locator;
   cancelConfirmationtext:Locator;
   eventLinkOnRegistration:Locator;
+  editButton: Locator;
+  saveButton: Locator;
+  regionCombobox: Locator;
+  areaCombobox: Locator;
+  responsibleDepartmentCombobox: Locator;
+  costCenterCodeTextbox: Locator;
+  personAccountField: Locator;
 
   constructor(private page: Page, registerData: any) {
     
@@ -69,12 +76,56 @@ export class summitEventSF {
     this.cancelRegistrationLink=page.locator("//records-record-layout-item[@field-label='Experience Cancel Link']//a");
     this.cancelRegistrationButton=page.locator("//button[normalize-space()='Cancel My Registration']");
     this.cancelConfirmationtext=page.locator("//h1[normalize-space()='Registration Cancelled']");
+    // The Event Person Record's (Summit_Events_Registration__c) own lookup to
+    // the main Person Account (REG-017 / UEP-1869) — same
+    // records-record-layout-item[@field-label='...'] pattern already proven
+    // by cancelRegistrationLink above. Its value renders inside a
+    // force-lookup LWC's shadow DOM, so this only confirms the field itself
+    // is present on the layout, not its specific value.
+    this.personAccountField=page.locator("//records-record-layout-item[@field-label='Person Account']");
     // Cancelling lands on the Registration's own record page (cancelRegistration
     // clicks into it via the EVR link), not back on the parent Event record —
     // this is the "Event" field's link on that Registration page, used to
     // navigate back before checking the event's related-list panels.
     this.eventLinkOnRegistration=page.locator("//records-record-layout-item[@field-label='Event']//a");
 
+    // Edit/Save on a Summit_Events__c record page — "Edit" opens the full
+    // edit-layout modal (same one summit_10/summit_12 explored via codegen,
+    // confirmed live for Region/Area/Responsible Department/Cost Center Code
+    // 2026-11-11). .first() since the record page header also renders a
+    // duplicate "Edit" action in a dropdown further down.
+    this.editButton = page.getByRole('button', { name: 'Edit', exact: true }).first();
+    this.saveButton = page.getByRole('button', { name: 'Save', exact: true });
+    // Area is a true dependent picklist (controlledBy=Region__c) — confirmed
+    // live: disabled (data-value="--None--") until Region has a value, then
+    // narrows to only that Region's valid Areas (e.g. Region="New England"
+    // -> exactly "Boston, MA"/"Providence, RI", not the full ~50-option list).
+    this.regionCombobox = page.getByRole('combobox', { name: 'Region', exact: true });
+    this.areaCombobox = page.getByRole('combobox', { name: 'Area', exact: true });
+    // Page-layout marks this required (a leading "*" on its label) even
+    // though the API field itself is nillable — a layout-level requirement,
+    // not a database one.
+    this.responsibleDepartmentCombobox = page.getByRole('combobox', { name: 'Responsible Department', exact: true });
+    this.costCenterCodeTextbox = page.getByRole('textbox', { name: 'Cost Center Code', exact: true });
+  }
+
+  // Selects an option from one of this form's Lightning comboboxes (Region/
+  // Area/Responsible Department all use this same component) by its exact
+  // data-value. Reuses the retry pattern confirmed live in
+  // summit_10_CreateEventViaUI.spec.ts's own selectComboboxOption: a
+  // freshly-opened panel occasionally fails to render in time under a
+  // long-running session, and checking aria-expanded first avoids a retry
+  // re-closing a panel that's already open from the previous attempt.
+  async selectComboboxOption(combobox: Locator, value: string) {
+    await combobox.scrollIntoViewIfNeeded();
+    const item = this.page.locator(`lightning-base-combobox-item[data-value="${value}"]`).last();
+    await expect(async () => {
+      if ((await combobox.getAttribute('aria-expanded')) !== 'true') {
+        await combobox.click();
+      }
+      await item.waitFor({ state: 'visible', timeout: 2000 });
+    }).toPass({ timeout: 15000, intervals: [500] });
+    await item.click();
   }
 
   

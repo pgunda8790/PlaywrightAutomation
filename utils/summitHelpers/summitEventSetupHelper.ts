@@ -77,10 +77,12 @@ const FIXED_SUMMIT_EVENT_FIELDS: Record<string, any> = {
   Donation_Suggested_Amount_List__c: '0\n10\n20\n30',
   Donation_Title__c: 'Donation for Community Support Initiatives',
 
-  // Placeholder 10-digit value — org now enforces "Cost Center Code is
-  // required when the Event Fee is greater than zero" on create, and no
-  // Excel row supplies a real one. Swap for an actual Cost Center Code once
-  // one is confirmed with finance/SF admin.
+  // Placeholder 10-digit value — org enforces "Cost Center Code is required
+  // before an Active event can charge a fee" (confirmed live 2026-11-11: the
+  // rule only fires for Event_Status__c='Active' + Event_Fee__c>0 — a Draft
+  // event with the same fee and no code saves fine), and no Excel row
+  // supplies a real one. Swap for an actual Cost Center Code once one is
+  // confirmed with finance/SF admin.
   zBU_Cost_Center_Code__c: '0000000000',
 };
 
@@ -498,6 +500,11 @@ const RECONCILABLE_EVENT_FIELDS = [
   // 'Text area'/'Text area required', 'Pick-list'/'Pick-list required'.
   'Add_Info_Question_Type_1__c',
   'Add_Info_Question_Text_1__c',
+  // PAY-007's "Currency Test Automation" fixture is the only row that ever
+  // sets this column non-blank — added here so a stale value (e.g. from
+  // before this column existed on the Creation sheet) self-heals instead of
+  // silently sticking forever.
+  'zBU_Currency__c',
 ];
 
 // Type-aware equality for one field, reusing the same BOOLEAN_FIELDS/
@@ -668,7 +675,7 @@ export async function reactivateSummitEvent(eventName: string | undefined): Prom
 // event the "Summit Registration" data sheet knows about back to Draft,
 // no-op'ing (via setSummitEventStatusByName's own already-Draft check) on
 // anything already parked. Meant to be run as its own one-off step (see
-// tests/_draftAllSummitEvents.spec.ts) after a test run ends — including a
+// scripts/adhoc/_draftAllSummitEvents.spec.ts) after a test run ends — including a
 // run that was stopped mid-way or crashed before its own afterAll could fire,
 // which is exactly when a spec's own markSummitEventDraft call never gets a
 // chance to run. Tolerates one bad event without aborting the rest, since the
@@ -1098,6 +1105,184 @@ export async function ensureEventAppointments(eventId: string): Promise<string[]
   }
 
   return ids;
+}
+
+// Fixtures for SESS-002..012 (Sessions feature), one Summit_Events_Appointment_Type__c
+// per dimension under test, built from a live-exploration pass against the
+// "Sessions Event Automation" event (2026-11-11): Required_Appointment__c +
+// Chosen_State__c='Added and Required' renders pre-checked/non-removable with
+// a "Required" badge; Locked__c renders non-interactive with a "Locked"
+// badge; zBU_Speaker__c is accepted by the object but confirmed NOT rendered
+// anywhere on this step (see SESS-012's skip reason).
+//
+// Capacity semantics (re-derived live 2026-11-17 after SESS-010's original
+// "confirmed bug" turned out to be a false premise — see that test's own
+// comment): Appointment_Type_Current_Capacity__c is NEVER read by the public
+// Sessions step and never updated by a real registration — it is dead,
+// decoy-shaped config. The "N spots left" text is driven entirely by
+// zBU_Appointment_type_Capacity__c minus a real-time count of
+// Summit_Events_Appointments__c junction rows for that Session whose PARENT
+// Summit_Events_Registration__c.Status__c = 'Registered' (confirmed by
+// driving real registrations to genuine capacity and watching the count
+// decrement correctly, then seeing "At Capacity" / aria-disabled render once
+// truly full). Abandoned ("Started") registrations still create a junction
+// row the moment the checkbox is ticked, but don't count toward capacity —
+// only the parent's Status__c matters. zBU_Appointment_type_Capacity__c=0
+// (e.g. "Full Session" below) is simply the trivial case of this same
+// formula (0 minus anything non-negative floors at "At Capacity").
+// "Cutoff Passed Session" below is deliberately excluded from the public
+// Sessions list once created (its Date_Available_End__c is always in the
+// past relative to any future run, so it never needs reconciling).
+const SESSION_TEST_FIXTURES: Record<string, any>[] = [
+  // [SESS-004] Start_Date__c/End_Date__c are declared explicitly (not left
+  // undefined) now that these two fields are in SESSION_FIXTURE_
+  // RECONCILABLE_FIELDS (added for the SESS-006 overlap-pair fixtures
+  // below) — sessionFixtureFieldMatches treats an undefined "expected"
+  // value as "should be blank", so leaving these two out here would make
+  // every reconciliation run silently wipe the date back to null, which is
+  // exactly what broke SESS-004's day-grouping test (confirmed live
+  // 2026-11-12) until this was caught.
+  { Title__c: 'Baseline Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 1, Start_Date__c: '2026-11-27', End_Date__c: '2026-11-27' },
+  { Title__c: 'Required Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 2, Required_Appointment__c: true, Chosen_State__c: 'Added and Required' },
+  { Title__c: 'Locked Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 3, Locked__c: true },
+  { Title__c: 'Full Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 4, zBU_Appointment_type_Capacity__c: 0, Appointment_Type_Current_Capacity__c: 0 },
+  { Title__c: 'Speaker Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 5, zBU_Speaker__c: 'Dr. Jane Smith', Start_Date__c: '2026-12-01', End_Date__c: '2026-12-01' },
+  // [SESS-006] Overlap pair — confirmed live 2026-11-12 that
+  // Prevent_Session_Time_Overlaps__c is already true on this event (see
+  // ensureSessionsEventToggles below). Same day as "Baseline Session"
+  // (2026-11-27) so both land in that same day-group; their time windows
+  // overlap by 30 minutes (10:00-11:00 vs 10:30-11:30).
+  { Title__c: 'Overlap Session A', Appointment_Type_Status__c: 'Active', Sort_Order__c: 7, Start_Date__c: '2026-11-27', End_Date__c: '2026-11-27', zBU_Start_Time__c: '10:00:00.000Z', zBU_End_Time__c: '11:00:00.000Z' },
+  { Title__c: 'Overlap Session B', Appointment_Type_Status__c: 'Active', Sort_Order__c: 8, Start_Date__c: '2026-11-27', End_Date__c: '2026-11-27', zBU_Start_Time__c: '10:30:00.000Z', zBU_End_Time__c: '11:30:00.000Z' },
+  // [SESS-010] RETRACTED bug fixture (was "confirmed" 2026-11-12, retracted
+  // 2026-11-17 after live manual testing). The original claim manipulated
+  // Appointment_Type_Current_Capacity__c to simulate "fully booked" — that
+  // field turned out to be completely inert (see the capacity-semantics
+  // note above), so every one of those earlier trials actually had ZERO real
+  // registrations against the session and was just showing the untouched
+  // max capacity, not ignoring a full session. Capacity deliberately kept
+  // small (2, not 5) so SESS-010's real test can afford to drive genuine
+  // registrations all the way to capacity on every run without being slow —
+  // see that test for the real validation (fill to capacity with real
+  // registrations, then confirm the next one is blocked).
+  { Title__c: 'Limited Session', Appointment_Type_Status__c: 'Active', Sort_Order__c: 9, zBU_Appointment_type_Capacity__c: 2 },
+];
+
+// Ensures the SESSION_TEST_FIXTURES set exists on the given event, plus one
+// "Cutoff Passed Session" whose Date_Available_Start__c/End__c sit 30/1 days
+// before whenever this function first creates it (always in the past for
+// every subsequent run, by construction). Idempotent: skips whichever
+// already exists by Title__c, same pattern as ensureEventAppointments.
+// Fields whose live value is diffed against each fixture's own expected
+// value on every call — NOT just create-if-missing — so a record manually
+// tweaked while exploring a new SESS-0xx dimension (e.g. probing what
+// capacity value actually triggers "At Capacity") can't silently keep that
+// drifted value forever. Learned the hard way: an earlier capacity-semantics
+// experiment left "Full Session" at capacity=5/current=5 (not actually at
+// capacity), and because this function originally only created missing
+// records, every later run kept reusing that stale, not-full record —
+// invalidating a "confirmed live" bug claim for SESS-009 that turned out to
+// just be clicking a normal, open session.
+const SESSION_FIXTURE_RECONCILABLE_FIELDS = [
+  'Required_Appointment__c', 'Chosen_State__c', 'Locked__c',
+  'zBU_Appointment_type_Capacity__c', 'Appointment_Type_Current_Capacity__c',
+  'zBU_Speaker__c', 'Appointment_Type_Status__c',
+  'Start_Date__c', 'End_Date__c', 'zBU_Start_Time__c', 'zBU_End_Time__c',
+] as const;
+
+function sessionFixtureFieldMatches(field: string, expected: any, live: any): boolean {
+  if (field === 'Required_Appointment__c' || field === 'Locked__c') {
+    return Boolean(expected) === Boolean(live);
+  }
+  if (field === 'zBU_Appointment_type_Capacity__c' || field === 'Appointment_Type_Current_Capacity__c') {
+    // Fixtures that don't set a capacity field at all (Baseline/Required/
+    // Locked/Speaker) expect it blank — Salesforce returns null either way,
+    // so undefined-expected and null-live count as a match.
+    if (expected === undefined) return live === null || live === undefined;
+    return Number(expected) === Number(live);
+  }
+  return String(expected ?? '').trim() === String(live ?? '').trim();
+}
+
+export async function ensureSessionsEventFixtures(eventId: string): Promise<string[]> {
+  const ids: string[] = [];
+  const accessToken = await getSFAccessToken();
+
+  const existing = await runSOQL(
+    `SELECT Id, Title__c, ${SESSION_FIXTURE_RECONCILABLE_FIELDS.join(', ')}
+     FROM Summit_Events_Appointment_Type__c WHERE Summit_Events__c = '${eventId}'`,
+    accessToken
+  );
+  const existingByTitle = new Map(existing.map((r: any) => [r.Title__c, r]));
+
+  const cutoffFixture = {
+    Title__c: 'Cutoff Passed Session',
+    Appointment_Type_Status__c: 'Active',
+    Sort_Order__c: 6,
+    Date_Available_Start__c: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+    Date_Available_End__c: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+  };
+
+  for (const fixture of [...SESSION_TEST_FIXTURES, cutoffFixture]) {
+    const liveRecord: any = existingByTitle.get(fixture.Title__c);
+
+    if (!liveRecord) {
+      const id = await createRecord('Summit_Events_Appointment_Type__c', { ...fixture, Summit_Events__c: eventId }, accessToken);
+      console.log(`✅ Created Session fixture "${fixture.Title__c}" for Event ${eventId} | Id: ${id}`);
+      ids.push(id);
+      continue;
+    }
+
+    ids.push(liveRecord.Id);
+    const changes: Record<string, any> = {};
+    for (const field of SESSION_FIXTURE_RECONCILABLE_FIELDS) {
+      if (!sessionFixtureFieldMatches(field, (fixture as any)[field], liveRecord[field])) {
+        changes[field] = (fixture as any)[field] ?? null;
+      }
+    }
+
+    if (Object.keys(changes).length === 0) {
+      console.log(`Session fixture "${fixture.Title__c}" already matches expected fields — skipping.`);
+      continue;
+    }
+
+    assertSelfHealAllowed(`reconcile Session fixture "${fixture.Title__c}" (${liveRecord.Id})`);
+    await updateRecord('Summit_Events_Appointment_Type__c', liveRecord.Id, changes, accessToken);
+    console.log(`🔧 Reconciled Session fixture "${fixture.Title__c}" (${liveRecord.Id}) — updated: ${Object.keys(changes).join(', ')}`);
+  }
+
+  return ids;
+}
+
+// Event-level Sessions config these tests depend on (SESS-006/SESS-010) —
+// confirmed live 2026-11-12: Prevent_Session_Time_Overlaps__c was already
+// true on "Sessions Event Automation", but Show_Spots_Remaining__c was
+// false (which is exactly why no live count ever rendered during this
+// suite's original SESS-010 exploration — it wasn't a missing field, it was
+// an off toggle). Reconciling (not just create-if-missing) keeps both from
+// silently drifting back off.
+export async function ensureSessionsEventToggles(eventId: string): Promise<void> {
+  const accessToken = await getSFAccessToken();
+  const events = await runSOQL(
+    `SELECT Prevent_Session_Time_Overlaps__c, Show_Spots_Remaining__c, Spots_Remaining_Threshold__c FROM Summit_Events__c WHERE Id = '${eventId}'`,
+    accessToken
+  );
+  const live = events[0];
+  const expected: Record<string, boolean | number> = { Prevent_Session_Time_Overlaps__c: true, Show_Spots_Remaining__c: true, Spots_Remaining_Threshold__c: 5 };
+  const changes: Record<string, any> = {};
+  for (const [field, value] of Object.entries(expected)) {
+    const matches = typeof value === 'boolean'
+      ? Boolean(live?.[field]) === value
+      : Number(live?.[field]) === value;
+    if (!matches) changes[field] = value;
+  }
+  if (Object.keys(changes).length === 0) {
+    console.log('Sessions event toggles already match expected values — skipping.');
+    return;
+  }
+  assertSelfHealAllowed(`reconcile Sessions event toggles (${eventId})`);
+  await updateRecord('Summit_Events__c', eventId, changes, accessToken);
+  console.log(`🔧 Reconciled Sessions event toggles (${eventId}) — updated: ${Object.keys(changes).join(', ')}`);
 }
 
 // One-call setup entry point for a spec file: given the EventName a

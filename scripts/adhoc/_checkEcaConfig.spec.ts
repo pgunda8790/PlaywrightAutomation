@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { loginSF } from '../utils/auth';
+import { loginSF } from '../../utils/auth';
 
 // Scratch/dev tool: logs in (same JWT bearer session every other spec uses)
 // and drives Setup to the "Integration automation" External Client App so we

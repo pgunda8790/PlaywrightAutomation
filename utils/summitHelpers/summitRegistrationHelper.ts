@@ -1,6 +1,6 @@
 import { expect, Page } from "@playwright/test";
 import { getSFAccessToken } from "../sfJwtAuth";
-import { runSOQL, updateRecord, deleteRecord } from "../apiHelper";
+import { runSOQL, updateRecord, deleteRecord, executeAnonymousApex, ensureTraceFlagForCurrentUser, getLatestApexDebugLine } from "../apiHelper";
 import { readExcelData } from "../excelReader";
 import { summitEventSF } from "../../pages/summitEvents/summitEventPage";
 import { summitRegistrationPage } from "../../pages/summitEvents/summitRegistrationPage";
@@ -192,6 +192,21 @@ export async function verifyEventAvailabilityAndDate(page: Page, register: summi
 // per-instance detail page (/engage/events/detail), which has its own
 // separate "Register" button that's what actually opens the registration
 // form (/engage/events/register, where firstName/lastName/email live).
+// [DETAIL-001..005] Navigates to the standalone Event Details page
+// (/engage/events/detail) and stops there — reuses openRegistrationForm's own
+// same robust wait (URL change + poll for exactly 1 Register button mounted)
+// without going on to click Register into the registration wizard.
+export async function openEventDetailsPage(page: Page, register: summitRegistrationPage) {
+  await register.moreInfoLink.click();
+  await page.waitForURL('**/engage/events/detail**');
+  await expect(async () => {
+    const count = await register.detailPageRegisterButton.count();
+    if (count !== 1) {
+      throw new Error(`Expected exactly 1 Register button on the detail page, found ${count} — still mid-transition from the events list`);
+    }
+  }).toPass({ timeout: 15000, intervals: [500] });
+}
+
 export async function openRegistrationForm(page: Page, register: summitRegistrationPage) {
   await register.moreInfoLink.click();
   // The More Info -> detail page transition is a client-side SPA route
@@ -285,6 +300,35 @@ export async function cancelExistingRegistrationIfPresent(registerData: any) {
   const registration = existing[0];
   await updateRecord('Summit_Events_Registration__c', registration.Id, { Status__c: 'Cancelled' }, accessToken);
   console.log(`✅ Cancelled pre-existing registration ${registration.Id} for ${email} | Event: ${registration.Event_Name__c}`);
+}
+
+// Run BEFORE (to start from a clean slate) and AFTER (to not permanently
+// exhaust a capacity-limited fixture) a test that drives real registrations
+// against a specific, capacity-constrained Session — e.g. SESS-010's
+// "Limited Session". Generated_Requested_Appointments__c can't be filtered
+// in a SOQL WHERE clause (it's a long text area), so this fetches the
+// event's registrations and filters client-side, same pattern used to
+// investigate this live 2026-11-17.
+export async function cancelAllRegistrationsForSession(eventName: string, sessionTitle: string) {
+  const accessToken = await getSFAccessToken();
+
+  const allRows = await runSOQL(
+    `SELECT Id, Status__c, Generated_Requested_Appointments__c
+     FROM Summit_Events_Registration__c
+     WHERE Event_Name__c = '${eventName}' AND Status__c = 'Registered'`,
+    accessToken
+  );
+  const matching = allRows.filter((r: any) => (r.Generated_Requested_Appointments__c || '').includes(sessionTitle));
+
+  if (matching.length === 0) {
+    console.log(`ℹ️ No "Registered" rows for "${eventName}" reference "${sessionTitle}" — nothing to clean up`);
+    return;
+  }
+
+  for (const row of matching) {
+    await updateRecord('Summit_Events_Registration__c', row.Id, { Status__c: 'Cancelled' }, accessToken);
+  }
+  console.log(`✅ Cancelled ${matching.length} "Registered" row(s) referencing "${sessionTitle}" on "${eventName}"`);
 }
 
 // Run right after clicking "Next" past the last registration step. If the "already
@@ -384,6 +428,80 @@ export async function verifyRegistration(registerData: any) {
   console.log(`Verified: ${record.Registrant_First_Name__c} ${record.Registrant_Last_Name__c} | ${record.Event_Name__c}`);
   return true;
 }
+
+// Confirms the Sessions a registrant selected during registration actually
+// got recorded on their Summit_Events_Registration__c record. Confirmed live
+// 2026-11-11: selected Session titles land in Generated_Requested_Appointments__c
+// as an HTML-ish fragment (e.g. "<b>Baseline Session</b><br/><br/><b>Required
+// Session</b>"), one <b>Title</b> per selected session — so this checks each
+// expected title appears as a substring rather than parsing it as real HTML.
+export async function verifySessionsRecordedOnRegistration(registerData: any, expectedTitles: string[]): Promise<boolean> {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const query = `
+    SELECT Generated_Requested_Appointments__c, Total_Appointments__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
+    ORDER BY CreatedDate DESC
+    LIMIT 1
+  `;
+
+  let result: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    result = await runSOQL(query, accessToken);
+    if (result.length > 0 && result[0].Generated_Requested_Appointments__c) break;
+    if (attempt < MAX_ATTEMPTS) await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+  }
+
+  if (result.length === 0) {
+    console.error(`❌ No Registered record found for ${email} to check Sessions against`);
+    return false;
+  }
+
+  const recorded = result[0].Generated_Requested_Appointments__c ?? '';
+  const missing = expectedTitles.filter(title => !recorded.includes(title));
+
+  if (missing.length > 0) {
+    console.error(`❌ Generated_Requested_Appointments__c missing expected Session(s) ${JSON.stringify(missing)}. Actual value: "${recorded}"`);
+    return false;
+  }
+
+  return true;
+}
+
+// [SESS-008 / UEP-1504] Experience_Registration_Link__c holds a full HTML
+// anchor (confirmed live 2026-11-12: `<a href="...">View My Registration</a>`),
+// not a bare URL — this extracts the href so a test can page.goto() it
+// directly. Polls the same way verifySessionsRecordedOnRegistration does,
+// since this field (like Generated_Requested_Appointments__c) isn't
+// guaranteed to be populated the instant the registration record is created.
+export async function getExperienceRegistrationLink(registerData: any): Promise<string | null> {
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const query = `
+    SELECT Experience_Registration_Link__c
+    FROM Summit_Events_Registration__c
+    WHERE Registrant_Email__c = '${email}' AND Status__c = 'Registered'
+    ORDER BY CreatedDate DESC
+    LIMIT 1
+  `;
+
+  let result: any[] = [];
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    result = await runSOQL(query, accessToken);
+    if (result.length > 0 && result[0].Experience_Registration_Link__c) break;
+    if (attempt < MAX_ATTEMPTS) await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+  }
+
+  const raw = result[0]?.Experience_Registration_Link__c;
+  if (!raw) return null;
+
+  const hrefMatch = raw.match(/href="([^"]+)"/);
+  return hrefMatch ? hrefMatch[1].replace(/&amp;/g, '&') : null;
+}
+
 export async function clickRequiredEvent(page: Page,registerData:any) {
 
   const query = `SELECT Id, Name, Event_Name__c, OwnerID FROM Summit_Events__c`;
@@ -1472,6 +1590,64 @@ export async function verifySummitEventFeeAndPayment(registerData: any) {
 
   console.log(`✅ Summit_Events_Payment__c created with Payment_Status__c = "Received" | Amount: $${payment.Payment_Amount__c}`);
   return true;
+}
+
+// [PAY-012] Calls SummitEventsPaymentService.calculateFees() directly via
+// the Tooling API's executeAnonymous — the real signature is
+// calculateFees(Id registrationId, String multiReg, String summitEventsCookie),
+// not the simple (fee, additionalFee, donation) a plain reading of the test
+// case suggests. It's bound to an actual Summit_Events_Registration__c
+// record and gated by an ownership check against an ENCRYPTED session
+// cookie (confirmed live 2026-11-12) that only a real browser holds mid-
+// registration — there is no way to fabricate a valid one from Apex alone.
+// Call this with `page` still on the live registration (any step from
+// "Your Information" onward — the cookie and a "Started"/"Registered"
+// Summit_Events_Registration__c row both exist by then) and the SAME
+// registerData used to drive that registration.
+export async function calculateFeesViaApex(page: Page, registerData: any): Promise<any> {
+  const cookies = await page.context().cookies();
+  const summitCookie = cookies.find(c => c.name === 'LSKey-c$SummitEvents');
+  if (!summitCookie) {
+    throw new Error('LSKey-c$SummitEvents cookie not found — is the page still on a live registration?');
+  }
+
+  const email = registerData.Email.trim().toLowerCase();
+  const accessToken = await getSFAccessToken();
+
+  const [registration] = await runSOQL(
+    `SELECT Id FROM Summit_Events_Registration__c WHERE Registrant_Email__c = '${email}' ORDER BY CreatedDate DESC LIMIT 1`,
+    accessToken
+  );
+  if (!registration) {
+    throw new Error(`No Summit_Events_Registration__c found for ${email} — calculateFeesViaApex needs one to already exist.`);
+  }
+
+  await ensureTraceFlagForCurrentUser(accessToken);
+
+  // Cookie value must be passed exactly as the browser stores it (still
+  // percent-encoded) — confirmed live: calculateFees itself decrypts via
+  // SummitEventsShared.getSummitEventsInfo, which expects the raw
+  // document.cookie value, not a decodeURIComponent'd one (that variant
+  // throws "Session not found. Please reload the registration page.").
+  const marker = 'FEE_RESULT_JSON:';
+  const anonymousBody = `
+    SummitEventsPaymentService.FeeCalculation result =
+      SummitEventsPaymentService.calculateFees('${registration.Id}', null, '${summitCookie.value.replace(/'/g, "\\'")}');
+    System.debug('${marker}' + JSON.serialize(result));
+  `;
+  await executeAnonymousApex(anonymousBody, accessToken);
+
+  // The log can take a moment to land after executeAnonymous returns.
+  let debugLine: string | null = null;
+  for (let attempt = 1; attempt <= 3 && !debugLine; attempt++) {
+    if (attempt > 1) await new Promise(res => setTimeout(res, 2000));
+    debugLine = await getLatestApexDebugLine(marker, accessToken);
+  }
+  if (!debugLine) {
+    throw new Error('calculateFeesViaApex: no FEE_RESULT_JSON debug line found in the latest ApexLog.');
+  }
+
+  return JSON.parse(debugLine);
 }
 
 // Run AFTER a payment attempt that is expected to be declined/fail
