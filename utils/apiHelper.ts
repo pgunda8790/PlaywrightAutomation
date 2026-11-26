@@ -116,3 +116,104 @@ export async function deleteRecord(objectApiName: string, recordId: string, acce
     throw error;
   }
 }
+
+// --- Tooling API: executeAnonymous + debug log retrieval ---
+// First use of the Tooling API anywhere in this suite (everything else is
+// the plain REST sobjects/Query API) — needed for PAY-012, which calls a
+// real Apex method (SummitEventsPaymentService.calculateFees) rather than
+// going through any page. Confirmed live 2026-11-12 that this org's JWT
+// connection has Tooling API access with no extra setup.
+
+export async function runToolingQuery(soql: string, accessToken: string): Promise<any[]> {
+  const url = `${process.env.orgURL}/services/data/v59.0/tooling/query?q=${encodeURIComponent(soql)}`;
+  const response = await axios.get(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  return response.data.records;
+}
+
+// Runs anonymous Apex and returns the raw executeAnonymous response
+// (compiled/success/exceptionMessage — NOT the return value of whatever ran,
+// which the Tooling API never surfaces directly). Pair with
+// getLatestApexDebugLine to recover an actual return value via a
+// System.debug(marker + ...) call inside anonymousBody.
+export async function executeAnonymousApex(anonymousBody: string, accessToken: string): Promise<any> {
+  const url = `${process.env.orgURL}/services/data/v59.0/tooling/executeAnonymous?anonymousBody=${encodeURIComponent(anonymousBody)}`;
+  const response = await axios.get(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!response.data.success) {
+    throw new Error(`executeAnonymous failed: ${response.data.exceptionMessage ?? response.data.compileProblem}`);
+  }
+  return response.data;
+}
+
+// executeAnonymous only logs anything if the running user has an ACTIVE
+// TraceFlag (confirmed live 2026-11-12: with none, ApexLog stays completely
+// empty even on a successful run). Idempotent — reuses an unexpired
+// TraceFlag already covering this user instead of minting a new one every
+// call; reuses any existing DebugLevel rather than creating a duplicate.
+export async function ensureTraceFlagForCurrentUser(accessToken: string): Promise<void> {
+  const userInfoRes = await axios.get(`${process.env.LoginURL}/services/oauth2/userinfo`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const userId = userInfoRes.data.user_id;
+
+  const existing = await runToolingQuery(
+    `SELECT Id, ExpirationDate FROM TraceFlag WHERE TracedEntityId = '${userId}' AND LogType = 'USER_DEBUG'`,
+    accessToken
+  );
+  const stillValid = existing.find((tf: any) => new Date(tf.ExpirationDate).getTime() > Date.now() + 5 * 60 * 1000);
+  if (stillValid) return;
+
+  const debugLevels = await runToolingQuery(`SELECT Id FROM DebugLevel LIMIT 1`, accessToken);
+  let debugLevelId: string;
+  if (debugLevels.length > 0) {
+    debugLevelId = debugLevels[0].Id;
+  } else {
+    const createDl = await axios.post(
+      `${process.env.orgURL}/services/data/v59.0/tooling/sobjects/DebugLevel`,
+      {
+        DeveloperName: 'SummitAutomationDebug',
+        MasterLabel: 'SummitAutomationDebug',
+        ApexCode: 'DEBUG', ApexProfiling: 'NONE', Callout: 'NONE', Database: 'NONE',
+        System: 'NONE', Validation: 'NONE', Visualforce: 'NONE', Workflow: 'NONE',
+      },
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    debugLevelId = createDl.data.id;
+  }
+
+  const now = new Date();
+  const expiration = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  await axios.post(
+    `${process.env.orgURL}/services/data/v59.0/tooling/sobjects/TraceFlag`,
+    {
+      TracedEntityId: userId,
+      DebugLevelId: debugLevelId,
+      LogType: 'USER_DEBUG',
+      StartDate: now.toISOString(),
+      ExpirationDate: expiration.toISOString(),
+    },
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+// Fetches the most recent ApexLog and returns the text after `marker` on its
+// first matching USER_DEBUG line (the convention this suite uses:
+// System.debug(marker + JSON.serialize(result)) inside the anonymousBody
+// passed to executeAnonymousApex). Returns null if no such line is found —
+// callers should treat that as "nothing to assert on" rather than guess.
+export async function getLatestApexDebugLine(marker: string, accessToken: string): Promise<string | null> {
+  const logs = await runToolingQuery(`SELECT Id FROM ApexLog ORDER BY StartTime DESC LIMIT 1`, accessToken);
+  if (logs.length === 0) return null;
+
+  const bodyRes = await axios.get(
+    `${process.env.orgURL}/services/data/v59.0/tooling/sobjects/ApexLog/${logs[0].Id}/Body`,
+    { headers: { Authorization: `Bearer ${accessToken}` }, responseType: 'text' }
+  );
+  const logBody: string = typeof bodyRes.data === 'string' ? bodyRes.data : JSON.stringify(bodyRes.data);
+  // Matched on |USER_DEBUG| specifically — Execute Anonymous also echoes the
+  // literal source line (which contains the same marker text verbatim as
+  // part of the quoted System.debug(...) call), and a naive marker-only
+  // search matches that echo instead of the real output line.
+  const line = logBody.split('\n').find(l => l.includes('|USER_DEBUG|') && l.includes(marker));
+  if (!line) return null;
+  return line.slice(line.indexOf(marker) + marker.length);
+}

@@ -35,6 +35,13 @@ test.describe('Recaptcha', () => {
     expect(eventId).toBeTruthy();
   });
 
+  // ── JIRA STORY: UEP-1007 (Done) — Build summitEventsRecaptcha LWC ──
+  // Validation points covered in this scenario:
+  //   1. reCAPTCHA v3 renders with no visible challenge blocking a normal
+  //      registration.
+  //   2. Registration completes successfully end-to-end (reaches
+  //      Confirmation, verified in Salesforce).
+  // ──────────────────────────────────────────────────────────────
   test('[RECAP-001] reCAPTCHA (invisible/v3) allows a valid registration to succeed without any visible challenge blocking it', async ({ page }) => {
     const data = { ...registerData, Email: makeUniqueEmail(registerData.Email) };
     await cancelExistingRegistrationIfPresent(data);
@@ -72,8 +79,25 @@ test.describe('Recaptcha', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1007 (Done) — Build summitEventsRecaptcha LWC (token enforcement) ──
+  // Validation points: NOT AUTOMATED. Only remaining untested AC bullet is
+  // "submission is blocked if the reCAPTCHA token is absent or invalid" —
+  // needs live exploration of the LWC's client-side token handshake before
+  // safely forcing that condition, rather than guessing at an internal API.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // Jira cross-check (UEP-1007, Done): AC is 3 bullets — renders without CSP
+  // violations (RECAP-001 already proves the no-challenge-blocks-success
+  // half), submission is blocked if the reCAPTCHA token is absent/invalid,
+  // and the site key is configurable via Custom Metadata. The middle bullet
+  // is the only one left to exercise, and doing so safely would mean
+  // tampering with the live page's recaptcha token/response object via
+  // page.evaluate() before submit — the actual client-side variable/call the
+  // summitEventsRecaptcha LWC uses for that handshake isn't confirmed
+  // anywhere in this suite, and guessing at it risks a flaky, misleading
+  // assertion rather than a real one.
   test('[RECAP-002] reCAPTCHA validation is enforced so that only valid registrations are processed', async () => {
-    test.skip(true, 'No existing spec has ever attempted to trigger a reCAPTCHA failure (e.g. a low v3 score or bot-like automation pattern) — needs live exploration of the "reCAPTCHA v3 Score Fail Text" admin field\'s actual trigger condition before writing a real assertion, since deliberately tripping it isn\'t confirmed possible from a normal Playwright session.');
+    test.skip(true, 'UEP-1007\'s only remaining untested AC bullet is "submission is blocked if the reCAPTCHA token is absent or invalid" — needs live exploration of the summitEventsRecaptcha LWC\'s actual client-side token handshake (which window/component variable holds it, how it\'s attached to the submit call) before safely forcing that condition via page.evaluate(), rather than guessing at an internal API surface.');
   });
 
 });

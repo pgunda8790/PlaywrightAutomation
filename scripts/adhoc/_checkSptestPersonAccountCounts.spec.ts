@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL } from '../utils/apiHelper';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL } from '../../utils/apiHelper';
 
 // Read-only investigation: counts total vs. active Person Accounts in the
 // current org (TEST_ENV). "Active" = zBU_Active_User__pc = true, the same

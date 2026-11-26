@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL, describeObject } from '../utils/apiHelper';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL, describeObject } from '../../utils/apiHelper';
 
 // Scratch/dev tool: read-only investigation of where the broken Register
 // href (https://www.microsoft.com) on "All Features Event Automation" comes

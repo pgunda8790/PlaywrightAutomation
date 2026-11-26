@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
-import { runSOQL, deleteRecord } from '../utils/apiHelper';
-import { createFlowState } from '../utils/flowStateManager';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
+import { runSOQL, deleteRecord } from '../../utils/apiHelper';
+import { createFlowState } from '../../utils/flowStateManager';
 
 // One-off cleanup: deletes the Cases tracked in caseManagementFlowState.json
 // for whichever org TEST_ENV points at (run with the matching TEST_ENV, e.g.

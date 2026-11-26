@@ -31,6 +31,16 @@ test.describe('Event Questions', () => {
     await ensureSummitEventReady(noQuestionsData?.EventName);
   });
 
+  // ── JIRA STORY: UEP-1013 (Done) — Build summitEventsAdditionalQuestions LWC ──
+  // Validation points covered in this scenario:
+  //   1. [QUES-001] The configured required question field ("Job Title")
+  //      displays on Your Information.
+  //   2. [QUES-004] Leaving it blank blocks Next with an inline error.
+  //   3. [QUES-004] Answering it allows progression to the next step.
+  //   4. [QUES-003] Navigating Back retains the answer, editable, and
+  //      re-advancing with the edited answer still works.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [QUES-001] Configured question field displays. [QUES-004] Required
   // question blocks Next until answered, with an inline error. [QUES-003]
   // The answer can be edited after Back navigation, before final submission.
@@ -93,6 +103,11 @@ test.describe('Event Questions', () => {
     });
   });
 
+  // ── JIRA STORY: UEP-1013 (Done) — Build summitEventsAdditionalQuestions LWC (no-questions case) ──
+  // Validation points covered in this scenario:
+  //   1. No "Questions"-labeled step appears in the step indicator when the
+  //      event has no custom questions configured.
+  // ──────────────────────────────────────────────────────────────
   test('[QUES-005] The additional-questions step is skipped automatically when no questions are configured', async ({ page }) => {
     await cancelExistingRegistrationIfPresent(noQuestionsData);
     await reactivateSummitEvent(noQuestionsData.EventName);
@@ -109,6 +124,13 @@ test.describe('Event Questions', () => {
     expect(questionsStep, `No "Questions" step should appear when none are configured — full step list: ${JSON.stringify(labels)}`).toBeUndefined();
   });
 
+  // ── JIRA STORY: UEP-1013 (Done) — Build summitEventsAdditionalQuestions LWC (invalid data) ──
+  // Validation points: NOT AUTOMATED. "Job Title" is a free-text field with
+  // no obvious invalid-value case established yet — needs live exploration
+  // of what validation (if any) applies beyond "required" before writing a
+  // real assertion.
+  // ──────────────────────────────────────────────────────────────
+  //
   // [QUES-002] Genuinely not yet automated.
   test('[QUES-002] Invalid data entry on question fields shows appropriate validation messages; fields are accessible and properly labeled', async () => {
     test.skip(true, 'No existing spec exercises INVALID (as opposed to missing/required) input on a configured question field — "Job Title" is a free-text field with no obvious invalid-value case established yet. Needs live exploration of what validation (if any) applies beyond "required" before writing a real assertion.');

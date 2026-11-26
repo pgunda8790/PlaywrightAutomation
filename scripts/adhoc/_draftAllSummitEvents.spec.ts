@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { draftAllKnownSummitEvents } from '../utils/summitHelpers/summitEventSetupHelper';
+import { draftAllKnownSummitEvents } from '../../utils/summitHelpers/summitEventSetupHelper';
 
 // Safety-net cleanup: parks every Summit event the "Summit Registration" data
 // sheet knows about back to Draft, regardless of which spec actually touched

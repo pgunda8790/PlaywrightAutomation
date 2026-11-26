@@ -9,6 +9,11 @@ export class summitRegistrationPage
   registerButton:Locator;
   moreInfoLink:Locator;
   detailPageRegisterButton:Locator;
+  detailLocationType:Locator;
+  detailLocationRow:Locator;
+  detailGetDirectionsLink:Locator;
+  detailCategoryTag:Locator;
+  detailAboutSection:Locator;
   eventMonth:Locator;
   eventDate:Locator;
   eventYear:Locator;
@@ -23,6 +28,7 @@ export class summitRegistrationPage
   groupDiscussion:Locator;
   nextButton:Locator;
   backButton:Locator;
+  backToEditButton:Locator;
   eventConfirmationMessage:Locator;
   appointmentStep:Locator;
   noOfGuests:Locator;
@@ -47,6 +53,7 @@ export class summitRegistrationPage
   paymenttotal: Locator;
   cardNumber: Locator;
   payButton: Locator;
+  cashAppPayTab: Locator;
   expiryDate: Locator;
   cvc: Locator;
   billingCountry: Locator;
@@ -69,6 +76,20 @@ export class summitRegistrationPage
   nextMonthButton:Locator;
   monthYearHeading:Locator;
   description:Locator;
+
+  // Home Page (Event Home Page) level elements — distinct from the per-event
+  // card's own `description` above. Confirmed live 2026-11-12 via the real
+  // rendered markup. [HOME-003][HOME-004][SYNC-005]
+  heroBannerImage:Locator;
+  homeDescriptionParagraph:Locator;
+  terrierDispatchLink:Locator;
+  signatureEventsHeading:Locator;
+  signatureEventsLinks:Locator;
+  // Confirmation page's "Add to Calendar" panel (c-summit-events-add-to-
+  // calendar) — confirmed live 2026-11-12. [POSTREG-001]
+  addToCalendarPanel:Locator;
+  addToCalendarButtons:Locator;
+  addToCalendarGoogleButton:Locator;
 
   // Step-indicator locators (generic — not tied to one named step like
   // ticketsStepActive/donationStepActive/etc. above). activeStepLabel reads
@@ -97,6 +118,24 @@ export class summitRegistrationPage
   categoryFilterButton:Locator;
   categoryFilterButtonElement:Locator;
   categoryFilterBadge:Locator;
+
+  // Filter bar Locators - Region, School/College/Unit (new UI only). Confirmed
+  // live 2026-11-12 via each button's own data-field attribute: Region ->
+  // Region__c, School/College/Unit -> College__c. Region is single-select
+  // (radio-like) — its own button TEXT changes ("REGION: ALL" <->
+  // "REGION: NEW ENGLAND") instead of gaining a count badge, and the dropdown
+  // auto-closes after any selection. School/College/Unit is a real multi-select
+  // checklist (actual <input type="checkbox"> options) like Category, with the
+  // same se-fdrop-badge count-badge pattern and a panel that stays open after
+  // a click.
+  regionFilterButtonElement:Locator;
+  schoolCollegeFilterButtonElement:Locator;
+  schoolCollegeFilterBadge:Locator;
+
+  // Unscoped — every event card currently rendered in the list, regardless of
+  // name. Used to assert narrowing/resetting counts rather than one specific
+  // event's visibility.
+  allEventCards:Locator;
 
   // Multi-Level Event Registration locators. Confirmed live 2026-10-28: a
   // Multi-Level event's card shows "Register" directly (no "More Info" ->
@@ -150,10 +189,37 @@ export class summitRegistrationPage
     // not the button's text, since the class name is the stable part here.
     this.moreInfoLink=this.eventCard.locator("//a[@class='summit-events-register-btn']");
     this.detailPageRegisterButton=page.locator("//a[normalize-space()='Register']");
+    // Event Details page (/engage/events/detail) locators — DETAIL-001..005.
+    // Confirmed live 2026-11-12 via the real rendered markup (c-summit-events
+    // -event-details): each meta row is a <dt> (icon + visually-hidden label)
+    // / <dd> (value) pair inside a shared <dl class="se-details-meta"> — the
+    // label text only exists as assistive text on the icon, so that's what
+    // identifies which row's <dd> is which.
+    // "Location type" shows the raw Location_Type__c picklist value
+    // ("Online"/"On-Site"/"Off-Campus"), NOT the "Virtual"/"In Person"
+    // mapping UEP-185's own AC requires.
+    this.detailLocationType=page.locator("//dt[.//span[@class='slds-assistive-text' and normalize-space()='Location type']]/following-sibling::dd[1]");
+    // The whole "Location" row's <dd> (location title + address + Get
+    // Directions link together) — distinct from "Location type" above.
+    // UEP-198's AC says this entire row should not render at all when
+    // Location_Type__c = 'Online'.
+    this.detailLocationRow=page.locator("//dt[.//span[@class='slds-assistive-text' and normalize-space()='Location']]/following-sibling::dd[1]");
+    this.detailGetDirectionsLink=page.locator("a.se-details-link", { hasText: 'Get directions' });
+    this.detailCategoryTag=page.locator("section.se-details-tags .se-details-chip");
+    this.detailAboutSection=page.locator("section.se-details-body");
     this.eventMonth=this.eventCard.locator("//span[@class='summit-events-date-month']");
     this.eventDate=this.eventCard.locator("//span[@class='summit-events-date-day']");
     this.eventYear=this.eventCard.locator("//span[@class='summit-events-date-year']");
-    this.description=this.eventCard.locator("//p[@class='summit-events-event-description']"); 
+    this.description=this.eventCard.locator("//p[@class='summit-events-event-description']");
+    // Home Page level — confirmed live 2026-11-12. [HOME-003][HOME-004][SYNC-005]
+    this.heroBannerImage=page.locator("img.hero-banner-image");
+    this.homeDescriptionParagraph=page.locator("text=Welcome back, Terriers").first();
+    this.terrierDispatchLink=page.getByRole('link', { name: /Terrier Dispatch/i });
+    this.signatureEventsHeading=page.getByRole('heading', { name: 'Signature Events', exact: true });
+    this.signatureEventsLinks=page.locator("a.signature-events-link");
+    this.addToCalendarPanel=page.locator("div.se-add-to-calendar");
+    this.addToCalendarButtons=page.locator("a.se-cal-btn");
+    this.addToCalendarGoogleButton=page.locator("a.se-cal-btn_google");
     this.firstName=page.locator("//label[text()='First Name']/following-sibling::div//input");
     this.lastName=page.locator("//label[text()='Last Name']/following-sibling::div//input");
     this.email=page.locator("//label[text()='Email']/following-sibling::div//input");
@@ -182,6 +248,13 @@ export class summitRegistrationPage
     this.groupDiscussion=page.locator("//span[normalize-space(text())='Group Discussions']");
     this.nextButton=page.locator("//button[text()='Next']");
     this.backButton=page.locator("//Button[normalize-space()='Back']");
+    // The Review step's single generic back control (confirmed live
+    // 2026-11-12, REG-012) — NOT one Edit link per section. UEP-1432's real
+    // shipped AC only ever promised "a back arrow returns the constituent to
+    // the previous page" (singular); the tracker/skip-reason text describing
+    // "every review-screen section has a working Edit link" doesn't match
+    // what was actually built.
+    this.backToEditButton=page.locator("//button[normalize-space()='← Back to edit']");
     this.eventConfirmationMessage=page.locator("//h1[text()='BU Event Confirmation']");
     this.firstNameError = page.locator("//div[span[text()='First Name'] and normalize-space(text())='Complete this field.']")
     this.lastNameError = page.locator("//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']")
@@ -224,6 +297,15 @@ export class summitRegistrationPage
     // "<span class='se-fdrop-badge'>N</span>" showing the selected count.
     this.categoryFilterButtonElement=page.locator("//button[@title='Category']");
     this.categoryFilterBadge=this.categoryFilterButtonElement.locator(".se-fdrop-badge");
+
+    // Region / School-College-Unit (new UI only) — see field-declaration
+    // comments above for the confirmed data-field mapping and behavior
+    // differences (single-select vs multi-select).
+    this.regionFilterButtonElement=page.locator("//button[@title='Region']");
+    this.schoolCollegeFilterButtonElement=page.locator("//button[@title='School / College / Unit']");
+    this.schoolCollegeFilterBadge=this.schoolCollegeFilterButtonElement.locator(".se-fdrop-badge");
+
+    this.allEventCards=page.locator("div.summit-events-event-card");
 
     //Appointment Locators
 
@@ -315,7 +397,19 @@ export class summitRegistrationPage
     this.cvc=frame.locator("//input[@id='payment-cvcInput']");
     this.billingCountry=frame.locator("//select[@id='payment-countryInput']");
     this.postalCode=frame.locator("//input[@id='payment-postalCodeInput']");
-    this.payButton=page.locator("//button[contains(normalize-space(),'Pay $')]");
+    // Was hardcoded to literal "Pay $" — broke the moment a non-USD event
+    // (confirmed live 2026-11-12: a EUR event renders "Pay €...") needed this
+    // same button. starts-with(...,'Pay ') matches every currency's own
+    // symbol without needing one pattern per currency, and still matches
+    // every existing USD case exactly as before ("Pay $120.00" starts with
+    // "Pay " too).
+    this.payButton=page.locator("//button[starts-with(normalize-space(),'Pay ')]");
+    // Stripe's unified Payment Element accordion — "Card" and "Cash App Pay"
+    // are the only two tabs configured in this org (confirmed live
+    // 2026-11-12: Amazon Pay/Crypto are not offered at all). Text-matched
+    // rather than a stable id/data-value — Stripe's own accordion tab markup
+    // doesn't expose one, same constraint as the card fields' iframe-only ids.
+    this.cashAppPayTab=frame.getByText('Cash App Pay', { exact: true });
     this.cardNumberError=frame.locator("//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']");
     this.expiryDateError=frame.locator("//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']");
     this.cvcError=frame.locator("//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']");
@@ -337,11 +431,44 @@ export class summitRegistrationPage
 
 }
 
-  // Category checklist option by its exact visible label — e.g. "Young Alumni",
+  // Category checklist option by its exact value — e.g. "Young Alumni",
   // "Educational", "Social". Parameterized rather than a fixed per-category
   // locator since UEP-SUMMIT-34 now checks multiple categories, not just one.
+  //
+  // IMPORTANT, confirmed live 2026-11-12: each option is really
+  // <label class="se-fdrop-option"><input type="checkbox" value="...">
+  // <span>...</span></label>. Clicking the visible <span> text does NOT
+  // toggle the checkbox (no badge, no active class, no narrowing) despite
+  // being inside the same <label> — only clicking the <input> itself
+  // registers. This was the root cause of a previously-filed "known live
+  // bug" (category selection doesn't register at all) that turned out to be
+  // a test-locator defect, not a product defect — retracted once this fix
+  // landed. Targets the checkbox directly rather than the label/span to
+  // avoid repeating that mistake.
   categoryOption(label: string): Locator {
-    return this.page.locator(`//span[normalize-space()='${label}']`);
+    return this.page.locator(`input[type="checkbox"][data-field="Filter_Category__c"][value="${label}"]`);
+  }
+
+  // Region option by its exact visible label (e.g. "All", "New England").
+  // Confirmed live 2026-11-12: unlike categoryOption/schoolCollegeOption,
+  // Region's options are NOT checkboxes — they're real
+  // <button data-field="Region__c" data-value="..." class="se-fdrop-option">
+  // elements, matching this filter's single-select (radio-like) behavior.
+  // The "All" option's own data-value is "" (empty string), not the literal
+  // text "All" — confirmed live via a full dump of every option's attribute
+  // (the trigger button itself also matches data-field="Region__c" but has
+  // no data-value attribute at all, so it's never mistaken for this one).
+  regionOption(label: string): Locator {
+    const value = label === 'All' ? '' : label;
+    return this.page.locator(`//button[@data-field='Region__c' and @data-value='${value}']`);
+  }
+
+  // School/College/Unit checklist option by its exact value. Same
+  // label-wraps-checkbox structure and same span-click-doesn't-toggle-it
+  // quirk as categoryOption above (data-field="College__c") — targets the
+  // checkbox directly for the same reason.
+  schoolCollegeOption(label: string): Locator {
+    return this.page.locator(`input[type="checkbox"][data-field="College__c"][value="${label}"]`);
   }
 
   // One checkbox per Summit_Events_Instance__c on a Multi-Level event's
@@ -352,5 +479,47 @@ export class summitRegistrationPage
   // the whole string would break the moment the instance's date rolls.
   multiLevelInstanceCheckbox(instanceTitle: string): Locator {
     return this.page.getByRole('checkbox', { name: instanceTitle });
+  }
+
+  // One Session card on the "Select Your Sessions" step (c-summit-events-
+  // appointments), by its exact Title__c — e.g. "Required Session", "Locked
+  // Session". Confirmed live 2026-11-11: each card is a
+  // `div.se-appt-card[data-id]`, carrying `se-appt-card_selected`/
+  // `_required`/`_locked` modifier classes and, when full, a child
+  // `p.se-appt-full` ("At Capacity"). The exact-token class match (rather
+  // than a plain contains()) is deliberate — a naive contains(@class,
+  // 'se-appt-card') also matches the card's own inner `se-appt-card-header`
+  // div, which is a closer ancestor of the title <p> and would otherwise win.
+  sessionCard(title: string): Locator {
+    return this.page.locator(
+      `//p[@class='se-appt-title' and contains(normalize-space(),'${title}')]` +
+      `/ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' se-appt-card ')]`
+    );
+  }
+
+  // The clickable control inside a Session card — a real ARIA checkbox
+  // (role="checkbox"), so getByRole's accessible-name match works directly;
+  // accessible name is "<title>" alone when selectable, or "<title>,
+  // Required"/"<title>, Locked"/"<title>, At capacity" when not (confirmed
+  // live 2026-11-11) — the plain (non-exact) name match here only needs the
+  // title prefix, same convention as multiLevelInstanceCheckbox above.
+  sessionCheckbox(title: string): Locator {
+    return this.page.getByRole('checkbox', { name: title });
+  }
+
+  // Generic by-name event card lookup, same structure as the constructor's
+  // own `eventCard` (bound to registerData.EventName) but usable for any
+  // event name without constructing a whole registerData row — e.g. a real
+  // Encompass-routed event like "Welcome to Your Network 2026: Chicago"
+  // [SYNC-002], which has no corresponding fixture row.
+  eventCardByName(eventName: string): Locator {
+    return this.page.locator(`//h3[normalize-space()='${eventName}']/ancestor::div[@class='summit-events-event-card']`);
+  }
+
+  // One day-group header on the Sessions step — e.g. "Friday, November 27,
+  // 2026" for Sessions with a Start_Date__c, or the literal "To be scheduled"
+  // fallback group for Sessions with none (confirmed live 2026-11-11).
+  sessionDayGroupHeader(text: string): Locator {
+    return this.page.locator('h4.se-appt-category', { hasText: text });
   }
 }

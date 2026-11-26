@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { getSFAccessToken } from '../utils/sfJwtAuth';
+import { getSFAccessToken } from '../../utils/sfJwtAuth';
 import axios from 'axios';
 
 test('compare sharing-restricted vs unrestricted Person Account count', async () => {
