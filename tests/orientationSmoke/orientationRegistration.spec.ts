@@ -140,7 +140,6 @@ test.describe('Registration Creation and Cancellation validations', () => {
       await page.waitForLoadState('domcontentloaded');
       await page.waitForTimeout(1000);
       await register.newStudentOrientation.click();
-      await register.attendeeLink.click();
     });
 
     await test.step('Click on Attendee link and Verify Blackthorn page is opened and validate the mandatory Ui elements in attendee link', async () => {
