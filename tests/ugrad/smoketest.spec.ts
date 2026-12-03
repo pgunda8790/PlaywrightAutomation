@@ -26,12 +26,62 @@ async function searchAndOpenContact(page: Page, firstName: string, lastName: str
   await page.waitForURL(/\/lightning\/r\/Contact\/\w+\/view/);
 }
 
+// Reads a labelled field's rendered value off a Contact record page. Each
+// field's value lives inside a Lightning web component's shadow DOM, which
+// isn't reachable via outerHTML — but body.innerText() flattens shadow
+// content correctly, laying each field out as consecutive lines: the label,
+// an optional "Help <label>" line, the value, and (if editable) an
+// "Edit <label>" line. Checkbox fields repeat the label again right after
+// the True/False value (for the checkbox's own accessible name), which is
+// what distinguishes them from a plain text value here.
+function getFieldValue(pageText: string, label: string): string {
+  const lines = pageText.split('\n').map(l => l.trim());
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i] !== label) continue;
+    let j = i + 1;
+    if (lines[j] === `Help ${label}`) j++;
+    const value = lines[j];
+    if (value === `Edit ${label}`) continue; // a checkbox's own repeated label, not the field row
+    if (value === '') continue; // the compact highlights-panel summary card has no value here — keep looking
+    if ((value === 'True' || value === 'False') && lines[j + 1] === label) return value;
+    return value;
+  }
+  throw new Error(`Field "${label}" not found on the record page`);
+}
+
 // Opens Salesforce, runs the recorded scenario, then hands control back to a
 // human via page.pause() so the next steps can be recorded in the Inspector.
 test('Open Salesforce for manual recording', async ({ page }) => {
   test.setTimeout(0); // no timeout — stays open until you close the Inspector
 
   await loginSF(page);
+
+  // frontdoor.jsp doesn't always land on the Recruitment Manager app's Home
+  // tab with the Data Entry Form ready — it can drop the automation user on
+  // whatever was last viewed (e.g. a Contact record from an earlier run).
+  // Only take the recovery path when that's actually the case: reopening
+  // the app via the App Launcher (same pattern summitEventPage.ts uses for
+  // the Summit Events app) when we're already on the right page just adds
+  // flakiness for nothing.
+  // isVisible() alone doesn't wait, so right after login (page still
+  // rendering) it can false-negative before the Home page has actually
+  // finished loading — wait briefly for the real state instead.
+  const typeOfContact = page.getByRole('radiogroup', { name: 'Type of Contact' });
+  const alreadyOnHome = await typeOfContact.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
+  if (!alreadyOnHome) {
+    await expect(async () => {
+      await page.locator("//span[normalize-space(text())='App Launcher']").click();
+      await expect(page.locator("//input[contains(@placeholder,'Search apps and items')]")).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 15000 });
+
+    // .fill() doesn't trigger this search box's live-filter listener either
+    // (same issue as the Contacts list-view search box) — type it out.
+    const appSearch = page.locator("//input[contains(@placeholder,'Search apps and items')]");
+    await appSearch.click();
+    await appSearch.pressSequentially('Recruitment Manager');
+    await page.locator("//a[@data-label='Recruitment Manager']").first().click();
+    await expect(page.getByRole('heading', { name: 'Recruitment Manager', level: 1 })).toBeVisible({ timeout: 30_000 });
+  }
 
   // Unique per run so the wizard always takes the "Email Does Not Match
   // Existing" branch — re-submitting the same email as an earlier
@@ -164,6 +214,90 @@ test('Open Salesforce for manual recording', async ({ page }) => {
 
   await searchAndOpenContact(contactsPage, firstName, lastName);
 
+  // waitForURL only confirms the URL changed, not that the record page has
+  // finished rendering — wait for the Contact's own name heading first.
+  await contactsPage.getByRole('heading', { name: `${firstName} ${lastName}`, level: 1 }).waitFor({ timeout: 30_000 });
+  await contactsPage.waitForTimeout(3000);
+
+  // Validation 4: field values on the Contact record reflect what the form
+  // submission should have produced.
+  const detailsText = await contactsPage.locator('body').innerText();
+
+  expect(getFieldValue(detailsText, 'Preferred First Name'), 'Preferred First Name should default to the first name when no preferred name is given').toBe(firstName);
+  expect(getFieldValue(detailsText, 'Lead Source'), 'Lead Source should match the source selected during creation').toBe('AMP');
+  expect(getFieldValue(detailsText, 'Source'), 'Source should match the source selected during creation').toBe('AMP');
+  expect(getFieldValue(detailsText, 'BU SRM ETL ID'), 'BU SRM ETL ID should follow firstname:lastname:email').toBe(`${firstName}:${lastName}:${uniqueEmail}`);
+
+  // Prospect Contact Score is computed from other fields — known gap,
+  // validated manually rather than by automation.
+
+  expect(getFieldValue(detailsText, 'ENSA'), 'ENSA should be checked since this Contact was created as ENSA Prospect').toBe('True');
+  expect(getFieldValue(detailsText, 'Source Quality'), 'Source Quality should be 15 for ENSA').toBe('15.00');
+  expect(getFieldValue(detailsText, 'Primary Ed Institution HS Text'), 'Primary Ed Institution HS Text should match the school selected during creation').toBe('Boston Adventist Dream Academy (Dorchester MA) D02454');
+  expect(getFieldValue(detailsText, 'Sync Contact with SFMC'), 'Sync Contact with SFMC should be checked when a Contact is created').toBe('True');
+
+  expect(getFieldValue(detailsText, 'Anticipated Start Term Year')).toBe('Fall 2024');
+  expect(getFieldValue(detailsText, 'Anticipated Start Term')).toBe('Fall');
+  expect(getFieldValue(detailsText, 'Anticipated Start Year').replace(/,/g, '')).toBe('2024');
+  expect(getFieldValue(detailsText, 'Student Type')).toBe('Freshman');
+
+  // Validation 5: related-list quick links. Expand "Show All", then follow
+  // the Inquiries link through to its related-list page and confirm the
+  // URL reflects the expected child-relationship API name.
+  const panel = contactsPage.locator('article').filter({ has: contactsPage.getByText('Related List Quick Links') });
+  await panel.getByRole('link', { name: /Show All/ }).click();
+  await contactsPage.waitForTimeout(1000);
+
+  await panel.getByRole('link', { name: /^Inquiries/ }).click();
+  await contactsPage.waitForURL(/TargetX_SRMb__Inquiries__r/, { timeout: 30_000 });
+  await contactsPage.waitForTimeout(5000);
+
+  await contactsPage.getByText(/^I-\d+$/).first().click();
+  await contactsPage.waitForURL(/\/lightning\/r\/TargetX_SRMb__Inquiry__c\/\w+\/view/, { timeout: 30_000 });
+  await contactsPage.waitForTimeout(3000);
+
+  // Validate the Inquiry's own fields against the form input (Student
+  // Type/Term/Year/Source carry straight over; College 1-3 are what each
+  // selected Major deterministically maps to).
+  const inquiryText = await contactsPage.locator('body').innerText();
+  expect(getFieldValue(inquiryText, 'Student Type')).toBe('Freshman');
+  expect(getFieldValue(inquiryText, 'Term')).toBe('Fall');
+  expect(getFieldValue(inquiryText, 'Year').replace(/,/g, '')).toBe('2024');
+  expect(getFieldValue(inquiryText, 'Source')).toBe('AMP');
+  expect(getFieldValue(inquiryText, 'Major')).toBe('Accounting');
+  expect(getFieldValue(inquiryText, 'College 1')).toBe('Questrom School of Business');
+  expect(getFieldValue(inquiryText, 'Major 2')).toBe('Biomedical Engineering');
+  expect(getFieldValue(inquiryText, 'College 2')).toBe('College of Engineering');
+  expect(getFieldValue(inquiryText, 'Major 3')).toBe('Ancient Greek');
+  expect(getFieldValue(inquiryText, 'College 3')).toBe('College of Arts & Sciences');
+
+  // Contact Lifecycles: back on the Contact record, follow its quick link
+  // and confirm it opens a record.
+  await contactsPage.goBack(); // Inquiry record -> Inquiries related list
+  await contactsPage.goBack(); // Inquiries related list -> Contact record
+  await contactsPage.getByRole('heading', { name: `${firstName} ${lastName}`, level: 1 }).waitFor({ timeout: 30_000 });
+  await contactsPage.waitForTimeout(2000);
+
+  // Browser back-navigation can restore the panel already expanded (bfcache
+  // keeps whatever state it was in before) — only click "Show All" if the
+  // target link isn't already showing.
+  const panel2 = contactsPage.locator('article').filter({ has: contactsPage.getByText('Related List Quick Links') });
+  const contactLifecyclesLink = panel2.getByRole('link', { name: /^Contact Lifecycles/ });
+  const alreadyExpanded = await contactLifecyclesLink.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
+  if (!alreadyExpanded) {
+    await panel2.getByRole('link', { name: /Show All/ }).click();
+    await contactsPage.waitForTimeout(1000);
+  }
+  await contactLifecyclesLink.scrollIntoViewIfNeeded();
+  await contactLifecyclesLink.click();
+  await contactsPage.waitForURL(/Department_Prospects__r/, { timeout: 30_000 });
+  await contactsPage.waitForTimeout(3000);
+
+  // Open the one Contact Lifecycle record and confirm it loads.
+  await contactsPage.getByRole('link', { name: /^CL-\d+$/ }).first().click();
+  await contactsPage.waitForURL(/\/lightning\/r\/.+\/view/, { timeout: 30_000 });
+  await contactsPage.waitForTimeout(2000);
+  await expect(contactsPage.getByRole('heading', { level: 1 }).first(), 'Contact Lifecycle record should open').toBeVisible();
+
   await page.pause();
-  
 });

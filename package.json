@@ -10,7 +10,7 @@
     "test:firefox": "playwright test --project=firefox --headed",
     "test:all": "playwright test --headed",
     "test:summit:smoke": "playwright test tests/summitEvents/Smoke",
-    "test:summit:regression": "playwright test tests/summitEvents/Regression",
+    "test:summit:regression": "playwright test \"tests/summitEvents/New Regression\"",
     "test:casemgmt:parallel": "playwright test \"tests/Case Management\" --workers=5 --project=chromium",
     "test:casemgmt:report": "playwright test tests/CaseManagementResultsReport.spec.ts --project=chromium",
     "allure:serve": "allure serve reports/allure-results",
@@ -33,7 +33,6 @@
     "docx": "^9.7.1",
     "dotenv": "^17.4.2",
     "image-size": "^2.0.2",
-    "otplib": "^13.4.1",
     "rimraf": "^6.0.1",
     "typescript": "^6.0.2"
   },
