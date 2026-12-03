@@ -22,7 +22,7 @@ If you don't have a requirements/user-story doc for a module, set the requiremen
 Module name: Orientation
 Module test path: tests/orientationSmoke
 Requirements doc path: docs/OrientationRequirements.docx   (use "none" if not available)
-Output folder: docs/
+Output folder: docs/Orientation/
 ===========================================================================
 
 You are generating a Functional Coverage Document for the module named above,
@@ -110,10 +110,12 @@ Only ever edit the Inputs block at the top of the prompt. For License Assignment
 Module name: License Assignment
 Module test path: tests/licenseAssignment
 Requirements doc path: none
-Output folder: docs/
+Output folder: docs/license assignment/
 ===========================================================================
 ```
-→ generates `docs/License Assignment Functional Coverage.docx`
+→ generates `docs/license assignment/License Assignment Functional Coverage.docx`
+
+Note: as of 2026-11-27 each module's coverage doc lives in its own subfolder under `docs/` (`docs/Summit/`, `docs/Case Management/`, `docs/Orientation/`, `docs/license assignment/`), not flat in `docs/` — set the Output folder line to match the target module's subfolder.
 
 ## Rolling this out to teammates
 - Keep this file in a shared location (repo `/docs` folder or wiki) so it doesn't drift into separate copies.

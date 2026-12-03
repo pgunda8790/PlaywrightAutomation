@@ -63,7 +63,7 @@ C4Context
 C4Container
     title Container Diagram – BU Test Automation
 
-    Container(specs, "Test Specs", "TypeScript / Playwright", "orientationSmoke (11 tests); summitEvents/Regression + Smoke + New Regression (scenario specs); Case Management Regression + Smoke (data-driven case specs); license validation (backend)")
+    Container(specs, "Test Specs", "TypeScript / Playwright", "orientationSmoke (11 tests); summitEvents/Smoke + New Regression (scenario specs); Case Management Regression + Smoke (data-driven case specs); license validation (backend)")
     Container(pom, "Page Object Model", "TypeScript classes", "Selectors for Login, Orientation admin/group/registration/attendee pages, Summit event/registration pages, Case Management New Case page")
     Container(helpers, "Domain Helpers", "TypeScript modules", "OrientationHelpers/, summitHelpers/, CaseManagementHelpers/, LicenseManagementHelpers/ — high-level workflow functions and SOQL/rule validation per feature area")
     Container(utils, "Utility Layer", "TypeScript modules", "auth, sfJwtAuth, BuLogin, apiHelper, excelReader, dataExtracter, flowStateManager, Screenshothooks")
@@ -96,7 +96,7 @@ C4Container
 C4Component
     title Component Diagram – Utility Layer (utils/)
 
-    Component(auth, "auth.ts", "TypeScript", "loginSF(page): opens Salesforce via frontdoor.jsp using a JWT Bearer Flow access token (the primary auth approach); falls back to solving a TOTP step-up only if SF challenges the session with a 'Verify Your Identity' screen")
+    Component(auth, "auth.ts", "TypeScript", "loginSF(page): opens Salesforce via frontdoor.jsp using a JWT Bearer Flow access token — the only auth approach in the maintained suite, no step-up/MFA handling")
     Component(sfJwt, "sfJwtAuth.ts", "TypeScript", "getSFAccessToken(): signs RS256 JWT with server.key, POSTs to SF OAuth token endpoint")
     Component(buLogin, "BuLogin.ts", "TypeScript", "userLoginByPassMFA(page, username): BU portal login with MFA bypass via BUPasscode env var")
     Component(api, "apiHelper.ts", "TypeScript", "getAccessToken(): extracts 'sid' cookie; runSOQL/createRecord/updateRecord/deleteRecord/describeObject: SOQL + DML against /services/data/v59.0")
@@ -156,9 +156,8 @@ C4Component
     title Component Diagram – Test Suite (tests/)
 
     Component(orientationSpecs, "orientationSmoke/", "Playwright / serial", "3 files, 11 tests: admin registration (4), event group creation (1), student registration + cancellation (6)")
-    Component(summitRegression, "summitEvents/Regression/", "Playwright / serial per file", "56 specs — 12 numbered summit_N scenario files (event-creation-first pattern: free/paid/donation/guest/card/declined-payment/duplicate) plus ~44 individual UEP-SUMMIT-NN/UEP-1556 Jira-tagged specs")
     Component(summitSmoke, "summitEvents/Smoke/", "Playwright", "1 spec (summit_Smoke.spec.ts) — a lean sanity-check subset of the core registration flows")
-    Component(summitNewRegression, "summitEvents/'New Regression'/", "Playwright / serial per file", "16 newer, consolidated specs grouped by shared flow (e.g. CANC-001-to-003_Cancellation, PAY-001-to-014_Payment) covering 100+ individual test cases")
+    Component(summitNewRegression, "summitEvents/'New Regression'/", "Playwright / serial per file", "20 consolidated specs grouped by shared flow (e.g. CANC-001-to-003_Cancellation, PAY-001-to-014_Payment) — the sole and complete Summit regression suite; see docs/Summit/Summit Automation Coverage.docx for full scenario-by-scenario coverage")
     Component(caseMgmtRegression, "Case Management/Regression/", "Playwright", "7 specs — data-driven case creation for Admissions/Financial Aid/Student Services (from caseManagement_test_data.xlsx), plus Change Owner, Change Priority, Sub-Status validation, and invalid Type/Reason negative tests")
     Component(caseMgmtSmoke, "Case Management/Smoke/", "Playwright", "1 spec (CaseCreationSmoke.spec.ts)")
     Component(caseMgmtReport, "CaseManagementResultsReport.spec.ts", "Playwright", "Regenerates + attaches the combined results workbook on demand, without running any case-creation tests")
@@ -170,7 +169,6 @@ C4Component
     Component(licenseHelpersC, "LicenseManagementHelpers/", "TypeScript", "see C3c")
 
     Rel(orientationSpecs, orientationHelpers, "Delegates to")
-    Rel(summitRegression, summitHelpersC, "Delegates to")
     Rel(summitSmoke, summitHelpersC, "Delegates to")
     Rel(summitNewRegression, summitHelpersC, "Delegates to")
     Rel(caseMgmtRegression, caseMgmtHelpersC, "Delegates to")
@@ -179,7 +177,7 @@ C4Component
     Rel(licenseSpecs, licenseHelpersC, "Delegates to")
 ```
 
-> Each Summit scenario file follows the same pattern: an "Event needs to be created" test first (idempotent — SOQL-checks for an existing event before creating one), then one or more registration/validation tests that depend on it. A per-scenario `flowState/summit*FlowState.json` guard skips the later tests if the event-creation test failed. Case Management's case-creation specs are independent of each other (each creates its own Case record, no shared ordering dependency), which is what lets the dashboard and `test:casemgmt:parallel` run them concurrently.
+> Each Summit scenario file in New Regression follows the same pattern: an "Event needs to be created"/"ready" test first, backed by `ensureSummitEventReady()` (idempotent — SOQL-checks for an existing event before creating one, and self-heals its Draft/Active status), then one or more registration/validation tests that depend on it. Unlike `summitEvents/Smoke` (which does use a `flowState/summitSmokeFlowState.json` pass/fail guard), New Regression relies on that setup call being self-healing rather than on an explicit skip-on-upstream-failure guard — a failed setup test typically still leaves downstream tests able to re-resolve the event themselves. Case Management's case-creation specs are independent of each other (each creates its own Case record, no shared ordering dependency), which is what lets the dashboard and `test:casemgmt:parallel` run them concurrently.
 
 #### C3e – Test Runner Dashboard
 
@@ -205,7 +203,6 @@ C4Component
 | HTTP Client | axios | SOQL REST API queries |
 | Test Data | xlsx (read) + exceljs (write) | Excel-driven scenario data and colored result reports |
 | Env Management | dotenv | Load `.env` for credentials and URLs |
-| TOTP | otplib | Not a separate login approach — a fallback inside `auth.ts` that solves SF's occasional "Verify Your Identity" step-up challenge after the JWT login, plus MFA codes for the WebAuthn/passkey scratch tool |
 | Word Reports | docx + image-size | Per-test, screenshotted step-by-step Word report attached to Allure |
 | Reporting | allure-playwright + Playwright HTML | Rich reports with screenshots, videos, and traces |
 | Dashboard | Express + cross-spawn + Server-Sent Events | Local web UI to pick env/project/specs and run Playwright with live log streaming (`npm run dashboard`) |
@@ -246,7 +243,7 @@ BU Test Automation/
 │       ├── summitEventPage.ts              # Salesforce Summit Event admin object
 │       └── summitRegistrationPage.ts       # Alumni portal registration + Stripe payment iFrame
 ├── utils/
-│   ├── auth.ts                             # SF login via JWT Bearer Flow (frontdoor.jsp); falls back to solving a TOTP step-up if SF challenges the session
+│   ├── auth.ts                             # SF login via JWT Bearer Flow (frontdoor.jsp) — the only auth approach, no step-up handling
 │   ├── sfJwtAuth.ts                        # JWT RS256 token generation
 │   ├── BuLogin.ts                          # BU portal login with MFA bypass
 │   ├── apiHelper.ts                        # SOQL REST API client (sid cookie)
@@ -278,9 +275,8 @@ BU Test Automation/
 │   │   ├── orientationEvent.spec.ts         # 1 event group creation test
 │   │   └── orientationRegistration.spec.ts  # 6 student registration tests
 │   ├── summitEvents/
-│   │   ├── Regression/                      # 56 specs — summit_1..12 + UEP-SUMMIT-NN/UEP-1556 Jira-tagged specs
 │   │   ├── Smoke/                            # 1 spec (summit_Smoke.spec.ts)
-│   │   └── New Regression/                   # 16 newer, consolidated specs grouped by shared flow
+│   │   └── New Regression/                   # 20 consolidated specs grouped by shared flow — the sole, maintained Summit suite (the legacy Regression/ folder was removed 2026-11-27)
 │   ├── Case Management/
 │   │   ├── Regression/                       # 7 specs — see C3d
 │   │   └── Smoke/                            # 1 spec (CaseCreationSmoke.spec.ts)
@@ -358,8 +354,6 @@ BUPasscode=<mfa-bypass-passcode>
 TEST_ENV=sptest
 ```
 
-> **Fallback only:** if Salesforce ever shows a "Verify Your Identity" step-up challenge after the JWT login for a given env, `auth.ts` needs `SF_<ENV>_TOTP_SECRET` (a base32 TOTP seed) in `.env` to solve it — otherwise login fails with an explicit error naming the missing variable. This isn't part of the core JWT Bearer Flow and most envs don't need it; add it only for an env that actually challenges the session.
-
 Environment URLs are resolved from [config/environments.json](config/environments.json):
 
 | Environment | Salesforce Org | BU Portal | Summit Event URL |
@@ -389,7 +383,6 @@ npm run test:all
 
 # Run one suite
 npx playwright test tests/orientationSmoke
-npx playwright test tests/summitEvents/Regression
 npx playwright test tests/summitEvents/Smoke
 npx playwright test "tests/summitEvents/New Regression"
 npx playwright test "tests/Case Management/Regression"
@@ -473,7 +466,6 @@ A few files at the repo root, in `scripts/adhoc/`, and in `tests/` are developme
 
 | File | Purpose |
 |---|---|
-| `scripts/adhoc/_totpLoginCheck.spec.ts` | Fully automated interactive login (username → password → TOTP → forced passkey creation) via a virtual WebAuthn authenticator, for exercising the passkey flow without real hardware |
 | `scripts/adhoc/_recordSalesforceSession.spec.ts` | Opens Salesforce already authenticated via JWT, then `page.pause()`s so manual steps can be recorded in the Inspector |
 | `scripts/adhoc/_checkDuplicateRegistrations.spec.ts` | One-off dump of the Summit Events Registrations related-list table structure |
 | `scripts/adhoc/_checkEcaConfig.spec.ts` | One-off inspection of ECA configuration |
@@ -484,7 +476,6 @@ A few files at the repo root, in `scripts/adhoc/`, and in `tests/` are developme
 | `scripts/adhoc/_findUntrackedAutomationCases.spec.ts` | One-off query for automation-created Cases missing from tracking |
 | `scripts/adhoc/_fixAllFeaturesExternalLink.spec.ts` | One-off fix for the All Features Register button's external link config |
 | `scripts/adhoc/_inspectAllFeaturesRegisterConfig.spec.ts` | One-off inspection of the All Features Register button config |
-| `scripts/adhoc/_jwtLoginCheck.spec.ts` | One-off check that JWT-based SF login still works |
 | `scripts/adhoc/_reproRegisterRedirect.spec.ts` | One-off repro of a Register-button redirect issue |
 | `tests/create-event.spec.ts` | Raw Playwright Codegen recording, kept as-is (not a maintained test) |
 | `tests/EDF Migratioon/edfMigration.spec.ts` | Reference SOQL queries for the Contact → Person Account migration audit — not an executable test |
@@ -506,7 +497,7 @@ It currently runs only the `orientationSmoke` suite, in parallel across all 4 sa
 1. Checkout code
 2. Install npm dependencies
 3. Install Playwright + system dependencies
-4. Create `.env` from GitHub Secrets (including the per-env TOTP fallback secret)
+4. Create `.env` from GitHub Secrets
 5. Write `server.key` from `SF_PRIVATE_KEY` secret
 6. Run `npx playwright test orientationSmoke --project=chromium` (continue-on-error)
 7. Fetch prior Allure history for that env from `gh-pages`
@@ -527,7 +518,6 @@ Configure in **GitHub → Settings → Secrets → Actions**:
 | `SF_UEPTEST_USERNAME` / `SF_UEP_CLIENT_ID` | ueptest sandbox service account + Connected App consumer key |
 | `SF_SPDEVINT_USERNAME` / `SF_SPDEVINT_CLIENT_ID` | spdevint sandbox service account + Connected App consumer key |
 | `SF_UEPDEVINT_USERNAME` / `SF_UEPDEVINT_CLIENT_ID` | uepdevint sandbox service account + Connected App consumer key |
-| `SF_SPTEST_TOTP_SECRET` / `SF_UEPTEST_TOTP_SECRET` / `SF_UEPDEVINT_TOTP_SECRET` | Fallback only — base32 TOTP seed per sandbox, used solely if Salesforce challenges that sandbox's JWT-established session with a step-up identity-verification prompt |
 | `BUTESTPASSWORD` | BU Portal test user password |
 | `BUPASSCODE` | BU Portal MFA bypass passcode |
 | `SF_PRIVATE_KEY` | Full contents of `server.key` (RSA private key for JWT) |

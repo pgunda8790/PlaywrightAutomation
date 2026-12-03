@@ -1,13 +1,35 @@
 [
   {
-    "file": "pages/liscensevalidation.ts",
-    "line": 13,
-    "property": "moreTabs",
+    "file": "pages/caseManagement/newCasePage.ts",
+    "line": 33,
+    "property": "appLauncher",
     "base": "page",
-    "originalXPath": "//span[normalize-space()='More']",
-    "suggestedLocator": "page.getByText('More', { exact: true })",
+    "originalXPath": "//button[@title='App Launcher']",
+    "suggestedLocator": "page.getByTitle('App Launcher', { exact: true })",
     "confidence": "High",
     "notes": []
+  },
+  {
+    "file": "pages/caseManagement/newCasePage.ts",
+    "line": 34,
+    "property": "appSearch",
+    "base": "page",
+    "originalXPath": "//input[contains(@placeholder,'Search apps and items')]",
+    "suggestedLocator": "page.getByPlaceholder('Search apps and items')",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/caseManagement/newCasePage.ts",
+    "line": 35,
+    "property": "serviceConsoleAppLink",
+    "base": "page",
+    "originalXPath": "//a[@data-label='Service Console']",
+    "suggestedLocator": "page.locator('a[data-label=\"Service Console\"]')",
+    "confidence": "Medium",
+    "notes": [
+      "attribute selector on @data-label; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
+    ]
   },
   {
     "file": "pages/loginPage.ts",
@@ -261,8 +283,8 @@
     "line": 40,
     "property": "sessionToAdd",
     "base": "page",
-    "originalXPath": "//span[normalize-space()='${registerData.addedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'checkbox-checked')) and not(contains(@class,'checkbox-disabled'))]",
-    "suggestedLocator": "page.getByText(`${registerData.addedSession}`, { exact: true }).locator(`xpath=ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'checkbox-checked')) and not(contains(@class,'checkbox-disabled'))]`)",
+    "originalXPath": "//span[normalize-space()='${registerData.addedSession}']/ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'checkbox-checked'))]//input[not(@aria-disabled='true')]",
+    "suggestedLocator": "page.getByText(`${registerData.addedSession}`, { exact: true }).locator(`xpath=ancestor::div[@class='product-item__eventDetails']//mat-checkbox[not(contains(@class,'checkbox-checked'))]//input[not(@aria-disabled='true')]`)",
     "confidence": "Medium",
     "notes": [
       "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
@@ -1406,7 +1428,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 27,
+    "line": 36,
     "property": "newElement",
     "base": "page",
     "originalXPath": "(//a[@role='button']//div[normalize-space()='New'])[1]",
@@ -1418,7 +1440,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 28,
+    "line": 37,
     "property": "appLauncher",
     "base": "page",
     "originalXPath": "//span[normalize-space(text())='App Launcher']",
@@ -1428,7 +1450,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 29,
+    "line": 38,
     "property": "appSearch",
     "base": "page",
     "originalXPath": "//input[contains(@placeholder,'Search apps and items')]",
@@ -1438,7 +1460,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 30,
+    "line": 39,
     "property": "summitEvents",
     "base": "page",
     "originalXPath": "//a[@data-label='Summit Events']",
@@ -1450,7 +1472,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 31,
+    "line": 40,
     "property": "summitEventsTab",
     "base": "page",
     "originalXPath": "//a[@title='Summit Events']/parent::one-app-nav-bar-item-root",
@@ -1462,7 +1484,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 32,
+    "line": 41,
     "property": "recentView",
     "base": "page",
     "originalXPath": "//button[@title='Select a List View: Summit Events']",
@@ -1472,7 +1494,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 33,
+    "line": 42,
     "property": "all",
     "base": "page",
     "originalXPath": "//span[@title='All']",
@@ -1482,7 +1504,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 34,
+    "line": 43,
     "property": "printableView",
     "base": "page",
     "originalXPath": "//div[@title='Printable View']",
@@ -1492,7 +1514,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 35,
+    "line": 53,
     "property": "summitEventRegistration",
     "base": "page",
     "originalXPath": "//slot[contains(text(),'Summit Events Registrations')]/ancestor::a",
@@ -1505,7 +1527,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 48,
+    "line": 72,
     "property": "editRegistrationStatus",
     "base": "page",
     "originalXPath": "//button[@title='Edit Status']",
@@ -1515,7 +1537,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 49,
+    "line": 73,
     "property": "registrationStatusField",
     "base": "page",
     "originalXPath": "//button[@aria-label='Status']",
@@ -1525,7 +1547,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 50,
+    "line": 74,
     "property": "cancelledStatusValue",
     "base": "page",
     "originalXPath": "//lightning-base-combobox-item[@data-value='Cancelled']",
@@ -1537,7 +1559,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 51,
+    "line": 75,
     "property": "saveEdit",
     "base": "page",
     "originalXPath": "//button[@name='SaveEdit']",
@@ -1549,7 +1571,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 52,
+    "line": 76,
     "property": "cancelRegistrationLink",
     "base": "page",
     "originalXPath": "//records-record-layout-item[@field-label='Experience Cancel Link']//a",
@@ -1562,7 +1584,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 53,
+    "line": 77,
     "property": "cancelRegistrationButton",
     "base": "page",
     "originalXPath": "//button[normalize-space()='Cancel My Registration']",
@@ -1572,7 +1594,7 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 54,
+    "line": 78,
     "property": "cancelConfirmationtext",
     "base": "page",
     "originalXPath": "//h1[normalize-space()='Registration Cancelled']",
@@ -1582,7 +1604,32 @@
   },
   {
     "file": "pages/summitEvents/summitEventPage.ts",
-    "line": 62,
+    "line": 85,
+    "property": "personAccountField",
+    "base": "page",
+    "originalXPath": "//records-record-layout-item[@field-label='Person Account']",
+    "suggestedLocator": "page.locator('records-record-layout-item[field-label=\"Person Account\"]')",
+    "confidence": "Medium",
+    "notes": [
+      "attribute selector on @field-label; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitEventPage.ts",
+    "line": 90,
+    "property": "eventLinkOnRegistration",
+    "base": "page",
+    "originalXPath": "//records-record-layout-item[@field-label='Event']//a",
+    "suggestedLocator": "page.locator('records-record-layout-item[field-label=\"Event\"]').locator(`xpath=//a`)",
+    "confidence": "Low",
+    "notes": [
+      "attribute selector on @field-label; a getByRole(...) with an accessible name would be more resilient if this element exposes one",
+      "no heuristic rule matched this predicate — manual review needed"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitEventPage.ts",
+    "line": 135,
     "property": "evrLink",
     "base": "this.page",
     "originalXPath": "//tr[@role='row'][.//td[normalize-space()='${fn}']][.//td[normalize-space()='${ln}']][.//td[normalize-space()='Registered']]//a[starts-with(normalize-space(),'EVR')]",
@@ -1594,7 +1641,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 81,
+    "line": 173,
     "property": "loginLink",
     "base": "page",
     "originalXPath": "//span[contains(normalize-space(),'Login')]",
@@ -1606,11 +1653,11 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 82,
+    "line": 180,
     "property": "eventCard",
     "base": "page",
-    "originalXPath": "//h3[normalize-space()='${registerData.eventDisplayName}']/ancestor::div[@class='summit-events-event-card']",
-    "suggestedLocator": "page.getByRole('heading', { name: `${registerData.eventDisplayName}`, exact: true }).locator(`xpath=ancestor::div[@class='summit-events-event-card']`)",
+    "originalXPath": "//h3[normalize-space()='${registerData.EventName}']/ancestor::div[@class='summit-events-event-card']",
+    "suggestedLocator": "page.getByRole('heading', { name: `${registerData.EventName}`, exact: true }).locator(`xpath=ancestor::div[@class='summit-events-event-card']`)",
     "confidence": "Medium",
     "notes": [
       "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
@@ -1618,7 +1665,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 83,
+    "line": 185,
     "property": "registerButton",
     "base": "this.eventCard",
     "originalXPath": "//a[contains(text(),'Register')]",
@@ -1630,7 +1677,57 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 84,
+    "line": 190,
+    "property": "moreInfoLink",
+    "base": "this.eventCard",
+    "originalXPath": "//a[@class='summit-events-register-btn']",
+    "suggestedLocator": "this.eventCard.locator('a[class=\"summit-events-register-btn\"]')",
+    "confidence": "Medium",
+    "notes": [
+      "attribute selector on @class; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 191,
+    "property": "detailPageRegisterButton",
+    "base": "page",
+    "originalXPath": "//a[normalize-space()='Register']",
+    "suggestedLocator": "page.getByRole('link', { name: 'Register', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 201,
+    "property": "detailLocationType",
+    "base": "page",
+    "originalXPath": "//dt[.//span[@class='slds-assistive-text' and normalize-space()='Location type']]/following-sibling::dd[1]",
+    "suggestedLocator": "page.locator(`xpath=//dt[.`).locator(`xpath=//span[@class='slds-assistive-text' and normalize-space()='Location type']]`).locator(`xpath=following-sibling::dd[1]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
+      "no heuristic rule matched this predicate — manual review needed",
+      "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 206,
+    "property": "detailLocationRow",
+    "base": "page",
+    "originalXPath": "//dt[.//span[@class='slds-assistive-text' and normalize-space()='Location']]/following-sibling::dd[1]",
+    "suggestedLocator": "page.locator(`xpath=//dt[.`).locator(`xpath=//span[@class='slds-assistive-text' and normalize-space()='Location']]`).locator(`xpath=following-sibling::dd[1]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
+      "no heuristic rule matched this predicate — manual review needed",
+      "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 210,
     "property": "eventMonth",
     "base": "this.eventCard",
     "originalXPath": "//span[@class='summit-events-date-month']",
@@ -1642,7 +1739,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 85,
+    "line": 211,
     "property": "eventDate",
     "base": "this.eventCard",
     "originalXPath": "//span[@class='summit-events-date-day']",
@@ -1654,7 +1751,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 86,
+    "line": 212,
     "property": "eventYear",
     "base": "this.eventCard",
     "originalXPath": "//span[@class='summit-events-date-year']",
@@ -1666,7 +1763,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 87,
+    "line": 213,
     "property": "description",
     "base": "this.eventCard",
     "originalXPath": "//p[@class='summit-events-event-description']",
@@ -1678,7 +1775,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 88,
+    "line": 223,
     "property": "firstName",
     "base": "page",
     "originalXPath": "//label[text()='First Name']/following-sibling::div//input",
@@ -1690,7 +1787,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 89,
+    "line": 224,
     "property": "lastName",
     "base": "page",
     "originalXPath": "//label[text()='Last Name']/following-sibling::div//input",
@@ -1702,7 +1799,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 90,
+    "line": 225,
     "property": "email",
     "base": "page",
     "originalXPath": "//label[text()='Email']/following-sibling::div//input",
@@ -1714,7 +1811,43 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 91,
+    "line": 237,
+    "property": "yourInformationStepActive",
+    "base": "page",
+    "originalXPath": "//span[@class='se-step-label' and text()='Your Information']/ancestor::li[contains(@class,'se-step_active')]",
+    "suggestedLocator": "page.locator(`xpath=//span[@class='se-step-label' and text()='Your Information']`).locator(`xpath=ancestor::li[contains(@class,'se-step_active')]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 243,
+    "property": "ticketsStepActive",
+    "base": "page",
+    "originalXPath": "//span[@class='se-step-label' and text()='Tickets']/ancestor::li[contains(@class,'se-step_active')]",
+    "suggestedLocator": "page.locator(`xpath=//span[@class='se-step-label' and text()='Tickets']`).locator(`xpath=ancestor::li[contains(@class,'se-step_active')]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 246,
+    "property": "completeRegistrationButton",
+    "base": "page",
+    "originalXPath": "//button[normalize-space()='Complete registration']",
+    "suggestedLocator": "page.getByRole('button', { name: 'Complete registration', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 247,
     "property": "dropdownButton",
     "base": "page",
     "originalXPath": "//label[text()='What is your preferred networking format?']/parent::span//following-sibling::div//button",
@@ -1726,7 +1859,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 92,
+    "line": 248,
     "property": "groupDiscussion",
     "base": "page",
     "originalXPath": "//span[normalize-space(text())='Group Discussions']",
@@ -1736,7 +1869,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 93,
+    "line": 249,
     "property": "nextButton",
     "base": "page",
     "originalXPath": "//button[text()='Next']",
@@ -1746,7 +1879,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 94,
+    "line": 250,
     "property": "backButton",
     "base": "page",
     "originalXPath": "//Button[normalize-space()='Back']",
@@ -1758,7 +1891,17 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 95,
+    "line": 257,
+    "property": "backToEditButton",
+    "base": "page",
+    "originalXPath": "//button[normalize-space()='← Back to edit']",
+    "suggestedLocator": "page.getByRole('button', { name: '← Back to edit', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 258,
     "property": "eventConfirmationMessage",
     "base": "page",
     "originalXPath": "//h1[text()='BU Event Confirmation']",
@@ -1768,7 +1911,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 96,
+    "line": 259,
     "property": "firstNameError",
     "base": "page",
     "originalXPath": "//div[span[text()='First Name'] and normalize-space(text())='Complete this field.']",
@@ -1780,7 +1923,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 97,
+    "line": 260,
     "property": "lastNameError",
     "base": "page",
     "originalXPath": "//div[span[text()='Last Name'] and normalize-space(text())='Complete this field.']",
@@ -1792,7 +1935,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 98,
+    "line": 261,
     "property": "emailError",
     "base": "page",
     "originalXPath": "//div[span[text()='Email'] and normalize-space(text())='Complete this field.']",
@@ -1804,7 +1947,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 99,
+    "line": 262,
     "property": "registrationExsistsError",
     "base": "page",
     "originalXPath": "//p[contains(normalize-space(),\"It appears you've already registered for this event\")]",
@@ -1816,17 +1959,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 100,
-    "property": "paymentDeclinedError",
-    "base": "page",
-    "originalXPath": "//*[normalize-space(text())='Your card has been declined.']",
-    "suggestedLocator": "page.getByText('Your card has been declined.', { exact: true })",
-    "confidence": "High",
-    "notes": []
-  },
-  {
-    "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 101,
+    "line": 263,
     "property": "cardExpiredBannerError",
     "base": "page",
     "originalXPath": "//*[@role='alert']//p[contains(normalize-space(),'expiration') and contains(normalize-space(),'past')]",
@@ -1839,7 +1972,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 102,
+    "line": 264,
     "property": "previousMonthButton",
     "base": "page",
     "originalXPath": "//button[@aria-label='Previous month']",
@@ -1849,7 +1982,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 103,
+    "line": 265,
     "property": "nextMonthButton",
     "base": "page",
     "originalXPath": "//button[@aria-label='Next month']",
@@ -1859,7 +1992,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 104,
+    "line": 266,
     "property": "monthYearHeading",
     "base": "page",
     "originalXPath": "//h2[@class='se-month-title']",
@@ -1871,7 +2004,32 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 107,
+    "line": 267,
+    "property": "activeStepLabel",
+    "base": "page",
+    "originalXPath": "//li[contains(@class,'se-step_active')]//span[@class='se-step-label']",
+    "suggestedLocator": "page.locator('li[class*=\"se-step_active\"]').locator('span[class=\"se-step-label\"]')",
+    "confidence": "Medium",
+    "notes": [
+      "attribute selector on @class; a getByRole(...) with an accessible name would be more resilient if this element exposes one",
+      "attribute selector on @class; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 268,
+    "property": "stepLabels",
+    "base": "page",
+    "originalXPath": "//span[@class='se-step-label']",
+    "suggestedLocator": "page.locator('span[class=\"se-step-label\"]')",
+    "confidence": "Medium",
+    "notes": [
+      "attribute selector on @class; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 271,
     "property": "alumniFilterPill",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Alumni']",
@@ -1881,7 +2039,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 108,
+    "line": 272,
     "property": "applyFilterButton",
     "base": "page",
     "originalXPath": "//button[normalize-space()='Apply']",
@@ -1891,7 +2049,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 109,
+    "line": 273,
     "property": "clearFilterButton",
     "base": "page",
     "originalXPath": "//button[normalize-space()='Clear']",
@@ -1901,7 +2059,17 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 116,
+    "line": 274,
+    "property": "keywordFilterInput",
+    "base": "page",
+    "originalXPath": "//input[@aria-label='Filter by keyword']",
+    "suggestedLocator": "page.getByLabel('Filter by keyword', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 293,
     "property": "categoryFilterButton",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Category']",
@@ -1911,33 +2079,54 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 117,
-    "property": "allAlumniCategoryOption",
+    "line": 298,
+    "property": "categoryFilterButtonElement",
     "base": "page",
-    "originalXPath": "//span[normalize-space()='All-Alumni']",
-    "suggestedLocator": "page.getByText('All-Alumni', { exact: true })",
+    "originalXPath": "//button[@title='Category']",
+    "suggestedLocator": "page.getByTitle('Category', { exact: true })",
     "confidence": "High",
     "notes": []
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 121,
+    "line": 304,
+    "property": "regionFilterButtonElement",
+    "base": "page",
+    "originalXPath": "//button[@title='Region']",
+    "suggestedLocator": "page.getByTitle('Region', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 305,
+    "property": "schoolCollegeFilterButtonElement",
+    "base": "page",
+    "originalXPath": "//button[@title='School / College / Unit']",
+    "suggestedLocator": "page.getByTitle('School / College / Unit', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 314,
     "property": "appointmentStep",
     "base": "page",
-    "originalXPath": "//span[text()='Appointments']/ancestor::li[@class='se-step se-step_active']",
-    "suggestedLocator": "page.getByText('Appointments', { exact: true }).locator(`xpath=ancestor::li[@class='se-step se-step_active']`)",
-    "confidence": "Medium",
+    "originalXPath": "//span[text()='Appointments' or text()='Sessions']/ancestor::li[@class='se-step se-step_active']",
+    "suggestedLocator": "page.locator(`xpath=//span[text()='Appointments' or text()='Sessions']`).locator(`xpath=ancestor::li[@class='se-step se-step_active']`)",
+    "confidence": "Low",
     "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
       "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
     ]
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 122,
+    "line": 315,
     "property": "appointmentStepNonActive",
     "base": "page",
-    "originalXPath": "//span[@class='se-step-label' and text()='Appointments']",
-    "suggestedLocator": "page.locator(`xpath=//span[@class='se-step-label' and text()='Appointments']`)",
+    "originalXPath": "//span[@class='se-step-label' and (text()='Appointments' or text()='Sessions')]",
+    "suggestedLocator": "page.locator(`xpath=//span[@class='se-step-label' and (text()='Appointments' or text()='Sessions')]`)",
     "confidence": "Low",
     "notes": [
       "no heuristic rule matched this predicate — manual review needed"
@@ -1945,7 +2134,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 125,
+    "line": 318,
     "property": "guestStep",
     "base": "page",
     "originalXPath": "//span[text()='Guests']/ancestor::li[@class='se-step se-step_active']",
@@ -1957,7 +2146,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 126,
+    "line": 319,
     "property": "noOfGuests",
     "base": "page",
     "originalXPath": "//button[@aria-label='Number of Guests']",
@@ -1967,7 +2156,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 127,
+    "line": 320,
     "property": "totalGuests",
     "base": "page",
     "originalXPath": "//*[normalize-space(text())='Number of Guests']/ancestor::lightning-combobox//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']",
@@ -1979,7 +2168,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 131,
+    "line": 324,
     "property": "addGuestButton",
     "base": "page",
     "originalXPath": "//button[contains(text(),'Add Guest')]",
@@ -1991,7 +2180,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 132,
+    "line": 325,
     "property": "fieldValidationError",
     "base": "page",
     "originalXPath": "(//div[normalize-space(text())='Complete this field.'])[1]",
@@ -2001,7 +2190,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 136,
+    "line": 329,
     "property": "eventCost",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Event Cost']",
@@ -2011,7 +2200,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 137,
+    "line": 330,
     "property": "additionalFee",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Additional Fee']",
@@ -2021,7 +2210,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 138,
+    "line": 331,
     "property": "eventCostValue",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Event Cost']/following-sibling::span[@class='se-fee-amount']",
@@ -2033,7 +2222,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 139,
+    "line": 332,
     "property": "additionalFeeCost",
     "base": "page",
     "originalXPath": "//span[normalize-space()='Additional Fee']/following-sibling::span[@class='se-fee-amount']",
@@ -2045,29 +2234,17 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 140,
+    "line": 341,
     "property": "donationCommunity",
     "base": "page",
-    "originalXPath": "//p[contains(normalize-space(),'Donation for Community')]",
-    "suggestedLocator": "page.getByText('Donation for Community')",
-    "confidence": "Medium",
-    "notes": [
-      "substring match, verify no other element also matches"
-    ]
-  },
-  {
-    "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 143,
-    "property": "childSupportAllocation",
-    "base": "page",
-    "originalXPath": "//span[@title='Child Support']",
-    "suggestedLocator": "page.getByTitle('Child Support', { exact: true })",
+    "originalXPath": "//button[normalize-space()='No thank you']",
+    "suggestedLocator": "page.getByRole('button', { name: 'No thank you', exact: true })",
     "confidence": "High",
     "notes": []
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 144,
+    "line": 358,
     "property": "donationAmount",
     "base": "page",
     "originalXPath": "//button[contains(@class,'se-btn se-donation-amt')and text()='$${registerData.donationFeeToAdd}']",
@@ -2079,7 +2256,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 145,
+    "line": 359,
     "property": "otherDonation",
     "base": "page",
     "originalXPath": "//button[normalize-space(text())='Other']",
@@ -2089,7 +2266,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 146,
+    "line": 360,
     "property": "customDonationInput",
     "base": "page",
     "originalXPath": "//label[normalize-space()='Donation Amount']/following-sibling::div/input",
@@ -2101,19 +2278,33 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 149,
-    "property": "paymentStep",
+    "line": 365,
+    "property": "donationStepActive",
     "base": "page",
-    "originalXPath": "//span[text()='Payment']/ancestor::li[@class='se-step se-step_active']",
-    "suggestedLocator": "page.getByText('Payment', { exact: true }).locator(`xpath=ancestor::li[@class='se-step se-step_active']`)",
-    "confidence": "Medium",
+    "originalXPath": "//span[@class='se-step-label' and text()='Donation']/ancestor::li[contains(@class,'se-step_active')]",
+    "suggestedLocator": "page.locator(`xpath=//span[@class='se-step-label' and text()='Donation']`).locator(`xpath=ancestor::li[contains(@class,'se-step_active')]`)",
+    "confidence": "Low",
     "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
       "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
     ]
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 150,
+    "line": 375,
+    "property": "paymentStep",
+    "base": "page",
+    "originalXPath": "//span[text()='Payment' or text()='Billing']/ancestor::li[contains(@class,'se-step_active')]",
+    "suggestedLocator": "page.locator(`xpath=//span[text()='Payment' or text()='Billing']`).locator(`xpath=ancestor::li[contains(@class,'se-step_active')]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 376,
     "property": "paymentDue",
     "base": "page",
     "originalXPath": "//h2[normalize-space()='Payment Due']",
@@ -2123,31 +2314,33 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 151,
+    "line": 391,
     "property": "paymentEventFee",
     "base": "page",
-    "originalXPath": "//span[text()='Event Fee']/following-sibling::span",
-    "suggestedLocator": "page.getByText('Event Fee', { exact: true }).locator(`xpath=following-sibling::span`)",
-    "confidence": "Medium",
+    "originalXPath": "//span[starts-with(normalize-space(text()),'Event Fee')]/following-sibling::span",
+    "suggestedLocator": "page.locator(`xpath=//span[starts-with(normalize-space(text()),'Event Fee')]`).locator(`xpath=following-sibling::span`)",
+    "confidence": "Low",
     "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
       "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
     ]
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 152,
+    "line": 392,
     "property": "paymentAdditionalEventFee",
     "base": "page",
-    "originalXPath": "//span[text()='Additional Event Fee']/following-sibling::span",
-    "suggestedLocator": "page.getByText('Additional Event Fee', { exact: true }).locator(`xpath=following-sibling::span`)",
-    "confidence": "Medium",
+    "originalXPath": "//span[starts-with(normalize-space(text()),'Additional Event Fee')]/following-sibling::span",
+    "suggestedLocator": "page.locator(`xpath=//span[starts-with(normalize-space(text()),'Additional Event Fee')]`).locator(`xpath=following-sibling::span`)",
+    "confidence": "Low",
     "notes": [
+      "no heuristic rule matched this predicate — manual review needed",
       "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
     ]
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 153,
+    "line": 393,
     "property": "paymentoptionalDonation",
     "base": "page",
     "originalXPath": "//span[text()='Optional Donation']/following-sibling::span",
@@ -2159,7 +2352,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 154,
+    "line": 394,
     "property": "paymenttotal",
     "base": "page",
     "originalXPath": "//span[contains(text(),'Total')]/following-sibling::span",
@@ -2172,7 +2365,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 155,
+    "line": 395,
     "property": "cardNumber",
     "base": "frame",
     "originalXPath": "//input[@id='payment-numberInput']",
@@ -2182,7 +2375,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 156,
+    "line": 396,
     "property": "expiryDate",
     "base": "frame",
     "originalXPath": "//input[@id='payment-expiryInput']",
@@ -2192,7 +2385,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 157,
+    "line": 397,
     "property": "cvc",
     "base": "frame",
     "originalXPath": "//input[@id='payment-cvcInput']",
@@ -2202,19 +2395,39 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 158,
+    "line": 398,
+    "property": "billingCountry",
+    "base": "frame",
+    "originalXPath": "//select[@id='payment-countryInput']",
+    "suggestedLocator": "frame.locator('select#payment-countryInput')",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 399,
+    "property": "postalCode",
+    "base": "frame",
+    "originalXPath": "//input[@id='payment-postalCodeInput']",
+    "suggestedLocator": "frame.locator('input#payment-postalCodeInput')",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 406,
     "property": "payButton",
     "base": "page",
-    "originalXPath": "//button[contains(normalize-space(),'Pay $')]",
-    "suggestedLocator": "page.getByRole('button', { name: 'Pay $' })",
+    "originalXPath": "//button[starts-with(normalize-space(),'Pay ')]",
+    "suggestedLocator": "page.getByText(new RegExp('^' + \"Pay \"))",
     "confidence": "Medium",
     "notes": [
-      "substring match, verify no other element also matches"
+      "starts-with() converted to a ^-anchored regex; re-check against the real accessible name/text"
     ]
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 159,
+    "line": 413,
     "property": "cardNumberError",
     "base": "frame",
     "originalXPath": "//label[contains(text(),'Card number')]/parent::div//p[@id='Field-numberError']",
@@ -2227,7 +2440,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 160,
+    "line": 414,
     "property": "expiryDateError",
     "base": "frame",
     "originalXPath": "//label[contains(text(),'Expiration')]/parent::div//p[@id='Field-expiryError']",
@@ -2240,7 +2453,7 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 161,
+    "line": 415,
     "property": "cvcError",
     "base": "frame",
     "originalXPath": "//label[contains(text(),'Security code')]/parent::div//p[@id='Field-cvcError']",
@@ -2253,15 +2466,62 @@
   },
   {
     "file": "pages/summitEvents/summitRegistrationPage.ts",
-    "line": 162,
+    "line": 424,
     "property": "paymentDeclinedError",
     "base": "page",
-    "originalXPath": "//p[contains(normalize-space(),'Your card has been declined.')]",
-    "suggestedLocator": "page.getByText('Your card has been declined.')",
+    "originalXPath": "//*[@role='alert']//p[contains(translate(normalize-space(),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'declin')]",
+    "suggestedLocator": "page.getByRole('alert').locator(`xpath=//p[contains(translate(normalize-space(),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'declin')]`)",
+    "confidence": "Low",
+    "notes": [
+      "no accessible name in original xpath, add { name: ... } if this role appears more than once",
+      "no heuristic rule matched this predicate — manual review needed"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 463,
+    "property": null,
+    "base": "this.page",
+    "originalXPath": "//button[@data-field='Region__c' and @data-value='${value}']",
+    "suggestedLocator": "this.page.locator(`xpath=//button[@data-field='Region__c' and @data-value='${value}']`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 494,
+    "property": null,
+    "base": "this.page",
+    "originalXPath": "//p[@class='se-appt-title' and contains(normalize-space(),'${title}')]",
+    "suggestedLocator": "this.page.locator(`xpath=//p[@class='se-appt-title' and contains(normalize-space(),'${title}')]`)",
+    "confidence": "Low",
+    "notes": [
+      "no heuristic rule matched this predicate — manual review needed"
+    ]
+  },
+  {
+    "file": "pages/summitEvents/summitRegistrationPage.ts",
+    "line": 516,
+    "property": null,
+    "base": "this.page",
+    "originalXPath": "//h3[normalize-space()='${eventName}']/ancestor::div[@class='summit-events-event-card']",
+    "suggestedLocator": "this.page.getByRole('heading', { name: `${eventName}`, exact: true }).locator(`xpath=ancestor::div[@class='summit-events-event-card']`)",
     "confidence": "Medium",
     "notes": [
-      "substring match, verify no other element also matches"
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
     ]
+  },
+  {
+    "file": "utils/auth.ts",
+    "line": 28,
+    "property": "appLauncher",
+    "base": "page",
+    "originalXPath": "//button[@title='App Launcher']",
+    "suggestedLocator": "page.getByTitle('App Launcher', { exact: true })",
+    "confidence": "High",
+    "notes": []
   },
   {
     "file": "utils/OrientationHelpers/eventGroupHelper.ts",
@@ -2302,7 +2562,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 359,
+    "line": 605,
     "property": null,
     "base": "page",
     "originalXPath": "//h4[text()='Guest 1']",
@@ -2312,11 +2572,11 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 362,
+    "line": 612,
     "property": null,
     "base": "page",
-    "originalXPath": "//lightning-base-combobox-item[@data-value='${registerData.GuestCount}']",
-    "suggestedLocator": "page.locator(`lightning-base-combobox-item[data-value=\"${registerData.GuestCount}\"]`)",
+    "originalXPath": "//lightning-base-combobox-item[@data-value='${guestCount}']",
+    "suggestedLocator": "page.locator(`lightning-base-combobox-item[data-value=\"${guestCount}\"]`)",
     "confidence": "Medium",
     "notes": [
       "attribute selector on @data-value; a getByRole(...) with an accessible name would be more resilient if this element exposes one"
@@ -2324,7 +2584,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 382,
+    "line": 637,
     "property": "guestCard",
     "base": "page",
     "originalXPath": "//h4[text()='Guest ${guestNumber}']/ancestor::div[@class='se-guest-card']",
@@ -2336,7 +2596,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 385,
+    "line": 640,
     "property": null,
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='First Name']/following-sibling::div//input",
@@ -2348,7 +2608,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 390,
+    "line": 645,
     "property": null,
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='Last Name']/following-sibling::div//input",
@@ -2360,7 +2620,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 398,
+    "line": 653,
     "property": "guestPhoneInput",
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='Guest Phone']/following-sibling::div//input",
@@ -2372,7 +2632,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 422,
+    "line": 677,
     "property": "relationshipButton",
     "base": "guestCard",
     "originalXPath": "//button[@aria-label='Relationship to registrant']",
@@ -2382,7 +2642,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 427,
+    "line": 682,
     "property": "relationshipOption",
     "base": "guestCard",
     "originalXPath": "//lightning-base-combobox-item[normalize-space()='${relationship}']",
@@ -2392,7 +2652,19 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 471,
+    "line": 705,
+    "property": "guestEmailInput",
+    "base": "guestCard",
+    "originalXPath": "//label[normalize-space(text())='Guest Email']/following-sibling::div//input",
+    "suggestedLocator": "guestCard.getByText('Guest Email', { exact: true }).locator(`xpath=following-sibling::div//input`)",
+    "confidence": "Medium",
+    "notes": [
+      "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "utils/summitHelpers/summitRegistrationHelper.ts",
+    "line": 743,
     "property": null,
     "base": "page",
     "originalXPath": "//button[contains(text(),'Add Guest')]",
@@ -2404,7 +2676,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 476,
+    "line": 748,
     "property": "guestCard",
     "base": "page",
     "originalXPath": "//*[normalize-space(text())='GUEST ${guestNumber}']/ancestor::div[@class='se-guest-card']",
@@ -2416,7 +2688,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 479,
+    "line": 751,
     "property": null,
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='First Name']/following-sibling::div//input",
@@ -2428,7 +2700,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 486,
+    "line": 758,
     "property": null,
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='Last Name']/following-sibling::div//input",
@@ -2440,7 +2712,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 493,
+    "line": 765,
     "property": null,
     "base": "guestCard",
     "originalXPath": "//label[normalize-space(text())='Guest Email']/following-sibling::div//input",
@@ -2452,7 +2724,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 511,
+    "line": 783,
     "property": "locator",
     "base": "page",
     "originalXPath": "//p[text()='${appointment}']/ancestor::div[contains(@class,'card-header')]",
@@ -2464,7 +2736,17 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 1438,
+    "line": 1824,
+    "property": "continueToReview",
+    "base": "page",
+    "originalXPath": "//button[normalize-space()='Continue to Review']",
+    "suggestedLocator": "page.getByRole('button', { name: 'Continue to Review', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "utils/summitHelpers/summitRegistrationHelper.ts",
+    "line": 1877,
     "property": "requiredLabels",
     "base": "page",
     "originalXPath": "//label[abbr[@title='required']]",
@@ -2476,7 +2758,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 1447,
+    "line": 1886,
     "property": "errorMsg",
     "base": "page",
     "originalXPath": "//div[span[text()='${fieldName}'] and normalize-space(text())='Complete this field.']",
@@ -2488,7 +2770,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 1456,
+    "line": 1895,
     "property": "requiredButtons",
     "base": "page",
     "originalXPath": "//button[@aria-required='true']",
@@ -2500,7 +2782,7 @@
   },
   {
     "file": "utils/summitHelpers/summitRegistrationHelper.ts",
-    "line": 1464,
+    "line": 1903,
     "property": "errorMsg",
     "base": "page",
     "originalXPath": "//button[@aria-label='${ariaLabel}']/ancestor::lightning-combobox//div[normalize-space(text())='Complete this field.']",
@@ -2511,72 +2793,8 @@
     ]
   },
   {
-    "file": "tests/summitEvents/Regression/summit_5_GuestEvent.spec.ts",
-    "line": 57,
-    "property": "guestCard",
-    "base": "page",
-    "originalXPath": "//h4[text()='Guest 1']/ancestor::div[@class='se-guest-card']",
-    "suggestedLocator": "page.getByRole('heading', { name: 'Guest 1', exact: true }).locator(`xpath=ancestor::div[@class='se-guest-card']`)",
-    "confidence": "Medium",
-    "notes": [
-      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
-    ]
-  },
-  {
-    "file": "tests/summitEvents/Regression/summit_5_GuestEvent.spec.ts",
-    "line": 58,
-    "property": "relationshipButton",
-    "base": "guestCard",
-    "originalXPath": "//button[@aria-label='Relationship to registrant']",
-    "suggestedLocator": "guestCard.getByLabel('Relationship to registrant', { exact: true })",
-    "confidence": "High",
-    "notes": []
-  },
-  {
-    "file": "tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts",
-    "line": 261,
-    "property": "guestCard",
-    "base": "page",
-    "originalXPath": "//h4[text()='Guest ${i}']/ancestor::div[@class='se-guest-card']",
-    "suggestedLocator": "page.getByRole('heading', { name: `Guest ${i}`, exact: true }).locator(`xpath=ancestor::div[@class='se-guest-card']`)",
-    "confidence": "Medium",
-    "notes": [
-      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
-    ]
-  },
-  {
-    "file": "tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts",
-    "line": 263,
-    "property": null,
-    "base": "guestCard",
-    "originalXPath": "//label[normalize-space(text())='First Name']",
-    "suggestedLocator": "guestCard.getByText('First Name', { exact: true })",
-    "confidence": "High",
-    "notes": []
-  },
-  {
-    "file": "tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts",
-    "line": 264,
-    "property": null,
-    "base": "guestCard",
-    "originalXPath": "//label[normalize-space(text())='Last Name']",
-    "suggestedLocator": "guestCard.getByText('Last Name', { exact: true })",
-    "confidence": "High",
-    "notes": []
-  },
-  {
-    "file": "tests/summitEvents/Regression/summit_6_AllFeatures.spec.ts",
-    "line": 266,
-    "property": "relationshipButton",
-    "base": "guestCard",
-    "originalXPath": "//button[@aria-label='Relationship to registrant']",
-    "suggestedLocator": "guestCard.getByLabel('Relationship to registrant', { exact: true })",
-    "confidence": "High",
-    "notes": []
-  },
-  {
-    "file": "tests/summitEvents/Regression/UEP-SUMMIT-39_Verify donation_step_custom_amount_updates_in_real-time.spec.ts",
-    "line": 47,
+    "file": "tests/summitEvents/New Regression/DON-001-to-012_Donation.spec.ts",
+    "line": 245,
     "property": null,
     "base": "page",
     "originalXPath": "//button[contains(@class,'se-btn se-donation-amt') and text()='$10']",
@@ -2587,27 +2805,141 @@
     ]
   },
   {
-    "file": "tests/summitEvents/Regression/UEP-SUMMIT-39_Verify donation_step_custom_amount_updates_in_real-time.spec.ts",
-    "line": 48,
-    "property": null,
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 125,
+    "property": "guestCard",
     "base": "page",
-    "originalXPath": "//button[contains(@class,'se-btn se-donation-amt') and text()='$20']",
-    "suggestedLocator": "page.locator(`xpath=//button[contains(@class,'se-btn se-donation-amt') and text()='$20']`)",
+    "originalXPath": "//h4[text()='Guest 1']/ancestor::div[@class='se-guest-card']",
+    "suggestedLocator": "page.getByRole('heading', { name: 'Guest 1', exact: true }).locator(`xpath=ancestor::div[@class='se-guest-card']`)",
+    "confidence": "Medium",
+    "notes": [
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 126,
+    "property": "relationshipButton",
+    "base": "guestCard",
+    "originalXPath": "//button[@aria-label='Relationship to registrant']",
+    "suggestedLocator": "guestCard.getByLabel('Relationship to registrant', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 206,
+    "property": "guestCard",
+    "base": "page",
+    "originalXPath": "//h4[text()='Guest ${i}']/ancestor::div[@class='se-guest-card']",
+    "suggestedLocator": "page.getByRole('heading', { name: `Guest ${i}`, exact: true }).locator(`xpath=ancestor::div[@class='se-guest-card']`)",
+    "confidence": "Medium",
+    "notes": [
+      "'ancestor' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 208,
+    "property": null,
+    "base": "guestCard",
+    "originalXPath": "//label[normalize-space(text())='First Name']",
+    "suggestedLocator": "guestCard.getByText('First Name', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 209,
+    "property": null,
+    "base": "guestCard",
+    "originalXPath": "//label[normalize-space(text())='Last Name']",
+    "suggestedLocator": "guestCard.getByText('Last Name', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/GUEST-001-to-005_GuestRegistration.spec.ts",
+    "line": 210,
+    "property": "relationshipButton",
+    "base": "guestCard",
+    "originalXPath": "//button[@aria-label='Relationship to registrant']",
+    "suggestedLocator": "guestCard.getByLabel('Relationship to registrant', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/PAY-001-to-014_Payment.spec.ts",
+    "line": 81,
+    "property": "submitButton",
+    "base": "page",
+    "originalXPath": "//button[normalize-space()='Continue to Review']",
+    "suggestedLocator": "page.getByRole('button', { name: 'Continue to Review', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/PAY-001-to-014_Payment.spec.ts",
+    "line": 373,
+    "property": "continueToReview",
+    "base": "page",
+    "originalXPath": "//button[normalize-space()='Continue to Review']",
+    "suggestedLocator": "page.getByRole('button', { name: 'Continue to Review', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/summitEvents/New Regression/QUES-001-to-005_EventQuestions.spec.ts",
+    "line": 57,
+    "property": "jobTitleInput",
+    "base": "page",
+    "originalXPath": "//label[text()='Job Title']/following-sibling::div//input",
+    "suggestedLocator": "page.getByText('Job Title', { exact: true }).locator(`xpath=following-sibling::div//input`)",
+    "confidence": "Medium",
+    "notes": [
+      "'following-sibling' axis has no direct Playwright/CSS equivalent — kept as a relative xpath fragment chained off the converted anchor"
+    ]
+  },
+  {
+    "file": "tests/summitEvents/New Regression/QUES-001-to-005_EventQuestions.spec.ts",
+    "line": 58,
+    "property": "jobTitleError",
+    "base": "page",
+    "originalXPath": "//div[span[text()='Job Title'] and normalize-space(text())='Complete this field.']",
+    "suggestedLocator": "page.locator(`xpath=//div[span[text()='Job Title'] and normalize-space(text())='Complete this field.']`)",
     "confidence": "Low",
     "notes": [
       "no heuristic rule matched this predicate — manual review needed"
     ]
   },
   {
-    "file": "tests/summitEvents/Regression/UEP-SUMMIT-39_Verify donation_step_custom_amount_updates_in_real-time.spec.ts",
-    "line": 49,
-    "property": null,
+    "file": "tests/summitEvents/New Regression/SYNC-001-to-005_SummitEncompassIntegration.spec.ts",
+    "line": 109,
+    "property": "registerLink",
     "base": "page",
-    "originalXPath": "//button[contains(@class,'se-btn se-donation-amt') and text()='$30']",
-    "suggestedLocator": "page.locator(`xpath=//button[contains(@class,'se-btn se-donation-amt') and text()='$30']`)",
-    "confidence": "Low",
-    "notes": [
-      "no heuristic rule matched this predicate — manual review needed"
-    ]
+    "originalXPath": "//a[normalize-space()='Register']",
+    "suggestedLocator": "page.getByRole('link', { name: 'Register', exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/ugrad/smoketest.spec.ts",
+    "line": 17,
+    "property": "searchBox",
+    "base": "page",
+    "originalXPath": "//input[@aria-label='Search this list...']",
+    "suggestedLocator": "page.getByLabel('Search this list...', { exact: true })",
+    "confidence": "High",
+    "notes": []
+  },
+  {
+    "file": "tests/ugrad/smoketest.spec.ts",
+    "line": 163,
+    "property": null,
+    "base": "contactsPage",
+    "originalXPath": "//input[@aria-label='Search this list...']",
+    "suggestedLocator": "contactsPage.getByLabel('Search this list...', { exact: true })",
+    "confidence": "High",
+    "notes": []
   }
 ]
