@@ -283,13 +283,14 @@ BU Test Automation/
 │   ├── CaseManagementResultsReport.spec.ts   # On-demand regeneration of the combined results workbook
 │   ├── Licensevalidation.spec.ts             # Backend (SOQL-only) license assignment check
 │   ├── create-event.spec.ts                  # Raw Playwright Codegen recording, kept as-is (not a maintained test)
-│   └── EDF Migratioon/edfMigration.spec.ts   # Reference SOQL queries for the Contact→Person Account migration (not an executable test)
+│   ├── EDF Migratioon/edfMigration.spec.ts   # Reference SOQL queries for the Contact→Person Account migration (not an executable test)
+│   └── ugrad/smoketest.spec.ts               # Manual-recording scratchpad for an Admissions "Recruitment Manager" flow — not a maintained test
 ├── scripts/
 │   ├── adhoc/                                # 13 ad-hoc SF diagnostic/fix/investigation scripts — see Dev & Scratch Tools
 │   ├── test-with-allure.js                  # Runs tests then opens the Allure report
 │   └── xpathLocatorAudit.js                 # Static audit suggesting Playwright-native locators for XPath calls
 ├── flowState/                               # Runtime: per-suite/per-scenario pass-fail state files
-├── docs/                                    # Functional coverage docs + xpath locator audit reports
+├── docs/                                    # Per-feature functional coverage docs (Summit/, Case Management/, Orientation/, license assignment/), Setup Guide, Demo docs, + xpath locator audit reports
 ├── playwright.config.ts                     # Playwright config (serial, Allure, dotenv)
 ├── tsconfig.json                            # TypeScript config
 └── package.json                             # Scripts and dependencies
@@ -471,14 +472,17 @@ A few files at the repo root, in `scripts/adhoc/`, and in `tests/` are developme
 | `scripts/adhoc/_checkEcaConfig.spec.ts` | One-off inspection of ECA configuration |
 | `scripts/adhoc/_checkSptestPersonAccountCounts.spec.ts` | One-off Person Account count check on sptest |
 | `scripts/adhoc/_deleteTrackedCases.spec.ts` | One-off cleanup of tracked Case records |
+| `scripts/adhoc/_describeContactChildren.spec.ts` | One-off dump of Contact's `childRelationships` metadata (describeObject) on apstage |
 | `scripts/adhoc/_diagnoseSharingVisibility.spec.ts` | One-off sharing/visibility diagnostic via the REST API |
 | `scripts/adhoc/_draftAllSummitEvents.spec.ts` | Safety-net script that parks every known Summit event back to Draft; also invoked directly by the dashboard after a run |
+| `scripts/adhoc/_exploreRecruitmentManager.spec.ts` | One-off Flow/RecordType/field metadata pull on apstage (Admissions) to document the real use case behind `tests/ugrad/smoketest.spec.ts` |
 | `scripts/adhoc/_findUntrackedAutomationCases.spec.ts` | One-off query for automation-created Cases missing from tracking |
 | `scripts/adhoc/_fixAllFeaturesExternalLink.spec.ts` | One-off fix for the All Features Register button's external link config |
 | `scripts/adhoc/_inspectAllFeaturesRegisterConfig.spec.ts` | One-off inspection of the All Features Register button config |
 | `scripts/adhoc/_reproRegisterRedirect.spec.ts` | One-off repro of a Register-button redirect issue |
 | `tests/create-event.spec.ts` | Raw Playwright Codegen recording, kept as-is (not a maintained test) |
 | `tests/EDF Migratioon/edfMigration.spec.ts` | Reference SOQL queries for the Contact → Person Account migration audit — not an executable test |
+| `tests/ugrad/smoketest.spec.ts` | Opens Salesforce via JWT then `page.pause()`s for manual recording against an apstage (Admissions) "Recruitment Manager" prospect flow — early groundwork, not yet a real feature area |
 | `scripts/xpathLocatorAudit.js` | `node scripts/xpathLocatorAudit.js` — static audit of XPath `.locator()` calls under `pages/`, `utils/`, `tests/`, suggesting Playwright-native replacements without touching source. Output: `docs/xpath-locator-audit-report.md` / `.json` |
 
 ---
