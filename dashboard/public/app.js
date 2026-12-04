@@ -51,7 +51,6 @@ function updateRunSelectedState() {
 function setRunButtonsDisabled(disabled) {
   const wasRunning = isRunning;
   isRunning = disabled;
-  document.querySelectorAll('button.run-action').forEach((b) => (b.disabled = disabled));
   updateRunSelectedState();
   if (wasRunning && !disabled) debouncedUpdatePreview();
 }
@@ -213,13 +212,6 @@ function renderTree(nodes, container) {
       label.onclick = toggleFn;
       row.appendChild(label);
 
-      const runSuiteBtn = document.createElement('button');
-      runSuiteBtn.className = 'small run-action';
-      runSuiteBtn.textContent = 'Run Suite';
-      runSuiteBtn.disabled = isRunning;
-      runSuiteBtn.onclick = () => runFiles([node.path]);
-      row.appendChild(runSuiteBtn);
-
       wrapper.appendChild(row);
       if (isExpanded) {
         const childContainer = document.createElement('div');
@@ -246,13 +238,6 @@ function renderTree(nodes, container) {
       label.className = 'name';
       label.textContent = `\u{1F4C4} ${node.name}`;
       row.appendChild(label);
-
-      const runBtn = document.createElement('button');
-      runBtn.className = 'small run-action';
-      runBtn.textContent = 'Run';
-      runBtn.disabled = isRunning;
-      runBtn.onclick = () => runFiles([node.path]);
-      row.appendChild(runBtn);
 
       wrapper.appendChild(row);
     }
