@@ -6,7 +6,7 @@ dotenv.config();
 
 type EnvName = keyof typeof environments;
 
-const TARGET_ENV = (process.env.TEST_ENV || 'sptest') as EnvName;
+const TARGET_ENV = (process.env.TEST_ENV || 'apstage') as EnvName;
 //sptest
 //ueptest
 //uepdevint
