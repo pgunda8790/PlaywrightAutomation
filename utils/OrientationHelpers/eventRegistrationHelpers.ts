@@ -8,21 +8,30 @@ import { getSFAccessToken } from '../sfJwtAuth';
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function addSessions(page: Page, registerData: any) {
-  const register = new EventRegistrationPage(page, registerData);
-  const sessionNames: string[] = registerData.sessionsToAdd;
-  console.log("Sessionnames :" + sessionNames);
-  const allSessions = register.allsessions;
-  const totalCount = await allSessions.count();
-  console.log("Total count " + totalCount);
+  // ✅ Split pipe-separated string into array
+  const sessionNames: string[] = registerData.sessionsToAdd
+    .split('|')
+    .map((s: string) => s.trim());
 
-  for (let i = 0; i < totalCount; i++) {
-    const sessionText = (await allSessions.nth(i).innerText()).trim();
-    if (sessionNames.includes(sessionText)) {
-      const addButton = register.addSessionButton.nth(i);
+  const frame = page.frameLocator('iframe[src*="blackthorn.io"]');
+
+  for (const sessionName of sessionNames) {
+    try {
+      const addButton = frame.locator(
+        `//div[contains(@class,'event-row')][.//div[contains(@class,'session-name') and contains(normalize-space(),'${sessionName}')]]//button[contains(@id,'add-button')]`
+      ).first();
+
+      await addButton.waitFor({ state: 'visible', timeout: 10000 });
+
       if (await addButton.isEnabled()) {
         await addButton.click();
-        console.log("Added : " + sessionText);
+        console.log("Added session: " + sessionName);
+        await page.waitForTimeout(500);
+      } else {
+        console.log("Button not enabled, skipping: " + sessionName);
       }
+    } catch (e) {
+      console.log("Session not found or not clickable, skipping: " + sessionName);
     }
   }
 }
@@ -65,7 +74,7 @@ export async function validateSessions(context: BrowserContext, attendeePage: Pa
 
   // Get all checked session names from UI
   const uiLocator = attendeePage.locator(
-    `//*[contains(@class,'mat-checkbox-checked')]/ancestor::div[@class='product-item__eventDetails']//h2`
+    `//*[contains(@class,'checkbox-checked')]/ancestor::div[@class='product-item__eventDetails']//h2`
   );
 
   const uiCount = await uiLocator.count();
@@ -116,7 +125,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     zBU_Interested_in_a_tour__c
   FROM conference360__Attendee__c
   WHERE conference360__Email2__c = '${registerData.studentEmail}'
-  AND conference360__Event_Name__c LIKE '%${registerData.orientationFor}%'
+  AND conference360__Event_Name__c LIKE '%${registerData.eventName}%'
   AND conference360__Registration_Status__c = 'Registered'`;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -125,6 +134,7 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     if (attempt > 1) await sleep(interval);
 
     const accessToken = await getSFAccessToken();
+    console.log("Access Token" + accessToken);
     const records = await runSOQL(query, accessToken);
 
     if (!records || records.length === 0) {
@@ -136,11 +146,11 @@ export async function verifyAttendee(registerData: any, retries = 5, interval = 
     console.log('Record found:', JSON.stringify(record, null, 2));
 
     const unpopulated = [];
-    if (record.zBU_Dairy_free_Meals__c !== registerData.diaryfreeMeals) unpopulated.push('zBU_Dairy_free_Meals__c');
+    if (record.zBU_Dairy_free_Meals__c !== (String(registerData.diaryfreeMeals).trim().toLowerCase() === 'true')) unpopulated.push('zBU_Dairy_free_Meals__c');
     if (record.zBU_Dairy_Allergy_Details__c !== registerData.SpecificationMeal) unpopulated.push('zBU_Dairy_Allergy_Details__c');
     if (record.zBU_Orientation_Emergency_Contact_Name__c !== registerData.emergencyContactName) unpopulated.push('zBU_Orientation_Emergency_Contact_Name__c');
     if (record.zBU_Orientation_Emergency_Contact_Phone__c !== String(registerData.emergencyConatactPhone)) unpopulated.push('zBU_Orientation_Emergency_Contact_Phone__c');
-    if (record.zBU_Interested_in_a_tour__c !== registerData.optionalTour) unpopulated.push('zBU_Interested_in_a_tour__c');
+    if (record.zBU_Interested_in_a_tour__c !== (String(registerData.optionalTour).trim().toLowerCase() === 'true')) unpopulated.push('zBU_Interested_in_a_tour__c');
     if (record.zBU_Participant_Responsibilities_SignOff__c !== registerData.signatiureName) unpopulated.push('zBU_Participant_Responsibilities_SignOff__c');
 
     if (unpopulated.length === 0) {
@@ -203,33 +213,40 @@ export async function cancellationConfirmation(page: Page, registerData: any, ca
 
   const accessToken = await getSFAccessToken();
 
-  // Query 1 — Contact ticket count with retry
+  // Query 1 — ticket count with retry. EDF migration is now live in every
+  // org (ueptest, sptest, uepdevint, spdevint) — this reads off Person
+  // Account (Account, __pc) instead of Contact (__c). Ticket count is
+  // normalized into `ticketCount` right after the query so the retry
+  // loop/assertion below don't need to know which object/field it came from.
   const contactQuery = `SELECT Id, Name,
-                        zBU_UGO_Attendee_Count__c,
-                        conference360__Events_Attended__c,
-                        Email
-                        FROM Contact
-                        WHERE Email = '${registerData.studentEmail}'
-                        AND Name = '${registerData.userName}'`;
+              zBU_UGO_Attendee_Count__pc,
+              conference360__Events_Attended__pc,
+              PersonEmail
+       FROM Account
+       WHERE IsPersonAccount = true
+       AND PersonEmail = '${registerData.studentEmail}'
+       AND Name = '${registerData.userName}'`;
 
   let contact: any;
+  let ticketCount: number = -1;
   let retries = 3;
 
   while (retries > 0) {
     const contactRecords = await runSOQL(contactQuery, accessToken);
     contact = contactRecords[0];
+    ticketCount = contact.zBU_UGO_Attendee_Count__pc;
 
-    console.log(`Ticket count: ${contact.zBU_UGO_Attendee_Count__c}`);
+    console.log(`Ticket count: ${ticketCount}`);
 
-    if (contact.zBU_UGO_Attendee_Count__c === 0) break;
+    if (ticketCount === 0) break;
 
-    console.log(`Ticket count is ${contact.zBU_UGO_Attendee_Count__c}, retrying in 20 seconds... (${retries} retries left)`);
+    console.log(`Ticket count is ${ticketCount}, retrying in 20 seconds... (${retries} retries left)`);
     await page.waitForTimeout(20000);
     retries--;
   }
 
-  console.log(`Ticket count confirmed: ${contact.zBU_UGO_Attendee_Count__c}`);
-  expect(contact.zBU_UGO_Attendee_Count__c).toBe(0);
+  console.log(`Ticket count confirmed: ${ticketCount}`);
+  expect(ticketCount).toBe(0);
 
   // Query 2 — Attendee cancellation details
   const cancellationQuery = `SELECT Id, Name,
@@ -267,7 +284,8 @@ export async function validateFieldValidationError(page: Page, registerData: any
 
 export async function fillRegistrationDetailsByAttendee(page: Page, registerData: any) {
   const register = new EventRegistrationPage(page, registerData);
-  await expect(register.userDataAutoFetch).toBeVisible();
+  await register.userDataAutoFetch.first().scrollIntoViewIfNeeded();
+  await expect(register.userDataAutoFetch.first()).toBeVisible();
   await register.dieteryPreference.click();
   await register.yes.click();
   await register.diaryFreeMealCheck.click();

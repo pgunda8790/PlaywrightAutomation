@@ -1,0 +1,338 @@
+{
+  "caseCreation_StudentServices.spec.ts::1": {
+    "status": "passed",
+    "stop": 1793707158097
+  },
+  "caseCreation_FinancialAid.spec.ts::1": {
+    "status": "passed",
+    "stop": 1793706465893
+  },
+  "caseCreation_FinancialAid.spec.ts::2": {
+    "status": "passed",
+    "stop": 1793706543390
+  },
+  "caseCreation_FinancialAid.spec.ts::3": {
+    "status": "passed",
+    "stop": 1793706621029
+  },
+  "caseCreation_FinancialAid.spec.ts::4": {
+    "status": "passed",
+    "stop": 1793706694710
+  },
+  "caseCreation_FinancialAid.spec.ts::5": {
+    "status": "passed",
+    "stop": 1793706770546
+  },
+  "caseCreation_FinancialAid.spec.ts::6": {
+    "status": "passed",
+    "stop": 1793706454356
+  },
+  "caseCreation_FinancialAid.spec.ts::7": {
+    "status": "passed",
+    "stop": 1793706522637
+  },
+  "caseCreation_FinancialAid.spec.ts::8": {
+    "status": "passed",
+    "stop": 1793706586934
+  },
+  "caseCreation_FinancialAid.spec.ts::9": {
+    "status": "passed",
+    "stop": 1793706652304
+  },
+  "caseCreation_FinancialAid.spec.ts::10": {
+    "status": "passed",
+    "stop": 1793706717640
+  },
+  "caseCreation_FinancialAid.spec.ts::11": {
+    "status": "passed",
+    "stop": 1793706457652
+  },
+  "caseCreation_FinancialAid.spec.ts::12": {
+    "status": "passed",
+    "stop": 1793706528606
+  },
+  "caseCreation_FinancialAid.spec.ts::13": {
+    "status": "passed",
+    "stop": 1793706593527
+  },
+  "caseCreation_FinancialAid.spec.ts::14": {
+    "status": "passed",
+    "stop": 1793706659909
+  },
+  "caseCreation_FinancialAid.spec.ts::15": {
+    "status": "passed",
+    "stop": 1793706724720
+  },
+  "caseCreation_FinancialAid.spec.ts::16": {
+    "status": "passed",
+    "stop": 1793706446859
+  },
+  "caseCreation_FinancialAid.spec.ts::17": {
+    "status": "passed",
+    "stop": 1793706503939
+  },
+  "caseCreation_FinancialAid.spec.ts::18": {
+    "status": "passed",
+    "stop": 1793706555030
+  },
+  "caseCreation_FinancialAid.spec.ts::19": {
+    "status": "passed",
+    "stop": 1793706605454
+  },
+  "caseCreation_FinancialAid.spec.ts::20": {
+    "status": "passed",
+    "stop": 1793706657357
+  },
+  "caseCreation_StudentServices.spec.ts::9": {
+    "status": "passed",
+    "stop": 1793707286289
+  },
+  "caseCreation_StudentServices.spec.ts::17": {
+    "status": "passed",
+    "stop": 1793707375481
+  },
+  "caseCreation_StudentServices.spec.ts::10": {
+    "status": "passed",
+    "stop": 1793707348892
+  },
+  "caseCreation_StudentServices.spec.ts::2": {
+    "status": "passed",
+    "stop": 1793707226245
+  },
+  "caseCreation_StudentServices.spec.ts::18": {
+    "status": "passed",
+    "stop": 1793707430968
+  },
+  "caseCreation_StudentServices.spec.ts::3": {
+    "status": "passed",
+    "stop": 1793707292614
+  },
+  "caseCreation_StudentServices.spec.ts::11": {
+    "status": "passed",
+    "stop": 1793707410025
+  },
+  "caseCreation_StudentServices.spec.ts::19": {
+    "status": "passed",
+    "stop": 1793707143361
+  },
+  "caseCreation_StudentServices.spec.ts::12": {
+    "status": "passed",
+    "stop": 1793707466950
+  },
+  "caseCreation_StudentServices.spec.ts::20": {
+    "status": "passed",
+    "stop": 1793707196938
+  },
+  "caseCreation_StudentServices.spec.ts::4": {
+    "status": "passed",
+    "stop": 1793707357531
+  },
+  "caseCreation_StudentServices.spec.ts::13": {
+    "status": "passed",
+    "stop": 1793707146588
+  },
+  "caseCreation_StudentServices.spec.ts::21": {
+    "status": "passed",
+    "stop": 1793707262375
+  },
+  "caseCreation_StudentServices.spec.ts::5": {
+    "status": "passed",
+    "stop": 1793707422324
+  },
+  "caseCreation_StudentServices.spec.ts::14": {
+    "status": "passed",
+    "stop": 1793707203258
+  },
+  "caseCreation_StudentServices.spec.ts::22": {
+    "status": "passed",
+    "stop": 1793707316761
+  },
+  "caseCreation_StudentServices.spec.ts::6": {
+    "status": "passed",
+    "stop": 1793707485400
+  },
+  "caseCreation_StudentServices.spec.ts::15": {
+    "status": "passed",
+    "stop": 1793707261254
+  },
+  "caseCreation_StudentServices.spec.ts::7": {
+    "status": "passed",
+    "stop": 1793707158640
+  },
+  "caseCreation_StudentServices.spec.ts::16": {
+    "status": "passed",
+    "stop": 1793707320802
+  },
+  "caseCreation_StudentServices.spec.ts::8": {
+    "status": "passed",
+    "stop": 1793707223164
+  },
+  "caseCreation_Admissions.spec.ts::1": {
+    "status": "passed",
+    "stop": 1793705416952
+  },
+  "caseCreation_Admissions.spec.ts::15": {
+    "status": "passed",
+    "stop": 1793705616084
+  },
+  "caseCreation_Admissions.spec.ts::29": {
+    "status": "passed",
+    "stop": 1793705740227
+  },
+  "caseCreation_Admissions.spec.ts::2": {
+    "status": "passed",
+    "stop": 1793705485284
+  },
+  "caseCreation_Admissions.spec.ts::16": {
+    "status": "passed",
+    "stop": 1793705681503
+  },
+  "caseCreation_Admissions.spec.ts::30": {
+    "status": "passed",
+    "stop": 1793705798898
+  },
+  "caseCreation_Admissions.spec.ts::3": {
+    "status": "passed",
+    "stop": 1793705554486
+  },
+  "caseCreation_Admissions.spec.ts::17": {
+    "status": "passed",
+    "stop": 1793705750469
+  },
+  "caseCreation_Admissions.spec.ts::31": {
+    "status": "passed",
+    "stop": 1793705867697
+  },
+  "caseCreation_Admissions.spec.ts::4": {
+    "status": "passed",
+    "stop": 1793705620240
+  },
+  "caseCreation_Admissions.spec.ts::18": {
+    "status": "passed",
+    "stop": 1793705823865
+  },
+  "caseCreation_Admissions.spec.ts::32": {
+    "status": "passed",
+    "stop": 1793705919385
+  },
+  "caseCreation_Admissions.spec.ts::5": {
+    "status": "passed",
+    "stop": 1793705686413
+  },
+  "caseCreation_Admissions.spec.ts::33": {
+    "status": "passed",
+    "stop": 1793705971098
+  },
+  "caseCreation_Admissions.spec.ts::19": {
+    "status": "passed",
+    "stop": 1793705903893
+  },
+  "caseCreation_Admissions.spec.ts::6": {
+    "status": "passed",
+    "stop": 1793705756166
+  },
+  "caseCreation_Admissions.spec.ts::34": {
+    "status": "passed",
+    "stop": 1793705396218
+  },
+  "caseCreation_Admissions.spec.ts::20": {
+    "status": "passed",
+    "stop": 1793705964968
+  },
+  "caseCreation_Admissions.spec.ts::7": {
+    "status": "passed",
+    "stop": 1793705828588
+  },
+  "caseCreation_Admissions.spec.ts::35": {
+    "status": "passed",
+    "stop": 1793705458592
+  },
+  "caseCreation_Admissions.spec.ts::21": {
+    "status": "passed",
+    "stop": 1793706031904
+  },
+  "caseCreation_Admissions.spec.ts::8": {
+    "status": "passed",
+    "stop": 1793705915775
+  },
+  "caseCreation_Admissions.spec.ts::22": {
+    "status": "passed",
+    "stop": 1793706095476
+  },
+  "caseCreation_Admissions.spec.ts::36": {
+    "status": "passed",
+    "stop": 1793705516593
+  },
+  "caseCreation_Admissions.spec.ts::23": {
+    "status": "passed",
+    "stop": 1793705395604
+  },
+  "caseCreation_Admissions.spec.ts::37": {
+    "status": "passed",
+    "stop": 1793705616297
+  },
+  "caseCreation_Admissions.spec.ts::9": {
+    "status": "passed",
+    "stop": 1793705978979
+  },
+  "caseCreation_Admissions.spec.ts::24": {
+    "status": "passed",
+    "stop": 1793705457589
+  },
+  "caseCreation_Admissions.spec.ts::10": {
+    "status": "passed",
+    "stop": 1793706043050
+  },
+  "caseCreation_Admissions.spec.ts::38": {
+    "status": "passed",
+    "stop": 1793705679321
+  },
+  "caseCreation_Admissions.spec.ts::25": {
+    "status": "passed",
+    "stop": 1793705512626
+  },
+  "caseCreation_Admissions.spec.ts::11": {
+    "status": "passed",
+    "stop": 1793706107262
+  },
+  "caseCreation_Admissions.spec.ts::39": {
+    "status": "passed",
+    "stop": 1793705737685
+  },
+  "caseCreation_Admissions.spec.ts::26": {
+    "status": "passed",
+    "stop": 1793705573988
+  },
+  "caseCreation_Admissions.spec.ts::12": {
+    "status": "passed",
+    "stop": 1793705409408
+  },
+  "caseCreation_Admissions.spec.ts::40": {
+    "status": "passed",
+    "stop": 1793705795802
+  },
+  "caseCreation_Admissions.spec.ts::27": {
+    "status": "passed",
+    "stop": 1793705626053
+  },
+  "caseCreation_Admissions.spec.ts::13": {
+    "status": "passed",
+    "stop": 1793705479191
+  },
+  "caseCreation_Admissions.spec.ts::41": {
+    "status": "passed",
+    "stop": 1793705862925
+  },
+  "caseCreation_Admissions.spec.ts::28": {
+    "status": "passed",
+    "stop": 1793705682155
+  },
+  "caseCreation_Admissions.spec.ts::42": {
+    "status": "passed",
+    "stop": 1793705913923
+  },
+  "caseCreation_Admissions.spec.ts::14": {
+    "status": "passed",
+    "stop": 1793705543964
+  }
+}
