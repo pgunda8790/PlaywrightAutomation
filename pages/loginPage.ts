@@ -13,6 +13,8 @@ export class LoginPage {
   username:Locator;
   password:Locator;
   loginSandbox:Locator;
+  enterByPassCode:Locator;
+  otherOptions:Locator;
 
   
 
@@ -27,10 +29,13 @@ export class LoginPage {
     this.buLoginContinue=page.locator("//*[normalize-space()='Continue']");
     this.bypassCode=page.locator("//input[@name='passcode-input']");
     this.verifyCode=page.locator("//button[normalize-space()='Verify']");
-    this.trustBrowser=page.locator("//button[@id='trust-browser-button']");
+    this.trustBrowser=page.locator("//button[contains(normalize-space(),'this is my device')]");
     this.homePage=page.locator("(//span[normalize-space()='Home'])[1]");
     this.username=page.locator("//input[@id='username']");
     this.password=page.locator("//input[@id='password']");
     this.loginSandbox=page.locator("//input[@id='Login']")
+    this.enterByPassCode=page.locator("//button[normalize-space()='Enter bypass code']");
+    this.otherOptions=page.locator("//button[normalize-space()='Other Options']");
+
     } 
 }

@@ -35,6 +35,10 @@ export class EventsPage {
   saveEdit:Locator;
   printableView:Locator;
   adminCancellationDescription:Locator;
+  registrationStatusFilter:Locator;
+  appLauncher: Locator;
+  appSearch: Locator;
+  eventsPlanner:Locator;
 
 
 
@@ -48,7 +52,7 @@ export class EventsPage {
     this.ticketSelction = page.locator(`//*[contains(@aria-label,'${registerData.ticketName}')]`);
     this.addAttendee=page.locator("//span[normalize-space()='Add Attendee']");
     this.userSearch=page.locator("//input[contains(@aria-label,'Search for records')]");
-    this.userResult=page.locator(`//div[@data-name='${registerData.userName}']`);
+    this.userResult=page.locator(`//span[@data-name='${registerData.userName}']/following-sibling::span[normalize-space()='${registerData.studentEmail}']`);
     this.email=page.locator("//*[@name='conference360__Email2__c']")
     this.emailOptIn =page.locator("//input[@name='conference360__Email_Opt_In__c']");
     this.nextButton=page.locator("//button[@name='Next']");
@@ -67,15 +71,17 @@ export class EventsPage {
     this.attendeeLink=page.locator("//records-hoverable-link[contains(normalize-space(),'Attendees')]");
     this.getRegisteredAttendeeByUsername = page.locator(` (//tr[@role='row'][.//td[normalize-space()='${registerData.userName}']][.//td[normalize-space()='Registered']]/th//span[starts-with(normalize-space(),'AT')])[last()]`);
     this.editRegistrationStatus=page.locator("//button[@title='Edit Registration Status']"); 
-    this.registrationStatusField=page.locator("//button[@aria-label='Registration Status']");
+    this.registrationStatusField = page.locator("//button[@aria-label='Registration Status']");
     this.cancelledStatusValue=page.locator("//*[@data-value='Canceled']");
     this.registrationCancellationReason=page.locator("//button[@aria-label='Registration Cancellation Reason']");
     this.adminCancellationReason=page.locator(`//lightning-base-combobox-item[@data-value='${registerData.adminCancellationReason}']`);
     this.saveEdit=page.locator("//button[@name='SaveEdit']");
     this.printableView = page.locator("//div[@title='Printable View']");
     this.adminCancellationDescription=page.locator("//label[normalize-space()='Cancellation Description']/following-sibling::div/textarea");
-
-   
+    this.registrationStatusFilter=page.locator("//span[@title='Registration Status']");
+    this.appLauncher = page.locator("//button[@title='App Launcher']");
+    this.appSearch = page.locator("//input[contains(@placeholder,'Search apps and items')]");
+    this.eventsPlanner=page.locator("//*[normalize-space(text())='(Planner)']");
   }
 
    

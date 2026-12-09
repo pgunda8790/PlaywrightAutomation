@@ -1,7 +1,6 @@
 import { Page } from '@playwright/test';
 import { getSFAccessToken } from './sfJwtAuth';
 
-
 export async function loginSF(page:Page) {
   const accessToken = await getSFAccessToken();
   await page.goto(
