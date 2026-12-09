@@ -1926,7 +1926,18 @@ export async function openMultiLevelRegistrationForm(page: Page, register: summi
   if (!href) {
     throw new Error('Multi-Level event card has no "Register" link href — is Multi_Level_Registration_URL__c set?');
   }
-  await page.goto(href);
+  // [REG-022 / REG-004, confirmed live 2026-12-08] The card's own href
+  // attribute renders as a ROOT-RELATIVE path on ueptest right now (e.g.
+  // "/engage/events/multi-level-event-registration?eventId=..."), not the
+  // absolute URL this function originally assumed — a bare page.goto(href)
+  // throws "Protocol error (Page.navigate): Cannot navigate to invalid URL"
+  // (Playwright requires either an absolute URL or a configured baseURL,
+  // and this project sets neither). This was silently failing REG-004 too
+  // (same symptom, reproduced independently) before this fix — resolving
+  // the href against the page's own current URL keeps this working whether
+  // the real attribute value is absolute or root-relative.
+  const absoluteHref = new URL(href, page.url()).toString();
+  await page.goto(absoluteHref);
   await register.multiLevelSelectEventsHeading.waitFor({ state: 'visible', timeout: 15000 });
 }
 
@@ -2001,4 +2012,23 @@ export async function verifyMultiLevelRegistrationRecords(
 
   console.log(`✅ ${expectedInstanceCount} "Registered" row(s) created for ${email}, all linked to Contact ${[...contactIds][0]}`);
   return true;
+}
+
+// [FILTER-012 / UEP-1010 (tracker ref UEP-1597)] Parses a "<MONTH> <YEAR>"
+// list-view heading (any case) into a comparable {monthIndex, year} pair —
+// the same parsing navigateCalendarToMonth already does inline above, pulled
+// out and exported so a test can validate that Next/Previous month-paging
+// lands on the exact adjacent month (not skipping or repeating one) without
+// re-deriving the month-name table itself. Reuses this module's own private
+// MONTH_NAMES constant (same array navigateCalendarToMonth uses).
+export function parseMonthYearHeading(headingText: string): { monthIndex: number; year: number } {
+  const [monthName, yearStr] = headingText.trim().toUpperCase().split(' ');
+  const monthIndex = MONTH_NAMES.indexOf(monthName);
+  const year = parseInt(yearStr, 10);
+
+  if (monthIndex === -1 || Number.isNaN(year)) {
+    throw new Error(`Could not parse month/year heading: "${headingText}"`);
+  }
+
+  return { monthIndex, year };
 }

@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test';
 import '../../../utils/Screenshothooks';
 import { tag, label } from 'allure-js-commons';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
-import { verifyEventAvailabilityAndDate, getSummitRegistrationRows } from '../../../utils/summitHelpers/summitRegistrationHelper';
+import { verifyEventAvailabilityAndDate, getSummitRegistrationRows, openRegistrationForm } from '../../../utils/summitHelpers/summitRegistrationHelper';
 import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { loginSF } from '../../../utils/auth';
 
 const registerData = getSummitRegistrationRows().find((row) => row.Type?.trim() === 'FreeEvent')!;
 
@@ -201,6 +202,102 @@ test.describe('Homepage', () => {
       await page.goto(legacyEncompassUrl, { waitUntil: 'domcontentloaded' });
       expect(page.url(), 'Legacy Encompass URL should redirect to the new Advancement Event Home Page').toContain('/engage/events');
     });
+  });
+
+  // ── JIRA STORY: UEP-2288 (Done) — Login Page appearing on the site ──
+  // Validation points covered in this scenario:
+  //   1. [N] A guest idle on the Home/events page for an extended time is
+  //      never redirected to a Login page.
+  //   2. [E] An SF session open in another tab expiring while idle still
+  //      doesn't force a Login prompt onto this (already-unauthenticated)
+  //      events page.
+  //   3. [E] After that, clicking Register still proceeds as a guest — no
+  //      auth redirect into the registration wizard.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [HOME-007] UEP-2288's own bug report: "[the Login page] is appearing
+  // automatically after some time of staying on the home page... the home
+  // page or any other page the user is on remains the same way without
+  // showing any login page." "Idle for an extended time" and "a session
+  // expiring" are both simulated here deterministically (by directly
+  // clearing/invalidating session state) rather than literally sleeping out
+  // a real idle timeout or waiting for a real session to age out — this
+  // suite already has a known, separate SF-session-expiry FLAKE where a
+  // session dying mid-run produces confusing, unrelated-looking downstream
+  // locator timeouts (see the sf_session_expiry_flake note); a real
+  // multi-hour wait would be both impractically slow for a regression suite
+  // and exactly as non-deterministic as that existing flake. Grepped the
+  // repo first for an existing session-expiry simulation helper — none
+  // exists anywhere in utils/. From the public Experience Cloud site's own
+  // perspective, a cleared session cookie and a genuinely expired one are
+  // indistinguishable, so clearing the browser context's cookies (then
+  // reloading, a full navigation, not a partial SPA route change) is the
+  // most direct, repeatable stand-in available without a multi-hour wait.
+  //
+  // NOTE: this specific community's exact idle-timeout/session-check
+  // mechanism hasn't been separately explored live beyond this — if it turns
+  // out to key off something other than the session cookie (e.g. a client-
+  // side timer unaffected by clearCookies()), this test's premise would need
+  // revisiting; flagging that uncertainty here rather than guessing further.
+  test('[HOME-007] A guest idle on the Home Page — even when an SF session open in another tab expires — is never redirected to a Login page, and Register still proceeds as a guest afterward', async ({ browser }) => {
+    const context = await browser.newContext();
+    const guestPage = await context.newPage();
+
+    await reactivateSummitEvent(registerData?.EventName);
+    await guestPage.goto(process.env.summitEventUrl!);
+    await guestPage.waitForLoadState('domcontentloaded');
+
+    const register = new summitRegistrationPage(guestPage, registerData);
+    await verifyEventAvailabilityAndDate(guestPage, register, registerData);
+
+    await test.step('[N] Idle for an extended time (simulated via clearing session state, not a real wall-clock wait) does not force a Login page', async () => {
+      await context.clearCookies();
+      await guestPage.reload();
+      await guestPage.waitForLoadState('domcontentloaded');
+
+      expect(guestPage.url(), 'Should remain on the public events Home Page, not redirect to a Login page, once the session cookie is cleared').toContain('/engage/events');
+      // A "Login" nav link (summitRegistrationPage's own loginLink locator)
+      // may legitimately still exist in the header — UEP-2288's bug is a
+      // forced full Login PAGE/FORM taking over the screen, not that link's
+      // mere presence. No password input anywhere is the generic,
+      // UI-agnostic signal that no such forced prompt is showing.
+      await expect(guestPage.locator("input[type='password']"), 'No Login form/password field should be forced onto the screen').toHaveCount(0);
+      await expect(register.eventCard, 'The normal Home Page content (event listing) should still render').toBeVisible();
+    });
+
+    await test.step('[E] An SF session open in another tab expiring does not force a Login prompt on this (already-unauthenticated) events page either', async () => {
+      const staffPage = await context.newPage();
+      // Establishes a real, separate authenticated SF session in a second
+      // tab of the SAME browser context (shared cookie jar) — mirrors "a
+      // session in another tab" from UEP-2288's own bug report exactly, the
+      // same way two real browser tabs share one cookie jar.
+      await loginSF(staffPage);
+      await staffPage.waitForLoadState('domcontentloaded');
+
+      // Deterministic session-expiry simulation: hit Salesforce's own
+      // logout endpoint directly instead of waiting out a real session
+      // timeout.
+      await staffPage.goto(`${process.env.orgURL}/secur/logout.jsp`);
+      await staffPage.waitForLoadState('domcontentloaded').catch(() => {});
+      await staffPage.close();
+
+      await guestPage.bringToFront();
+      await guestPage.reload();
+      await guestPage.waitForLoadState('domcontentloaded');
+
+      expect(guestPage.url(), 'Should remain on the public events Home Page, not redirect to a Login page, after the other tab\'s SF session is invalidated').toContain('/engage/events');
+      await expect(guestPage.locator("input[type='password']"), 'No Login form/password field should be forced onto the screen').toHaveCount(0);
+      await expect(register.eventCard, 'The normal Home Page content (event listing) should still render').toBeVisible();
+    });
+
+    await test.step('[E] After idling (session cleared/expired), clicking into the registration flow still proceeds as a guest — no auth redirect', async () => {
+      await openRegistrationForm(guestPage, register);
+
+      expect(guestPage.url(), 'Should land on the registration wizard, not get redirected to a Login page').toContain('/engage/events/register');
+      await expect(register.firstName, 'Should reach the actual "Your Information" step as an unauthenticated guest').toBeVisible();
+    });
+
+    await context.close();
   });
 
 });

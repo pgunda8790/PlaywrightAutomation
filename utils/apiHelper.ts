@@ -195,6 +195,51 @@ export async function ensureTraceFlagForCurrentUser(accessToken: string): Promis
   );
 }
 
+// [PAY-017 / POSTREG-003] Generic field-name discovery via describeObject —
+// added so a test can resolve an uncertain-but-real field's exact API name at
+// RUN TIME instead of a spec file hardcoding a guessed one. Two call sites
+// needed this: (1) Summit_Events_Appointments__c's own lookup back to
+// Summit_Events_Registration__c (never queried anywhere in this suite before
+// — Fee/Payment both use "Event_Registration__c" for the equivalent lookup,
+// but nothing confirms the Appointments junction follows that same
+// convention), and (2) whatever field actually backs the "Parking Pass" link
+// named in UEP-2715's AC (no spec in this suite has ever queried it — only
+// "Experience Cancel Link" and Experience_Registration_Link__c are
+// previously confirmed). Returns null (never throws) when no match is found,
+// so a caller can assert/skip on that explicitly rather than chase a
+// confusing downstream SOQL "no such column" error.
+export async function findLookupFieldApiName(
+  objectApiName: string,
+  referenceToObjectApiName: string,
+  accessToken: string
+): Promise<string | null> {
+  const described = await describeObject(objectApiName, accessToken);
+  const field = (described?.fields ?? []).find(
+    (f: any) => f.type === 'reference' && (f.referenceTo ?? []).includes(referenceToObjectApiName)
+  );
+  return field ? field.name : null;
+}
+
+// Same idea as findLookupFieldApiName, but matched by (case-insensitive,
+// substring) field LABEL instead of reference target — for a field whose
+// underlying API name isn't guessable at all (e.g. a Status-style picklist
+// that, elsewhere in this exact org, is never just "Status__c" — it's
+// Event_Status__c/Active_Status__c/Payment_Status__c/Appointment_Type_Status__c,
+// one differently-prefixed name per object). Returns the FIRST matching
+// field — fine for a label distinctive enough to only match one field
+// (confirmed case-by-case at each call site), not meant for a generic/common
+// label likely to collide.
+export async function findFieldApiNameByLabel(
+  objectApiName: string,
+  labelSubstring: string,
+  accessToken: string
+): Promise<string | null> {
+  const described = await describeObject(objectApiName, accessToken);
+  const needle = labelSubstring.toLowerCase();
+  const field = (described?.fields ?? []).find((f: any) => (f.label ?? '').toLowerCase().includes(needle));
+  return field ? field.name : null;
+}
+
 // Fetches the most recent ApexLog and returns the text after `marker` on its
 // first matching USER_DEBUG line (the convention this suite uses:
 // System.debug(marker + JSON.serialize(result)) inside the anonymousBody

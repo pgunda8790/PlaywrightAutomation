@@ -3,8 +3,8 @@ import '../../../utils/Screenshothooks';
 import { loginSF } from '../../../utils/auth';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { getSFAccessToken } from '../../../utils/sfJwtAuth';
-import { createRecord, updateRecord, deleteRecord, runSOQL } from '../../../utils/apiHelper';
-import { ensureSummitEventReady, markSummitEventDraft, reactivateSummitEvent } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { createRecord, updateRecord, deleteRecord, runSOQL, describeObject } from '../../../utils/apiHelper';
+import { ensureSummitEventReady, markSummitEventDraft, reactivateSummitEvent, createSummitEventInstance } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 // apiHelper's createRecord/updateRecord rethrow the raw axios error, whose
 // own .message is a generic "Request failed with status code 400" — the
@@ -421,5 +421,717 @@ test.describe('Event Setup', () => {
       // Revert — later runs (and other Event Setup Automation tests) expect this fixture Public.
       await updateRecord('Summit_Events__c', eventId, { Publication_Style__c: 'Public' }, accessToken);
     });
+  });
+
+  // ── JIRA STORY: UEP-230 (Done) — Viewing Event Status ──
+  // Validation points covered in this scenario:
+  //   1. A newly created Summit Event with no Status specified defaults to 'Draft'.
+  //   2. The Status picklist on Summit_Events__c offers only the agreed
+  //      lifecycle values, with no stray 'Inactive' value.
+  //   3. Every one of those active Status values can be set on an existing
+  //      event and saves successfully.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-006] UEP-230's own description only says "an enhc to a picklist -
+  // add value of 'Draft'" without listing the full agreed value set by name,
+  // so the exact labels aren't hardcoded here — this reads whatever is
+  // actually active on Event_Status__c live and checks the COUNT (6, per the
+  // tracker's own scenario line) and the absence of 'Inactive' (UEP-2549,
+  // tested separately below) rather than guessing specific label text that
+  // could be wrong. Uses a throwaway Summit_Events__c record (not
+  // FIXTURE_EVENT_NAME) so the lifecycle-looping step can't disturb the
+  // shared fixture's own Active status that other tests in this file depend on.
+  test('[SETUP-006] Event Status defaults to Draft, offers only the agreed active lifecycle values, and every value can be set and saved', async () => {
+    test.setTimeout(90000);
+    const accessToken = await getSFAccessToken();
+
+    const [fixtureEvent] = await runSOQL(
+      `SELECT Start_Date__c, End_Date__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+      accessToken
+    );
+    expect(fixtureEvent, `"${FIXTURE_EVENT_NAME}" was not found`).toBeTruthy();
+
+    let throwawayId = '';
+
+    await test.step('A new event with no Status specified defaults to Draft', async () => {
+      const name = `UEP-230 Status Default ${Date.now()}`;
+      throwawayId = await createRecord('Summit_Events__c', {
+        Name: name,
+        Event_Name__c: name,
+        // Event_Status__c deliberately omitted — this is the exact thing
+        // being tested. Event_Fee__c also omitted so the Cost-Center-
+        // required-on-Active rule (SETUP-001) can't interfere with whatever
+        // status this defaults to.
+        Start_Date__c: fixtureEvent.Start_Date__c,
+        End_Date__c: fixtureEvent.End_Date__c,
+      }, accessToken);
+      expect(throwawayId, 'Record should have been created').toBeTruthy();
+
+      const [created] = await runSOQL(`SELECT Event_Status__c FROM Summit_Events__c WHERE Id = '${throwawayId}'`, accessToken);
+      expect(created.Event_Status__c, 'A new event with no Status specified should default to Draft').toBe('Draft');
+    });
+
+    let activeStatusValues: string[] = [];
+
+    await test.step('Status picklist offers only the agreed active values, with no stray Inactive', async () => {
+      const describe = await describeObject('Summit_Events__c', accessToken);
+      const statusField = describe.fields.find((f: any) => f.name === 'Event_Status__c');
+      expect(statusField, 'Event_Status__c not found on Summit_Events__c describe').toBeTruthy();
+
+      activeStatusValues = (statusField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeStatusValues, 'UEP-230\'s own tracker line references 6 agreed lifecycle values').toHaveLength(6);
+      expect(activeStatusValues).not.toContain('Inactive');
+    });
+
+    await test.step('Every active lifecycle value can be set on an existing event and saves successfully', async () => {
+      for (const statusValue of activeStatusValues) {
+        await updateRecord('Summit_Events__c', throwawayId, { Event_Status__c: statusValue }, accessToken);
+        const [afterUpdate] = await runSOQL(`SELECT Event_Status__c FROM Summit_Events__c WHERE Id = '${throwawayId}'`, accessToken);
+        expect(afterUpdate.Event_Status__c, `Setting Event_Status__c to "${statusValue}" should save and persist`).toBe(statusValue);
+      }
+    });
+
+    await deleteRecord('Summit_Events__c', throwawayId, accessToken);
+  });
+
+  // ── JIRA STORY: UEP-1990 (Done) — Hard Limit on Event Registrant Guests (cap 10) ──
+  // Validation points covered in this scenario:
+  //   1. Guest_Max_Amount__c = 10 (the boundary) saves successfully.
+  //   2. Setting it above 10 on CREATE is blocked with a BU Guest Policy message.
+  //   3. Raising an already-saved event's Guest_Max_Amount__c above 10 on EDIT
+  //      is also blocked — not just a create-time check.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-007] Uses a throwaway Summit_Events__c record, not
+  // FIXTURE_EVENT_NAME — Guest_Max_Amount__c is already fixed at 10 across
+  // every event this suite creates (FIXED_SUMMIT_EVENT_FIELDS in
+  // summitEventSetupHelper.ts), so testing the boundary/over-boundary
+  // behavior needs its own record rather than perturbing the shared
+  // fixture's guest config. The exact validation-rule error text isn't
+  // confirmed live — the regex below is a best-effort guess from UEP-1990's
+  // own "BU Guest Policy caps the number of guests at 10" wording; tighten
+  // it once a live run surfaces the real message.
+  test('[SETUP-007] Guest limit of 10 saves; above 10 is blocked on both create and edit', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    const [fixtureEvent] = await runSOQL(
+      `SELECT Start_Date__c, End_Date__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+      accessToken
+    );
+
+    let throwawayId = '';
+    const guestPolicyMessagePattern = /guest[\s\S]{0,60}10|10[\s\S]{0,60}guest/i;
+
+    await test.step('Guest limit set to 10 (boundary) saves successfully', async () => {
+      const name = `UEP-1990 Guest Limit ${Date.now()}`;
+      throwawayId = await createRecord('Summit_Events__c', {
+        Name: name,
+        Event_Name__c: name,
+        Event_Status__c: 'Draft',
+        Guest_Max_Amount__c: 10,
+        Start_Date__c: fixtureEvent.Start_Date__c,
+        End_Date__c: fixtureEvent.End_Date__c,
+      }, accessToken);
+      expect(throwawayId, 'A Guest_Max_Amount__c of exactly 10 should save successfully').toBeTruthy();
+
+      const [created] = await runSOQL(`SELECT Guest_Max_Amount__c FROM Summit_Events__c WHERE Id = '${throwawayId}'`, accessToken);
+      expect(Number(created.Guest_Max_Amount__c)).toBe(10);
+    });
+
+    await test.step('Guest limit above 10 on CREATE is blocked', async () => {
+      const name = `UEP-1990 Guest Limit Over ${Date.now()}`;
+      await expectSalesforceRejection(
+        createRecord('Summit_Events__c', {
+          Name: name,
+          Event_Name__c: name,
+          Event_Status__c: 'Draft',
+          Guest_Max_Amount__c: 11,
+          Start_Date__c: fixtureEvent.Start_Date__c,
+          End_Date__c: fixtureEvent.End_Date__c,
+        }, accessToken),
+        guestPolicyMessagePattern
+      );
+    });
+
+    await test.step('Raising an existing, already-saved event above 10 on EDIT is also blocked', async () => {
+      await expectSalesforceRejection(
+        updateRecord('Summit_Events__c', throwawayId, { Guest_Max_Amount__c: 11 }, accessToken),
+        guestPolicyMessagePattern
+      );
+
+      const [stillTen] = await runSOQL(`SELECT Guest_Max_Amount__c FROM Summit_Events__c WHERE Id = '${throwawayId}'`, accessToken);
+      expect(Number(stillTen.Guest_Max_Amount__c), 'The rejected edit should not have changed the saved value').toBe(10);
+    });
+
+    await deleteRecord('Summit_Events__c', throwawayId, accessToken);
+  });
+
+  // ── JIRA STORY: UEP-201 (Done) — Participation (Invitee/Registrant/Attendee) Status ──
+  // Validation points covered in this scenario:
+  //   1. All agreed Status values exist on Summit_Events_Registration__c.Status__c
+  //      and each one can be set and saved on an actual registration record.
+  //   2. No stray/legacy values remain in the picklist beyond the agreed 10.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-008] Status__c is the confirmed field — every registration-flow
+  // spec in this suite already reads/writes it (e.g. 'Registered'/'Cancelled'
+  // in summitHelpers/summitRegistrationHelper.ts). This suite has no API-
+  // based way to CREATE a Summit_Events_Registration__c from scratch (it's
+  // always produced by the UI registration wizard, with Contact/Event/
+  // Instance wiring this file doesn't replicate), so this reuses an existing
+  // live registration record instead of minting a throwaway one, looping its
+  // Status__c through every active picklist value and restoring the original
+  // value afterwards. Prefers a registration under a Free ($0) event if one
+  // can be found, specifically to avoid any risk of a Status__c change
+  // cascading into a real payment-side (e.g. refund) side effect on a paid
+  // registration — falls back to the most recent registration of any kind if
+  // no free-event one is found.
+  test('[SETUP-008] Participation Status offers exactly the agreed 10 values, and each can be set and saved on a registration record', async () => {
+    test.setTimeout(90000);
+    const accessToken = await getSFAccessToken();
+
+    let activeStatusValues: string[] = [];
+    await test.step('Status__c offers only the agreed 10 values, no stray/legacy ones', async () => {
+      const describe = await describeObject('Summit_Events_Registration__c', accessToken);
+      const statusField = describe.fields.find((f: any) => f.name === 'Status__c');
+      expect(statusField, 'Status__c not found on Summit_Events_Registration__c describe').toBeTruthy();
+
+      activeStatusValues = (statusField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeStatusValues, 'UEP-201\'s own tracker line references 10 agreed Status values').toHaveLength(10);
+      // Both of this suite's own already-confirmed values must be among them.
+      expect(activeStatusValues).toEqual(expect.arrayContaining(['Registered', 'Cancelled']));
+    });
+
+    await test.step('Each active value can be set and saved on an existing registration record', async () => {
+      let [registration] = await runSOQL(
+        `SELECT Id, Status__c FROM Summit_Events_Registration__c WHERE Event_Name__c LIKE '%Free%' ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      if (!registration) {
+        [registration] = await runSOQL(
+          `SELECT Id, Status__c FROM Summit_Events_Registration__c ORDER BY CreatedDate DESC LIMIT 1`,
+          accessToken
+        );
+      }
+      expect(registration, 'No Summit_Events_Registration__c record exists anywhere in this org to exercise the Status__c picklist against').toBeTruthy();
+      const originalStatus = registration.Status__c;
+
+      for (const statusValue of activeStatusValues) {
+        await updateRecord('Summit_Events_Registration__c', registration.Id, { Status__c: statusValue }, accessToken);
+        const [afterUpdate] = await runSOQL(`SELECT Status__c FROM Summit_Events_Registration__c WHERE Id = '${registration.Id}'`, accessToken);
+        expect(afterUpdate.Status__c, `Setting Status__c to "${statusValue}" should save and persist`).toBe(statusValue);
+      }
+
+      // Restore — this is a real, pre-existing live registration record, not
+      // a throwaway one created for this test.
+      await updateRecord('Summit_Events_Registration__c', registration.Id, { Status__c: originalStatus }, accessToken);
+    });
+  });
+
+  // ── JIRA STORY: UEP-2549 (Done) — Remove 'Inactive' Event Status value ──
+  // Validation points covered in this scenario:
+  //   1. 'Inactive' is no longer selectable in Event_Status__c's active picklist.
+  //   2. No existing Summit_Events__c records remain with Event_Status__c = 'Inactive'.
+  //   3. A normal status round-trip on the shared fixture event still saves
+  //      cleanly post-removal — no automation/validation-rule error results
+  //      from the removal.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-009] Related to UEP-230 (SETUP-006) per this story's own text —
+  // both target the same Event_Status__c field, but are kept as separate
+  // tests since they're separate Jira stories with separate scope (UEP-230 is
+  // the original 6-value lifecycle; UEP-2549 is the later bug-fix removing a
+  // stray 7th value that had crept in).
+  test('[SETUP-009] \'Inactive\' is no longer a selectable Event Status value, no records remain set to it, and normal status changes still save cleanly', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    await test.step('\'Inactive\' is not in the active picklist', async () => {
+      const describe = await describeObject('Summit_Events__c', accessToken);
+      const statusField = describe.fields.find((f: any) => f.name === 'Event_Status__c');
+      const activeValues = (statusField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeValues).not.toContain('Inactive');
+    });
+
+    await test.step('No existing records remain with Status = Inactive', async () => {
+      const stragglers = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Status__c = 'Inactive'`, accessToken);
+      expect(stragglers.length, 'No Summit_Events__c record should still be set to the removed \'Inactive\' value').toBe(0);
+    });
+
+    await test.step('No automation/validation-rule errors result from the removal — a normal status round-trip still saves cleanly', async () => {
+      await markSummitEventDraft(FIXTURE_EVENT_NAME);
+      await reactivateSummitEvent(FIXTURE_EVENT_NAME);
+
+      const [event] = await runSOQL(
+        `SELECT Event_Status__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+        accessToken
+      );
+      expect(event.Event_Status__c, 'Draft -> Active round-trip should complete with no errors post-removal').toBe('Active');
+    });
+  });
+
+  // ── JIRA STORY: UEP-2820 (PPV) — Event Ticketing: Allow Ticket Price Edits After a Ticket Type Is Saved ──
+  // Validation points covered in this scenario:
+  //   1. Editing a saved event's price (event-level Event_Fee__c, and
+  //      instance-level Event_Fee_Override__c) saves with no error.
+  //   2. Moving a $0.00 event to a priced one with no Cost Center Code set is
+  //      still blocked (the SETUP-001 Cost-Center-required-on-Active rule
+  //      isn't bypassed just because this is now an EDIT instead of a create).
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-010] No dedicated "Ticket Type" object or field is referenced
+  // anywhere else in this codebase (checked 2026-12-08) — UEP-2820's own text
+  // reverses "Price is set at creation and cannot be edited once the Ticket
+  // Type is saved" (UEP-2096) and "lock the price once registrations exist"
+  // (UEP-2502 line 4), both of which, in this org's actual schema, map onto
+  // the event's own Event_Fee__c (event-level) and the instance's
+  // Event_Fee_Override__c (instance-level) — there's no separate "Ticket
+  // Type" custom object anywhere this suite has ever touched. Built against
+  // those two confirmed fields; correct this mapping if a live describe ever
+  // turns up an actual distinct Ticket Type object instead. Uses
+  // FIXTURE_EVENT_NAME (exclusive to this spec file) and reverts both fields
+  // to their original values afterward.
+  test('[SETUP-010] A saved event/instance price can be edited with no error, but moving $0 to a priced ticket with no Cost Center Code is still blocked', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    const [event] = await runSOQL(
+      `SELECT Id, Event_Fee__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+      accessToken
+    );
+    const originalFee = event.Event_Fee__c;
+    const [instance] = await runSOQL(
+      `SELECT Id, Event_Fee_Override__c FROM Summit_Events_Instance__c WHERE Event__c = '${event.Id}' LIMIT 1`,
+      accessToken
+    );
+    const originalOverride = instance.Event_Fee_Override__c;
+
+    await test.step('Editing a saved price at both event and instance level saves with no error', async () => {
+      await updateRecord('Summit_Events__c', event.Id, { Event_Fee__c: 150 }, accessToken);
+      await updateRecord('Summit_Events_Instance__c', instance.Id, { Event_Fee_Override__c: 75 }, accessToken);
+
+      const [afterEdit] = await runSOQL(`SELECT Event_Fee__c FROM Summit_Events__c WHERE Id = '${event.Id}'`, accessToken);
+      expect(Number(afterEdit.Event_Fee__c)).toBe(150);
+      const [afterInstanceEdit] = await runSOQL(`SELECT Event_Fee_Override__c FROM Summit_Events_Instance__c WHERE Id = '${instance.Id}'`, accessToken);
+      expect(Number(afterInstanceEdit.Event_Fee_Override__c)).toBe(75);
+
+      // Revert — FIXTURE_EVENT_NAME is otherwise documented (SETUP-001) as
+      // Event_Fee__c = 100.
+      await updateRecord('Summit_Events__c', event.Id, { Event_Fee__c: originalFee }, accessToken);
+      await updateRecord('Summit_Events_Instance__c', instance.Id, { Event_Fee_Override__c: originalOverride ?? null }, accessToken);
+    });
+
+    await test.step('Moving a $0 event to a priced one with no Cost Center Code set is still blocked', async () => {
+      const name = `UEP-2820 No Cost Center ${Date.now()}`;
+      const throwawayId = await createRecord('Summit_Events__c', {
+        Name: name,
+        Event_Name__c: name,
+        Event_Status__c: 'Active',
+        Event_Fee__c: 0,
+        Start_Date__c: event.Start_Date__c,
+        End_Date__c: event.End_Date__c,
+      }, accessToken);
+      expect(throwawayId, 'A $0 Active event with no Cost Center Code should save fine').toBeTruthy();
+
+      await expectSalesforceRejection(
+        updateRecord('Summit_Events__c', throwawayId, { Event_Fee__c: 50 }, accessToken),
+        /Cost Center Code is required/
+      );
+
+      await deleteRecord('Summit_Events__c', throwawayId, accessToken);
+    });
+  });
+
+  // [SETUP-010 cont.] UEP-2820's remaining two scenarios (a NEW registration
+  // after the price change is charged the new price; an EXISTING
+  // registration from before the change keeps its OLD price) need a full
+  // live paid-registration flow with real payment capture to verify what
+  // amount actually gets charged/stored per registration — a materially
+  // different precondition from the pure API field-edit checks above, and
+  // out of this schema/API-only file's scope (REG-/PAY- own that kind of
+  // flow elsewhere in this suite).
+  test('[SETUP-010 cont.] A new registration after a ticket price change is charged the new price; an existing registration keeps its old price', async () => {
+    test.skip(true, 'Needs a full live paid-registration flow (register once before the price change, again after, then compare each registration\'s actually-charged amount) — out of scope for this schema/API-only spec file. REG-/PAY- own full registration-and-payment flows elsewhere in this suite.');
+  });
+
+  // ── JIRA STORY: UEP-2821 (PPV) — Allow an Event Instance to be moved to a different Event ──
+  // Validation points covered in this scenario:
+  //   1. Changing an Instance's Event__c lookup to a different Summit_Events__c
+  //      record succeeds (reverses the master-detail "no reparenting" block
+  //      this story's own text describes as the root cause).
+  //   2. Summit_Events_Registration__c carries its own independent Event__c
+  //      lookup (a real reference field, not derived through the Instance) —
+  //      the schema-level reason moving an Instance doesn't cascade to update
+  //      any registration or ticket type already pointed at the old event.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-011] UEP-2821 is PPV (not yet confirmed Done/live) — this asserts
+  // the FIXED behavior the story's own AC describes (reparenting succeeds).
+  // If this sandbox hasn't received the fix yet, step 1 below will instead
+  // throw Salesforce's standard master-detail reparenting error ("...field is
+  // a master-detail field and reparenting is turned off...") — that's the
+  // CURRENT, pre-fix behavior this story's own text documents, not a mistake
+  // in this test. Confirm live and wrap step 1 in test.fail() if this
+  // sandbox still has the old behavior. Uses two throwaway events + a
+  // throwaway instance (not FIXTURE_EVENT_NAME) since reparenting the shared
+  // fixture's own instance would break every other test in this file relying
+  // on it.
+  test('[SETUP-011] An Instance\'s Event lookup can be moved to a different Event; a Registration\'s own Event lookup is independent of the Instance', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    const [fixtureWindow] = await runSOQL(
+      `SELECT Start_Date__c, End_Date__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+      accessToken
+    );
+
+    const sourceName = `UEP-2821 Source ${Date.now()}`;
+    const sourceEventId = await createRecord('Summit_Events__c', {
+      Name: sourceName,
+      Event_Name__c: sourceName,
+      Event_Status__c: 'Draft',
+      Event_Fee__c: 0,
+      Start_Date__c: fixtureWindow.Start_Date__c,
+      End_Date__c: fixtureWindow.End_Date__c,
+    }, accessToken);
+
+    const destName = `UEP-2821 Destination ${Date.now()}`;
+    const destEventId = await createRecord('Summit_Events__c', {
+      Name: destName,
+      Event_Name__c: destName,
+      Event_Status__c: 'Draft',
+      Event_Fee__c: 0,
+      Start_Date__c: fixtureWindow.Start_Date__c,
+      End_Date__c: fixtureWindow.End_Date__c,
+    }, accessToken);
+
+    const instanceId = await createSummitEventInstance(sourceEventId, { Name: 'UEP-2821 Instance' });
+
+    await test.step('Cloning-equivalent: changing the Instance\'s Event lookup to a different Event succeeds', async () => {
+      await updateRecord('Summit_Events_Instance__c', instanceId, { Event__c: destEventId }, accessToken);
+      const [movedInstance] = await runSOQL(`SELECT Event__c FROM Summit_Events_Instance__c WHERE Id = '${instanceId}'`, accessToken);
+      expect(movedInstance.Event__c, 'The Instance should now show under the destination Event').toBe(destEventId);
+    });
+
+    await test.step('A Registration\'s own Event lookup is a real, independent reference field (not derived through the Instance)', async () => {
+      const describe = await describeObject('Summit_Events_Registration__c', accessToken);
+      const eventLookupField = describe.fields.find((f: any) => f.name === 'Event__c');
+      expect(eventLookupField, 'Event__c not found on Summit_Events_Registration__c describe').toBeTruthy();
+      expect(eventLookupField.type, 'Should be a true lookup/reference field, confirming it holds its own independent value rather than being derived from the Instance it was registered against').toBe('reference');
+    });
+
+    await deleteRecord('Summit_Events_Instance__c', instanceId, accessToken);
+    await deleteRecord('Summit_Events__c', sourceEventId, accessToken);
+    await deleteRecord('Summit_Events__c', destEventId, accessToken);
+  });
+
+  // [SETUP-011 cont.] UEP-2821's own description (above) only documents the
+  // master-detail reparenting restriction itself — it does NOT mention any
+  // rule gating the move by the destination event's own status (Planning/
+  // Draft/Active only). That status-gate appears to be this scenario-set's
+  // own paraphrase, not something stated in the actual Jira text, so it
+  // isn't safely assertable without a live describe of whatever validation
+  // rule (if any) actually governs this, or BA/dev confirmation of the
+  // intended rule.
+  test('[SETUP-011 cont.] A Planning/Draft instance cannot be moved to an Event that isn\'t Planning/Draft/Active', async () => {
+    test.skip(true, 'This specific destination-status restriction isn\'t described anywhere in UEP-2821\'s own Jira text (only the master-detail reparenting block itself is) — needs BA/dev confirmation of the actual intended rule, or a live describe of whatever validation rule enforces it, before writing a real assertion instead of guessing.');
+  });
+
+  // ── JIRA STORY: UEP-2840 (PPV) — Add additional Picklist values to Region Field ──
+  // Validation points covered in this scenario:
+  //   1. Region__c's active values total exactly 12, sorted alphabetically,
+  //      with 'Other' always last.
+  //   2. 'Mid-West' is renamed to 'Midwest' (present once, active; the old
+  //      'Mid-West' label is gone entirely, not left behind inactive).
+  //   3. A new value with no Area dependency (Boston) saves fine with
+  //      Area__c left blank.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-012] UEP-2840 is PPV. Checks the active-value SET and that it's
+  // self-sorted (compares the live array against its own .sort() rather than
+  // hardcoding one fixed literal ordering) instead of assuming a specific
+  // hyphen/space tie-break, since the story only specifies "sort Alphabetical"
+  // not a precise collation rule. Reuses FIXTURE_EVENT_NAME for the Boston/
+  // blank-Area check (temporary — reverted back to 'New England'/'Boston, MA',
+  // SETUP-001's own established state, at the end).
+  test('[SETUP-012] Region offers exactly the 12 new values, alphabetically sorted with Other last, Mid-West renamed (not duplicated) to Midwest, and a new no-Area-dependency value saves fine', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    let activeRegionValues: string[] = [];
+    await test.step('Region active values: exactly 12, alphabetical, Other last', async () => {
+      const describe = await describeObject('Summit_Events__c', accessToken);
+      const regionField = describe.fields.find((f: any) => f.name === 'Region__c');
+      expect(regionField, 'Region__c not found on Summit_Events__c describe').toBeTruthy();
+
+      activeRegionValues = (regionField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeRegionValues).toHaveLength(12);
+      expect(activeRegionValues[activeRegionValues.length - 1]).toBe('Other');
+
+      const withoutOther = activeRegionValues.slice(0, -1);
+      expect(withoutOther, 'Every value before Other should already be in alphabetical order').toEqual([...withoutOther].sort());
+
+      expect(activeRegionValues).toEqual(expect.arrayContaining([
+        'New York Tri-state', 'Boston', 'Florida', 'Southern California', 'Northern California',
+      ]));
+    });
+
+    await test.step('Mid-West is renamed to Midwest, not duplicated', async () => {
+      const describe = await describeObject('Summit_Events__c', accessToken);
+      const regionField = describe.fields.find((f: any) => f.name === 'Region__c');
+      const allValues = (regionField.picklistValues ?? []).map((pv: any) => pv.value);
+
+      expect(activeRegionValues).toContain('Midwest');
+      // Checked against the FULL list (active + inactive), not just active —
+      // a true rename leaves no 'Mid-West' entry behind at all, inactive or not.
+      expect(allValues).not.toContain('Mid-West');
+    });
+
+    await test.step('A new value with no Area dependency (Boston) saves fine with Area left blank', async () => {
+      const [event] = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`, accessToken);
+      await updateRecord('Summit_Events__c', event.Id, { Region__c: 'Boston', Area__c: null }, accessToken);
+
+      const [saved] = await runSOQL(`SELECT Region__c, Area__c FROM Summit_Events__c WHERE Id = '${event.Id}'`, accessToken);
+      expect(saved.Region__c).toBe('Boston');
+      expect(saved.Area__c).toBeFalsy();
+
+      // Revert — SETUP-001 establishes and depends on Region__c = 'New
+      // England' / Area__c = 'Boston, MA' as this fixture's steady state.
+      await updateRecord('Summit_Events__c', event.Id, { Region__c: 'New England', Area__c: 'Boston, MA' }, accessToken);
+    });
+  });
+
+  // ── JIRA STORY: UEP-2426 (Done) — Summit Event Field and Filter Adjustments from UAT (this agent's assigned scenarios only — see the sibling FILTER-001-to-011 file for the rest) ──
+  // Validation points covered in this scenario:
+  //   1. School/College/Unit (College__c) is no longer required — an event
+  //      saves fine with it left blank.
+  //   2. 'All-Alumni' no longer appears in the Category (Filter_Category__c)
+  //      active picklist.
+  //   3. The field backing "Location Type" is now labeled "Event Format"
+  //      (Summit_Events__c.Location_Type__c), with In Person/Hybrid/Online as
+  //      its active values.
+  //   4. The Area field's inline help text includes "Does not display to
+  //      Registrants".
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-013] This is the schema/admin-field half of UEP-2426 — the
+  // discovery-filter-bar half of this same story is built in the sibling
+  // FILTER-001-to-011 file by a different agent; nothing here duplicates
+  // that. All 4 checks are pure Summit_Events__c describe/field reads,
+  // consistent with this file's API-only style. 'All-Alumni' being gone from
+  // the active Filter_Category__c picklist is independently corroborated by
+  // summitEventSetupHelper.ts's own PICKLIST_FUZZY_KEYWORDS comment
+  // (confirmed live 2026-09-30 on ueptest). Label/help-text checks read
+  // describe's own field.label/field.inlineHelpText metadata rather than a
+  // rendered page, so a page-layout-only override (not reflected in the
+  // field's own metadata) wouldn't be caught here — flag that gap if a live
+  // check ever shows the rendered UI disagreeing with these describe-level
+  // values.
+  test('[SETUP-013] School/College/Unit is optional, \'All-Alumni\' is gone from Category, Location Type now reads \'Event Format\' with In Person/Hybrid/Online, and Area\'s help text is updated', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    await test.step('Event saves with School/College/Unit (College__c) left blank', async () => {
+      const [event] = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`, accessToken);
+      await updateRecord('Summit_Events__c', event.Id, { College__c: null }, accessToken);
+      const [saved] = await runSOQL(`SELECT College__c FROM Summit_Events__c WHERE Id = '${event.Id}'`, accessToken);
+      expect(saved.College__c, 'College__c should now save as blank with no error').toBeFalsy();
+    });
+
+    const describe = await describeObject('Summit_Events__c', accessToken);
+
+    await test.step('Category (Filter_Category__c) no longer offers \'All-Alumni\'', async () => {
+      const categoryField = describe.fields.find((f: any) => f.name === 'Filter_Category__c');
+      const activeValues = (categoryField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeValues).not.toContain('All-Alumni');
+    });
+
+    await test.step('Location_Type__c now reads "Event Format" with In Person/Hybrid/Online active', async () => {
+      const formatField = describe.fields.find((f: any) => f.name === 'Location_Type__c');
+      expect(formatField.label, 'Field label should now read "Event Format", not "Location Type"').toBe('Event Format');
+      const activeValues = (formatField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeValues).toEqual(['In Person', 'Hybrid', 'Online']);
+    });
+
+    await test.step('Area field\'s help text includes "Does not display to Registrants"', async () => {
+      const areaField = describe.fields.find((f: any) => f.name === 'Area__c');
+      expect(areaField.inlineHelpText ?? '').toContain('Does not display to Registrants');
+    });
+  });
+
+  // ── JIRA STORY: UEP-2576 (Done) — Event Record Category (multi-select, required) (this agent's assigned scenarios only) ──
+  // Validation points covered in this scenario:
+  //   1. Saving an event with no Category (Filter_Category__c) selected is
+  //      blocked — it's required.
+  //   2. Selecting multiple categories and saving persists all of them
+  //      (Filter_Category__c is a multi-select picklist).
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-014] Flagging a real discrepancy rather than silently working
+  // around it: SETUP-001's own already-confirmed-live negative test
+  // (2026-11-11) creates a Draft Summit_Events__c record with NO
+  // Filter_Category__c at all, and it saves successfully — directly
+  // contradicting a blanket "Category is always required" reading of this
+  // story. The likely reconciliation (same shape as SETUP-001's own
+  // Cost-Center-required-on-Active-only finding) is that the requirement is
+  // scoped to Event_Status__c = 'Active', not every status — so the
+  // negative check below uses an Active throwaway record (Event_Fee__c = 0,
+  // so the unrelated Cost-Center rule can't also fire) to actually exercise
+  // it. If this still saves successfully live, that confirms the
+  // requirement isn't Active-scoped either and needs a fresh look rather
+  // than this test being wrong.
+  test('[SETUP-014] Saving an Active event with no Category is blocked; selecting multiple Categories persists all of them', async () => {
+    test.setTimeout(60000);
+    const accessToken = await getSFAccessToken();
+
+    const [fixtureWindow] = await runSOQL(
+      `SELECT Start_Date__c, End_Date__c FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`,
+      accessToken
+    );
+
+    await test.step('Saving an event with no Category selected is blocked', async () => {
+      const name = `UEP-2576 No Category ${Date.now()}`;
+      await expectSalesforceRejection(
+        createRecord('Summit_Events__c', {
+          Name: name,
+          Event_Name__c: name,
+          Event_Status__c: 'Active',
+          Event_Fee__c: 0,
+          Start_Date__c: fixtureWindow.Start_Date__c,
+          End_Date__c: fixtureWindow.End_Date__c,
+          // Filter_Category__c deliberately omitted.
+        }, accessToken),
+        /Categor(y|ies)/i
+      );
+    });
+
+    await test.step('Selecting multiple Categories and saving persists all of them', async () => {
+      const describe = await describeObject('Summit_Events__c', accessToken);
+      const categoryField = describe.fields.find((f: any) => f.name === 'Filter_Category__c');
+      const activeValues: string[] = (categoryField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeValues.length, 'Need at least 2 active Category values to test multi-select').toBeGreaterThanOrEqual(2);
+      const chosen = activeValues.slice(0, 2);
+
+      const name = `UEP-2576 Multi Category ${Date.now()}`;
+      const throwawayId = await createRecord('Summit_Events__c', {
+        Name: name,
+        Event_Name__c: name,
+        Event_Status__c: 'Active',
+        Event_Fee__c: 0,
+        Filter_Category__c: chosen.join(';'),
+        Start_Date__c: fixtureWindow.Start_Date__c,
+        End_Date__c: fixtureWindow.End_Date__c,
+      }, accessToken);
+      expect(throwawayId, 'An event with multiple Categories selected should save successfully').toBeTruthy();
+
+      const [saved] = await runSOQL(`SELECT Filter_Category__c FROM Summit_Events__c WHERE Id = '${throwawayId}'`, accessToken);
+      const savedValues = String(saved.Filter_Category__c ?? '').split(';').filter(Boolean);
+      expect(savedValues.sort()).toEqual([...chosen].sort());
+
+      await deleteRecord('Summit_Events__c', throwawayId, accessToken);
+    });
+  });
+
+  // ── JIRA STORY: UEP-2730 (Done) — Instance Location Type Override Picklist Doesn't Match the Event Format Values (this agent's assigned scenarios only) ──
+  // Validation points covered in this scenario:
+  //   1. Location_Type_Override__c offers In Person/Hybrid/Online active,
+  //      same order as the event's own Location_Type__c; On-Site/Off-Campus
+  //      present but inactive (deactivated, not deleted).
+  //   2. Setting the override to Hybrid/Online shows the correctly mapped
+  //      card label (Hybrid/Virtual) on the public listing card.
+  //   3. An existing pre-migration instance (old On-Site/Off-Campus
+  //      override) now displays as "In Person" on its public listing card.
+  //   4. Attempting to set the override to an inactive value (e.g.
+  //      'On-Site') is rejected — restricted picklist.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [SETUP-015] Field/value names and the exact rejection wording ("bad
+  // value for restricted picklist") are taken verbatim from UEP-2730's own
+  // description, not guessed. Temporarily overrides FIXTURE_EVENT_NAME's own
+  // Instance for the card-label checks (reverted to no override afterward —
+  // SETUP-001 already establishes this fixture's own Location_Type__c as
+  // 'Online' with no instance-level override, so reverting restores exactly
+  // that). The "pre-migration data" check is read-only and depends on at
+  // least one such legacy record already existing somewhere in this org —
+  // if none exist (e.g. a freshly refreshed sandbox with no migrated
+  // history), that step's own assertion will fail with a clear message
+  // rather than silently passing; it isn't something this suite can
+  // fabricate without reproducing the exact pre-fix, now-blocked
+  // restricted-picklist state. Deliberately does NOT reactivate a found
+  // legacy event if it's currently Draft/unpublished — doing so would be an
+  // unsolicited change to an unrelated, already-retired record in a shared
+  // sandbox; if the found event isn't published, the card-label assertion
+  // will fail for that unrelated reason, not a wrongly-mapped label.
+  test('[SETUP-015] Instance Location Type Override matches the Event Format value set, maps to the correct card label, and rejects inactive legacy values', async ({ page }) => {
+    test.setTimeout(120000);
+    const accessToken = await getSFAccessToken();
+
+    await test.step('Override offers In Person/Hybrid/Online active (same order as the event), On-Site/Off-Campus inactive', async () => {
+      const describe = await describeObject('Summit_Events_Instance__c', accessToken);
+      const overrideField = describe.fields.find((f: any) => f.name === 'Location_Type_Override__c');
+      expect(overrideField, 'Location_Type_Override__c not found on Summit_Events_Instance__c describe').toBeTruthy();
+
+      const activeValues = (overrideField.picklistValues ?? []).filter((pv: any) => pv.active).map((pv: any) => pv.value);
+      expect(activeValues).toEqual(['In Person', 'Hybrid', 'Online']);
+
+      const onSite = overrideField.picklistValues.find((pv: any) => pv.value === 'On-Site');
+      const offCampus = overrideField.picklistValues.find((pv: any) => pv.value === 'Off-Campus');
+      expect(onSite, 'On-Site should still exist on the picklist, just inactive').toBeTruthy();
+      expect(offCampus, 'Off-Campus should still exist on the picklist, just inactive').toBeTruthy();
+      expect(onSite.active).toBe(false);
+      expect(offCampus.active).toBe(false);
+    });
+
+    const [event] = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Name__c = '${FIXTURE_EVENT_NAME}' LIMIT 1`, accessToken);
+    const [instance] = await runSOQL(`SELECT Id, Location_Type_Override__c FROM Summit_Events_Instance__c WHERE Event__c = '${event.Id}' LIMIT 1`, accessToken);
+    const originalOverride = instance.Location_Type_Override__c;
+    // Same card-container XPath summitRegistrationPage.ts's own eventCard
+    // uses — inlined here since this API-only spec file doesn't import that
+    // page class. Confirms the mapped word appears somewhere in the card's
+    // own text, not a specific unconfirmed badge/class locator.
+    const card = page.locator(`//h3[normalize-space()='${FIXTURE_EVENT_NAME}']/ancestor::div[@class='summit-events-event-card']`);
+
+    await test.step('Setting the override to Hybrid/Online shows the correctly mapped card label (Hybrid/Virtual)', async () => {
+      await reactivateSummitEvent(FIXTURE_EVENT_NAME);
+
+      await updateRecord('Summit_Events_Instance__c', instance.Id, { Location_Type_Override__c: 'Hybrid' }, accessToken);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await expect(card, 'Card should be visible with Hybrid override set').toBeVisible({ timeout: 20000 });
+      await expect(card, 'Hybrid override should show the "Hybrid" card label').toContainText('Hybrid');
+
+      await updateRecord('Summit_Events_Instance__c', instance.Id, { Location_Type_Override__c: 'Online' }, accessToken);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await expect(card, 'Online override should show the "Virtual" card label, not "Online"').toContainText('Virtual');
+    });
+
+    await test.step('An existing pre-migration instance (old On-Site/Off-Campus override) now displays as "In Person"', async () => {
+      const legacyInstances = await runSOQL(
+        `SELECT Id, Event__c FROM Summit_Events_Instance__c WHERE Location_Type_Override__c IN ('On-Site', 'Off-Campus') LIMIT 1`,
+        accessToken
+      );
+      expect(
+        legacyInstances.length,
+        'Expected at least one pre-migration Instance with a legacy On-Site/Off-Campus override to exist in this org to verify the migration-display rule — if none exist in this sandbox, this needs a manually-seeded legacy record (On-Site/Off-Campus is now an inactive restricted-picklist value, so it can no longer be set via a fresh create/update to simulate one)'
+      ).toBeGreaterThan(0);
+
+      const [legacyEvent] = await runSOQL(`SELECT Event_Name__c FROM Summit_Events__c WHERE Id = '${legacyInstances[0].Event__c}' LIMIT 1`, accessToken);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      const legacyCard = page.locator(`//h3[normalize-space()='${legacyEvent.Event_Name__c}']/ancestor::div[@class='summit-events-event-card']`);
+      await expect(legacyCard, 'A migrated On-Site/Off-Campus override should now display as "In Person" on its card').toContainText('In Person', { timeout: 20000 });
+    });
+
+    await test.step('Attempting to set the override to an inactive value (On-Site) is rejected — restricted picklist', async () => {
+      await expectSalesforceRejection(
+        updateRecord('Summit_Events_Instance__c', instance.Id, { Location_Type_Override__c: 'On-Site' }, accessToken),
+        /bad value for restricted picklist/i
+      );
+    });
+
+    // Revert — SETUP-001 establishes this fixture's Instance with no override set.
+    await updateRecord('Summit_Events_Instance__c', instance.Id, { Location_Type_Override__c: originalOverride ?? null }, accessToken);
   });
 });
