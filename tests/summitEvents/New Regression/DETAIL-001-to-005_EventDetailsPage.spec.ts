@@ -250,4 +250,88 @@ test.describe('Event Details Page', () => {
     await markSummitEventDraft('Multi-Level Event Automation');
   });
 
+  // ── JIRA STORY: UEP-218 (PPV) — Instance Record Link to Its Public Details Page ──
+  // Validation points covered in this scenario:
+  //   1. [H] A single-level instance's Instance_Details_Page_Link__c holds a
+  //      plain URL opening that exact instance's own public Details page —
+  //      matching the real "More Info" link's actual destination.
+  //   2. [N] A Multi-Level event's instance leaves this field blank (no
+  //      standalone Details page exists for it).
+  //   3. [N] An Event with an Alternate Registration URL also leaves this
+  //      field blank.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [DETAIL-006] UEP-218's own Jira status is still PPV (not Done) — flagged
+  // here per the "cross-check Jira before building" convention rather than
+  // skipped outright, since the field itself is confirmed already live and
+  // working regardless of ticket status. The story's own "Scope [DECIDED]"
+  // notes confirm this is a pure FORMULA field — "Formula field, no flow and
+  // no Apex... it's always current in every org and needs no backfill" — so
+  // this is entirely a backend/SOQL check, no UI dependency strictly needed
+  // (the [H] step below adds one light UI cross-check anyway, matching this
+  // file's own established mixed API+UI style).
+  //
+  // Confirmed live on ueptest 2026-12-08 via describeObject + direct SOQL
+  // (not guessed): the field is Summit_Events_Instance__c.Instance_Details_
+  // Page_Link__c, and its real formula is NULL whenever ANY of (the org's
+  // base-URL custom setting is blank) OR (Event__r.Multi_Level_Event__c) OR
+  // (this Instance's own Alternate_Registration_URL_Override__c is set) OR
+  // (Event__r.Alternate_Registration_URL__c is set); otherwise it resolves
+  // to "<base>/<events path>/detail?instanceId=<CASESAFEID(Id)>" — exactly
+  // the 3 scenarios below, each reproduced against real existing live data
+  // (not fabricated fixtures): this file's own INSTANCE_ID ("All Features
+  // Event Automation"'s single-level instance), 3 real Multi-Level events,
+  // and "Welfare Event" (a real event with Alternate_Registration_URL__c
+  // populated, confirmed = "https://www.microsoft.com").
+  test('[DETAIL-006] The Instance Details Page Link field holds the instance\'s own public Details page URL for a single-level instance, and is correctly left blank for a Multi-Level instance or an Event with an Alternate Registration URL', async ({ page }) => {
+    const accessToken = await getSFAccessToken();
+
+    await test.step('[H] Single-level instance: the field holds a plain URL opening that exact instance\'s own Details page, matching the real "More Info" destination', async () => {
+      const [instance] = await runSOQL(
+        `SELECT Id, Instance_Details_Page_Link__c FROM Summit_Events_Instance__c WHERE Id = '${INSTANCE_ID}'`,
+        accessToken
+      );
+      expect(instance, 'Fixture instance should exist').toBeTruthy();
+      expect(instance.Instance_Details_Page_Link__c, 'Single-level instance should have a non-blank Details page URL').toBeTruthy();
+      expect(instance.Instance_Details_Page_Link__c, 'Should be a real URL to this exact instance\'s own detail page').toContain(`/engage/events/detail?instanceId=${INSTANCE_ID}`);
+
+      const data = { ...overrideBase };
+      await reactivateSummitEvent(data.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      const register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openEventDetailsPage(page, register);
+
+      // Cross-check: the field's own URL (minus its query string) should
+      // match what the real public site's "More Info" link actually opens —
+      // not just be internally self-consistent.
+      expect(page.url(), 'The real "More Info" link\'s destination should match the field\'s own URL').toContain(instance.Instance_Details_Page_Link__c.split('?')[0]);
+    });
+
+    await test.step('[N] Multi-Level event instance: the field is blank (no standalone Details page exists for a Multi-Level event)', async () => {
+      const multiLevelInstances = await runSOQL(
+        `SELECT Id, Instance_Details_Page_Link__c, Event__r.Event_Name__c
+         FROM Summit_Events_Instance__c WHERE Event__r.Multi_Level_Event__c = true LIMIT 5`,
+        accessToken
+      );
+      expect(multiLevelInstances.length, 'At least one Multi-Level event instance should exist to check against').toBeGreaterThan(0);
+      for (const inst of multiLevelInstances) {
+        expect(inst.Instance_Details_Page_Link__c, `Multi-Level event "${inst.Event__r?.Event_Name__c}"'s instance should have a blank Details Page Link`).toBeFalsy();
+      }
+    });
+
+    await test.step('[N] Event with an Alternate Registration URL: the field is also blank', async () => {
+      const altUrlInstances = await runSOQL(
+        `SELECT Id, Instance_Details_Page_Link__c, Event__r.Event_Name__c
+         FROM Summit_Events_Instance__c WHERE Event__r.Alternate_Registration_URL__c != null LIMIT 5`,
+        accessToken
+      );
+      expect(altUrlInstances.length, 'At least one Event with an Alternate Registration URL should exist to check against').toBeGreaterThan(0);
+      for (const inst of altUrlInstances) {
+        expect(inst.Instance_Details_Page_Link__c, `"${inst.Event__r?.Event_Name__c}" (has an Alternate Registration URL) should have a blank Details Page Link on its instance`).toBeFalsy();
+      }
+    });
+  });
+
 });

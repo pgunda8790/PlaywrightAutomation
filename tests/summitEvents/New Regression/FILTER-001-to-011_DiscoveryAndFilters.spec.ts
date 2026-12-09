@@ -7,8 +7,18 @@ import {
   getSummitRegistrationRows,
   applyCategoryFilter,
   usesNewFilterUI,
+  parseMonthYearHeading,
 } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import {
+  ensureSummitEventReady,
+  reactivateSummitEvent,
+  markSummitEventDraft,
+  checkSummitEventExists,
+  createSummitEvent,
+  createSummitEventInstance,
+} from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { getSFAccessToken } from '../../../utils/sfJwtAuth';
+import { runSOQL, updateRecord } from '../../../utils/apiHelper';
 
 // Consolidates FILTER-001 .. FILTER-011. Reuses the proven flows from
 // UEP-SUMMIT-34/37/62/74/75. All category-checklist checks are scoped to the
@@ -23,6 +33,112 @@ const categoryScenarios = [
   { eventData: freeEventData, category: 'Educational' },
   { eventData: paidEventData, category: 'Social' },
 ];
+
+// ── Fixtures for UEP-1010/UEP-2614/UEP-2730 below. These are dedicated,
+// hand-built events — not driven by a "Summit Event Creation" Excel row like
+// the rest of this file — because each needs date windows or field values
+// (a previous-month-spanning instance, a 2-months-out instance, rich-HTML
+// description text, a migrated Location Type Override) that don't fit the
+// shared Excel-row shape. ensureCustomSummitEventFixture below mirrors
+// summitEventSetupHelper.ts's own create-or-reconcile pattern (never just
+// create-if-missing — a stale date window left over from an earlier run
+// would silently invalidate the very scenario a fixture exists to prove), but
+// stays local to this file to avoid touching that shared module.
+const LIST_VIEW_SPANNING_EVENT_NAME = 'List View Spanning Event Automation';
+const LIST_VIEW_FUTURE_EVENT_NAME = 'List View Future Month Event Automation';
+const RICH_TEXT_EVENT_NAME = 'Rich Text Listing Automation';
+const RICH_TEXT_FALLBACK_EVENT_NAME = 'Rich Text Fallback Automation';
+const EVENT_FORMAT_MIGRATION_EVENT_NAME = 'Event Format Migration Automation';
+
+const RICH_TEXT_HTML =
+  '<p>Join our <b>Advancement</b> team for an <i>exclusive</i> evening celebrating ' +
+  '<u>outstanding</u> alumni achievement. <a href="https://www.bu.edu/alumni/">Learn more</a>.</p>';
+const RICH_TEXT_FALLBACK_HTML =
+  'Full event details: <b>doors open early</b> — arrive by 6pm for best seating.';
+
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysToDate(d: Date, days: number): Date {
+  const result = new Date(d);
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+function lastDayOfMonth(year: number, monthIndex: number): Date {
+  // Day 0 of the FOLLOWING month is the last day of monthIndex (JS Date
+  // normalizes the month overflow correctly either direction).
+  return new Date(year, monthIndex + 1, 0);
+}
+
+// A safe "not in the past, not stale" default date window for the custom
+// fixtures below — distinct from (but numerically similar to) the Excel-row
+// fixtures' own "+15 days / +1 month" default in summitEventSetupHelper.ts.
+// Not reused directly since that function is private to that module; kept
+// local here rather than exporting it just for this one file's use.
+function defaultEventWindow(): { Start_Date__c: string; End_Date__c: string } {
+  const start = addDaysToDate(new Date(), 15);
+  const end = addDaysToDate(start, 30);
+  return { Start_Date__c: isoDate(start), End_Date__c: isoDate(end) };
+}
+
+// Create-or-reconcile for one custom Summit_Events__c + its single instance.
+// Always re-applies eventOverrides/instanceOverrides on an existing record
+// too (not just on first creation) — every date these fixtures use is
+// relative to "today", so a fixture left over from an earlier run must be
+// refreshed every run or the scenario it exists to prove silently stops
+// being true. Event fields are updated BEFORE instance fields on every call
+// — confirmed live in SETUP-001: the org's validation rule requires an
+// instance's Start/End window to already fall within its parent event's, so
+// updating the instance first against a still-stale event window is rejected.
+async function ensureCustomSummitEventFixture(
+  name: string,
+  eventOverrides: Record<string, any> = {},
+  instanceOverrides: Record<string, any> = {}
+): Promise<string> {
+  const accessToken = await getSFAccessToken();
+  const existing = await checkSummitEventExists(name);
+  const defaultWindow = defaultEventWindow();
+  const eventFields = { ...defaultWindow, ...eventOverrides };
+  // Instance dates always get a fresh default too, not just on first
+  // creation — a fixture whose instanceOverrides don't touch dates at all
+  // (e.g. RICH_TEXT_EVENT_NAME, EVENT_FORMAT_MIGRATION_EVENT_NAME below)
+  // would otherwise keep whatever Instance_Start_Date__c/Instance_End_Date__c
+  // it got on its FIRST run forever — eventually drifting into the past and
+  // failing verifyEventAvailabilityAndDate on every later run.
+  const instanceFields = {
+    Instance_Start_Date__c: defaultWindow.Start_Date__c,
+    Instance_End_Date__c: defaultWindow.End_Date__c,
+    ...instanceOverrides,
+  };
+
+  if (!existing) {
+    const eventId = await createSummitEvent({
+      Name: name,
+      Event_Name__c: name,
+      Filter_Category__c: 'Educational',
+      Display_Optional_Donation__c: false,
+      ...eventFields,
+    });
+    await createSummitEventInstance(eventId, { Instance_Title__c: name, ...instanceFields });
+    return eventId;
+  }
+
+  const eventId = existing.Id;
+  await updateRecord('Summit_Events__c', eventId, { Event_Status__c: 'Active', ...eventFields }, accessToken);
+
+  const [instance] = await runSOQL(
+    `SELECT Id FROM Summit_Events_Instance__c WHERE Event__c = '${eventId}' LIMIT 1`,
+    accessToken
+  );
+  if (instance) {
+    await updateRecord('Summit_Events_Instance__c', instance.Id, { Active_Status__c: 'Active', ...instanceFields }, accessToken);
+  } else {
+    await createSummitEventInstance(eventId, { Instance_Title__c: name, ...instanceFields });
+  }
+  return eventId;
+}
 
 test.describe('Discovery & Filters', () => {
 
@@ -475,6 +591,376 @@ test.describe('Discovery & Filters', () => {
       await expect(register.schoolCollegeFilterBadge, 'Collapsing should not clear the selection').toHaveText('1');
       await expect(register.allEventCards, 'Collapsing should not change the filtered listing').toHaveCount(filteredCount);
     });
+  });
+
+  // ── Cleanup + setup for the dedicated custom fixtures used by
+  // [FILTER-012]-[FILTER-016] below (UEP-1010/UEP-2614/UEP-2730) — kept as
+  // its own afterAll/setup pair rather than folded into the existing
+  // categoryScenarios ones above, since none of these fixtures are part of
+  // that Excel-driven set. ──────────────────────────────────────────────
+  test.afterAll(async () => {
+    await markSummitEventDraft(LIST_VIEW_SPANNING_EVENT_NAME);
+    await markSummitEventDraft(LIST_VIEW_FUTURE_EVENT_NAME);
+    await markSummitEventDraft(RICH_TEXT_EVENT_NAME);
+    await markSummitEventDraft(RICH_TEXT_FALLBACK_EVENT_NAME);
+    await markSummitEventDraft(EVENT_FORMAT_MIGRATION_EVENT_NAME);
+  });
+
+  test('List View / Rich Text / Event Format fixtures need to be created', async () => {
+    test.setTimeout(120000);
+    const now = new Date();
+
+    // UEP-1010 Bug 1: an instance that started last month and is still
+    // ongoing into this month (Instance_Start_Date__c previous month,
+    // Instance_End_Date__c current month) — the parent event's own window is
+    // padded 5 days before/10 days after so the "Instance window must fall
+    // within the parent Event's window" validation rule (confirmed live in
+    // SETUP-001) isn't what's under test here.
+    const spanInstanceStart = new Date(now.getFullYear(), now.getMonth() - 1, 20);
+    const spanInstanceEnd = lastDayOfMonth(now.getFullYear(), now.getMonth());
+    await ensureCustomSummitEventFixture(
+      LIST_VIEW_SPANNING_EVENT_NAME,
+      { Start_Date__c: isoDate(addDaysToDate(spanInstanceStart, -5)), End_Date__c: isoDate(addDaysToDate(spanInstanceEnd, 10)) },
+      { Instance_Start_Date__c: isoDate(spanInstanceStart), Instance_End_Date__c: isoDate(spanInstanceEnd) }
+    );
+
+    // UEP-1010 Bug 2: an instance 2 months out, reachable only by paging
+    // forward twice from the default/current month.
+    const futureInstanceStart = new Date(now.getFullYear(), now.getMonth() + 2, 10);
+    const futureInstanceEnd = new Date(now.getFullYear(), now.getMonth() + 2, 20);
+    await ensureCustomSummitEventFixture(
+      LIST_VIEW_FUTURE_EVENT_NAME,
+      { Start_Date__c: isoDate(addDaysToDate(futureInstanceStart, -5)), End_Date__c: isoDate(addDaysToDate(futureInstanceEnd, 10)) },
+      { Instance_Start_Date__c: isoDate(futureInstanceStart), Instance_End_Date__c: isoDate(futureInstanceEnd) }
+    );
+
+    // UEP-2614: rich-HTML Short Listing Description fixture (non-blank, so
+    // buildSummitEventFields' own "skip blank values" merge logic doesn't
+    // apply — this goes straight through as an eventOverride).
+    await ensureCustomSummitEventFixture(RICH_TEXT_EVENT_NAME, { Event_Short_Listing_Description__c: RICH_TEXT_HTML });
+
+    // UEP-2614 fallback fixture: Event_Short_Listing_Description__c must be
+    // genuinely BLANK, not just omitted — buildSummitEventFields/
+    // ensureCustomSummitEventFixture's own eventOverrides merge SKIPS
+    // '' / null / undefined values (same guard summitEventSetupHelper.ts's
+    // buildSummitEventFields uses), so passing '' as an override is silently
+    // a no-op there. Ensure the fixture first, then blank the field (and set
+    // a tag-bearing full description to fall back to) via a direct
+    // updateRecord call, which (unlike the builder's merge) really can clear
+    // a field.
+    const fallbackEventId = await ensureCustomSummitEventFixture(RICH_TEXT_FALLBACK_EVENT_NAME);
+    const accessToken = await getSFAccessToken();
+    await updateRecord(
+      'Summit_Events__c',
+      fallbackEventId,
+      { Event_Short_Listing_Description__c: null, Event_description__c: RICH_TEXT_FALLBACK_HTML },
+      accessToken
+    );
+
+    // UEP-2730: a "migrated" instance — Location_Type_Override__c isn't in
+    // createSummitEventInstance's own INSTANCE_FIELD_NAMES whitelist
+    // (summitEventSetupHelper.ts), so passing it through that helper's row
+    // argument would be silently dropped (the same class of bug caught in
+    // the PAY-004/007 pass — a column the create path quietly ignores). Set
+    // it directly via updateRecord instead, simulating UEP-2730's
+    // post-migration state: an instance whose override was converted from
+    // the now-retired On-Site/Off-Campus to the new "In Person".
+    const eventFormatEventId = await ensureCustomSummitEventFixture(EVENT_FORMAT_MIGRATION_EVENT_NAME, { Location_Type__c: 'In Person' });
+    const [eventFormatInstance] = await runSOQL(
+      `SELECT Id FROM Summit_Events_Instance__c WHERE Event__c = '${eventFormatEventId}' LIMIT 1`,
+      accessToken
+    );
+    expect(eventFormatInstance, `No instance found for "${EVENT_FORMAT_MIGRATION_EVENT_NAME}"`).toBeTruthy();
+    await updateRecord('Summit_Events_Instance__c', eventFormatInstance.Id, { Location_Type_Override__c: 'In Person' }, accessToken);
+  });
+
+  // ── JIRA STORY: UEP-1010 (Done) — "Inconsistent Event Display Behavior in
+  // ListView" ──
+  // Validation points covered in this scenario:
+  //   1. An event that started last month and is still ongoing into this
+  //      month appears in the current month's list with no navigation.
+  //   2. An event scheduled for a future month becomes visible once the
+  //      calendar is paged forward to that month.
+  //   3. Next moves exactly one month forward; Previous moves exactly one
+  //      month back — neither skips.
+  //   4. Alternating Next/Previous repeatedly stays exactly one month per
+  //      click, checked at every step, not just the net result.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [FILTER-012] Cross-checked against Jira: the tracker's own row for this
+  // case cites "UEP-1597" as its story key, but UEP-1597 is not this story —
+  // the Jira issue that actually matches this case's 3-bug description
+  // ("Ongoing Events Across Months Are Not Displayed", "Future Month Events
+  // Are Not Visible", "Next and Previous Buttons Are Not Working as
+  // Expected", all in List View) is UEP-1010, Type=Bug, Status=Done. Same
+  // class of stale tracker reference as PAY-004's real story turning out to
+  // be UEP-232. Note: the pre-existing LIST-001-to-002_ListAndCalendarView.
+  // spec.ts file (a different agent's file, not touched here) already cites
+  // "UEP-1010" for an unrelated Story ("Build summitEventsEventList LWC") —
+  // that attribution looks like the same kind of mislabeling, since a Jira
+  // issue can't carry two different summaries/types; flagging for the user
+  // to reconcile rather than editing that file. LIST-002's own Next/Previous
+  // check only confirms the net round-trip returns to the start month; the
+  // checks here are stricter — every individual click's delta is asserted,
+  // which is what actually catches UEP-1010's Bug 3 ("sometimes skips to the
+  // month before the previous month").
+  test('[FILTER-012] List view shows ongoing and future-month events correctly, and Next/Previous paging moves exactly one month per click', async ({ page }) => {
+    test.setTimeout(90000);
+    await reactivateSummitEvent(LIST_VIEW_SPANNING_EVENT_NAME);
+    await reactivateSummitEvent(LIST_VIEW_FUTURE_EVENT_NAME);
+
+    await test.step('[Bug 1] An event that started last month and is still ongoing appears in the current month\'s list, no navigation needed', async () => {
+      const register = new summitRegistrationPage(page, { EventName: LIST_VIEW_SPANNING_EVENT_NAME });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await expect(
+        register.eventCard,
+        `"${LIST_VIEW_SPANNING_EVENT_NAME}" (started last month, still ongoing) should be visible on the current month's default, unnavigated list`
+      ).toBeVisible({ timeout: 20000 });
+    });
+
+    await test.step('[Bug 2] An event in a future month is visible once navigated forward to that month', async () => {
+      const register = new summitRegistrationPage(page, { EventName: LIST_VIEW_FUTURE_EVENT_NAME });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, register, { EventName: LIST_VIEW_FUTURE_EVENT_NAME });
+      await expect(register.eventCard, `"${LIST_VIEW_FUTURE_EVENT_NAME}" should be visible after paging to its future month`).toBeVisible();
+    });
+
+    await test.step('[Bug 3] Next moves exactly one month forward; Previous moves exactly one month back', async () => {
+      const register = new summitRegistrationPage(page, { EventName: '' });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const start = parseMonthYearHeading(await register.monthYearHeading.innerText());
+
+      await register.nextMonthButton.click();
+      await page.waitForTimeout(1000);
+      const afterNext = parseMonthYearHeading(await register.monthYearHeading.innerText());
+      expect(
+        (afterNext.year - start.year) * 12 + (afterNext.monthIndex - start.monthIndex),
+        'Next should move forward by exactly 1 month, never skip'
+      ).toBe(1);
+
+      await register.previousMonthButton.click();
+      await page.waitForTimeout(1000);
+      const backToStart = parseMonthYearHeading(await register.monthYearHeading.innerText());
+      expect(backToStart, 'Previous should return exactly to the starting month').toEqual(start);
+
+      await register.previousMonthButton.click();
+      await page.waitForTimeout(1000);
+      const afterPrevious = parseMonthYearHeading(await register.monthYearHeading.innerText());
+      expect(
+        (start.year - afterPrevious.year) * 12 + (start.monthIndex - afterPrevious.monthIndex),
+        'Previous should move back by exactly 1 month, never skip (e.g. Sept -> Aug, not July)'
+      ).toBe(1);
+    });
+
+    await test.step('[Edge] Alternating Next/Previous repeatedly stays consistently one month per click', async () => {
+      const register = new summitRegistrationPage(page, { EventName: '' });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      let current = parseMonthYearHeading(await register.monthYearHeading.innerText());
+      const sequence: Array<'next' | 'previous'> = ['next', 'next', 'previous', 'next', 'previous', 'previous'];
+
+      for (const direction of sequence) {
+        const before = current;
+        if (direction === 'next') {
+          await register.nextMonthButton.click();
+        } else {
+          await register.previousMonthButton.click();
+        }
+        await page.waitForTimeout(1000);
+        current = parseMonthYearHeading(await register.monthYearHeading.innerText());
+        const delta = (current.year - before.year) * 12 + (current.monthIndex - before.monthIndex);
+        const expectedDelta = direction === 'next' ? 1 : -1;
+        expect(delta, `Clicking "${direction}" should move exactly 1 month (expected delta ${expectedDelta}, got ${delta})`).toBe(expectedDelta);
+      }
+    });
+  });
+
+  // ── JIRA STORY: UEP-2614 (Done) — "Allow italics and bold in the Event
+  // Short Listing Description - Advancement" ──
+  // Validation points covered in this scenario:
+  //   1. Bold/italic/underline/link entered and saved render as real
+  //      formatting on the public card, not literal tag characters.
+  //   2. An event with no formatting still displays normally (no
+  //      regression).
+  //   3. Clicking the rendered link opens the correct target page.
+  //   4. A card falling back to the full event description shows no raw
+  //      HTML tags either.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [FILTER-013] Per UEP-2614's own "Scope [DECIDED]" note, the fix is two
+  // changes done together — the field itself becomes rich text, AND the
+  // event card is updated to render that formatting — "the field change on
+  // its own would put raw code like '<i>' on the public cards." Scenario 1's
+  // assertion checks for exactly that failure mode (a literal "<i>"/"<b>"
+  // substring in the rendered text) in case only half the fix shipped.
+  test('[FILTER-013] Bold/italic/underline/link formatting in the Event Short Listing Description renders correctly on the public event card', async ({ page }) => {
+    test.setTimeout(90000);
+    await reactivateSummitEvent(RICH_TEXT_EVENT_NAME);
+    await reactivateSummitEvent(RICH_TEXT_FALLBACK_EVENT_NAME);
+    await reactivateSummitEvent(freeEventData?.EventName);
+
+    await test.step('Bold/italic/underline/link entered and saved render as real formatting, not raw tags', async () => {
+      const register = new summitRegistrationPage(page, { EventName: RICH_TEXT_EVENT_NAME });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, register, { EventName: RICH_TEXT_EVENT_NAME });
+
+      const descriptionHtml = await register.description.innerHTML();
+      expect(descriptionHtml, 'Description should render a real <b>/<strong> element, not literal "<b>" text').toMatch(/<(b|strong)[ >]/i);
+      expect(descriptionHtml, 'Description should render a real <i>/<em> element').toMatch(/<(i|em)[ >]/i);
+      expect(descriptionHtml, 'Description should render a real <u> element').toMatch(/<u[ >]/i);
+      expect(descriptionHtml, 'Description should render a real <a> link element').toMatch(/<a[ >]/i);
+
+      const descriptionText = await register.description.innerText();
+      expect(descriptionText, 'Rendered description text should not show literal raw HTML tag characters').not.toMatch(/<[a-z][\s\S]*>/i);
+    });
+
+    await test.step('An event with no formatting still displays normally, no regression', async () => {
+      const plainRegister = new summitRegistrationPage(page, freeEventData);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, plainRegister, freeEventData);
+
+      await expect(plainRegister.description, 'A plain-text description should still render normally').toBeVisible();
+      const plainText = await plainRegister.description.innerText();
+      expect(plainText.trim().length, 'Plain description should have real text content').toBeGreaterThan(0);
+    });
+
+    await test.step('Clicking the rendered link opens the correct target page', async () => {
+      const register = new summitRegistrationPage(page, { EventName: RICH_TEXT_EVENT_NAME });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, register, { EventName: RICH_TEXT_EVENT_NAME });
+
+      const link = register.description.locator('a');
+      await expect(link, 'Description should render a clickable link').toBeVisible();
+
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup', { timeout: 5000 }).catch(() => null),
+        link.click(),
+      ]);
+      const targetPage = popup ?? page;
+      await targetPage.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      expect(targetPage.url(), 'Clicking the link should navigate to its configured href').toContain('bu.edu');
+      if (popup) await popup.close();
+    });
+
+    await test.step('A card falling back to the full event description shows no raw HTML tags', async () => {
+      const fallbackRegister = new summitRegistrationPage(page, { EventName: RICH_TEXT_FALLBACK_EVENT_NAME });
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, fallbackRegister, { EventName: RICH_TEXT_FALLBACK_EVENT_NAME });
+
+      const fallbackText = await fallbackRegister.description.innerText().catch(() => '');
+      expect(fallbackText, 'Whatever description text the card falls back to must not show literal raw HTML tag syntax').not.toMatch(/<[a-z][\s\S]*>/i);
+    });
+  });
+
+  // ── JIRA STORY: UEP-2426 (Done) — "Summit Event Field and Filter
+  // Adjustments from UAT - Advancement" ──
+  // Validation points covered in this scenario:
+  //   1. The Area filter no longer appears anywhere on the public event
+  //      registration page.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [FILTER-014] This is one piece of a multi-part UAT-fixes story (the rest
+  // of UEP-2426's scenarios went to a sibling SETUP-00x file built by a
+  // different agent) — only the Area-filter-removed claim is asserted here.
+  // No "Area" filter button/locator exists anywhere in summitRegistrationPage.ts
+  // (only Region, School/College/Unit, Category, Event Format) — consistent
+  // with Area having been intentionally dropped, not simply unbuilt.
+  test('[FILTER-014] The Area filter no longer appears on the public event registration page', async ({ page }) => {
+    await page.goto(process.env.summitEventUrl!);
+    await page.waitForLoadState('domcontentloaded');
+
+    const areaFilterButton = page.locator("//button[@title='Area']")
+      .or(page.getByRole('button', { name: /^area\s*:/i }));
+    await expect(areaFilterButton, 'Area filter should not appear on the public event registration page (still-open gap per UEP-2426)').toHaveCount(0);
+  });
+
+  // ── JIRA STORY: UEP-2576 (Done) — "Event Record Category - Advancement" ──
+  // Validation points covered in this scenario:
+  //   1. Selecting multiple Category checklist options returns events
+  //      matching ANY of them (OR within Category) — not just the
+  //      intersection.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [FILTER-015] Distinct from FILTER-007's "AND logic ACROSS filter types"
+  // (Region + School/College/Unit both applied narrows further) — this is OR
+  // logic WITHIN the same Category filter, per UEP-2576's "assign one or more
+  // categories... filter the event listing to find events that interest
+  // them." Reuses the same 3 categorized fixtures (Young Alumni/Educational/
+  // Social) the existing FILTER-001/002/004 test already sets up.
+  test('[FILTER-015] Selecting multiple Category options returns events matching ANY of the selected categories', async ({ page }) => {
+    test.skip(!usesNewFilterUI(), 'New-UI-only Category checklist not present on sptest\'s old pill+Apply UI.');
+
+    await reactivateSummitEvent(freeEventData?.EventName);
+    await reactivateSummitEvent(paidEventData?.EventName);
+    await reactivateSummitEvent(alumniEventData?.EventName);
+    await page.goto(process.env.summitEventUrl!);
+    await page.waitForLoadState('domcontentloaded');
+
+    const educationalRegister = new summitRegistrationPage(page, freeEventData); // Educational
+    const socialRegister = new summitRegistrationPage(page, paidEventData); // Social
+    const alumniRegister = new summitRegistrationPage(page, alumniEventData); // Young Alumni - NOT selected
+    await verifyEventAvailabilityAndDate(page, educationalRegister, freeEventData);
+
+    await educationalRegister.categoryFilterButton.click();
+    await educationalRegister.categoryOption('Educational').click();
+    await educationalRegister.categoryOption('Social').click();
+    await page.waitForTimeout(1500);
+
+    await expect(educationalRegister.eventCard, 'Event matching the first selected category should be visible').toBeVisible();
+    await expect(socialRegister.eventCard, 'Event matching the second selected category should ALSO be visible (OR, not AND, within Category)').toBeVisible();
+    await expect(alumniRegister.eventCard, 'Event matching NEITHER selected category should remain hidden').not.toBeVisible();
+  });
+
+  // ── JIRA STORY: UEP-2730 (Done) — "Instance Location Type Override
+  // Picklist Doesn't Match the Event Format Values" ──
+  // Validation points covered in this scenario:
+  //   1. An instance whose Location Type Override was migrated to "In
+  //      Person" (the fix's new active value, replacing the retired
+  //      On-Site/Off-Campus) is correctly returned by the public Event
+  //      Format filter under that new value.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [FILTER-016] Can't recreate a migrated instance by literally saving
+  // Location_Type_Override__c='On-Site' first (the whole point of this fix is
+  // that value is now INACTIVE on a restricted picklist — the exact insert
+  // UEP-2730 says breaks the UEP-188 Apex test). Simulates the POST-migration
+  // state directly instead: an instance whose override is already "In
+  // Person", proving the filter's own event-field/override pairing
+  // (`instanceOverrideFor()` per UEP-2730's own impact assessment) correctly
+  // surfaces it — which is what was broken before this fix (those instances
+  // were previously unfindable under any Event Format option at all).
+  // eventFormatFilterButtonElement/eventFormatOption() are new locators added
+  // to summitRegistrationPage.ts for this case — nothing for the Event Format
+  // filter existed there before (see that file's own comments on them for why
+  // eventFormatOption() matches either a checkbox-checklist or button-list
+  // markup; which one this filter actually uses wasn't confirmed live).
+  test('[FILTER-016] Event Format filter correctly returns a migrated instance (Location Type Override = In Person) under its new value', async ({ page }) => {
+    test.skip(!usesNewFilterUI(), 'New-UI-only filter checklists not present on sptest\'s old pill+Apply UI.');
+
+    await reactivateSummitEvent(EVENT_FORMAT_MIGRATION_EVENT_NAME);
+    await page.goto(process.env.summitEventUrl!);
+    await page.waitForLoadState('domcontentloaded');
+
+    const register = new summitRegistrationPage(page, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
+    await verifyEventAvailabilityAndDate(page, register, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
+
+    await register.eventFormatFilterButtonElement.click();
+    await register.eventFormatOption('In Person').click();
+    await page.waitForTimeout(1500);
+
+    await expect(
+      register.eventCard,
+      'A migrated instance (Location Type Override = In Person) should be returned by the Event Format filter under its new value'
+    ).toBeVisible();
   });
 
 });

@@ -16,9 +16,18 @@ import {
   makeUniqueEmail,
   calculateFeesViaApex,
 } from '../../../utils/summitHelpers/summitRegistrationHelper';
-import { ensureSummitEventReady, reactivateSummitEvent, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import {
+  ensureSummitEventReady,
+  reactivateSummitEvent,
+  markSummitEventDraft,
+  checkSummitEventExists,
+  createSummitEvent,
+  createSummitEventInstance,
+  checkSummitEventInstanceExists,
+  reconcileSummitEventInstanceFields,
+} from '../../../utils/summitHelpers/summitEventSetupHelper';
 import { getSFAccessToken } from '../../../utils/sfJwtAuth';
-import { runSOQL } from '../../../utils/apiHelper';
+import { runSOQL, describeObject, deleteRecord, updateRecord } from '../../../utils/apiHelper';
 
 // This file consolidates the 14 Payment test cases from the "New Regression"
 // sheet (PAY-001 .. PAY-014). Where an existing Regression spec already
@@ -35,6 +44,60 @@ const freeData = { ...freeBase, Email: makeUniqueEmail(freeBase.Email) };
 const currencyBase = testDataRows.find(row => row.Type?.trim() === 'CurrencyEvent')!;
 const currencyData = { ...currencyBase, Email: makeUniqueEmail(currencyBase.Email) };
 
+// ── [PAY-018] UEP-2820 fixture — dedicated ticketed event used ONLY to edit
+// its price mid-run; isolated from every other fixture above so bumping
+// Event_Fee__c here can never race another test's own assertion against a
+// shared event's price. No "Summit Event Creation" Excel row of its own
+// (unlike paidData/paidDonationData/freeData/currencyData) — composed
+// directly from the same createSummitEvent/createSummitEventInstance
+// building blocks ensureSummitEventReady uses internally, since this
+// fixture's whole reason to exist is a price that CHANGES mid-test, which a
+// static Excel row can't express. Mirrors the "Currency Test Automation"
+// fixture's own proven no-Guest/no-Donation config (Display_Guest_
+// Registration__c + Display_Optional_Donation__c both false, no
+// Event_Fee_Additional__c) so its registration flow reaches Billing directly
+// after Tickets, same as PAY-007's already-proven path — keeping the
+// Summit_Events_Fee__c row count at exactly 1 (just the base Event Fee, no
+// Additional Fee/Donation row to separate out) so the fee amount IS the
+// ticket price, with nothing else to sum.
+const TICKET_PRICE_EVENT_NAME = 'Ticket Price Edit Automation';
+const ORIGINAL_TICKET_PRICE = 100;
+const NEW_TICKET_PRICE = 175;
+
+async function ensureTicketPriceEditEventReady(): Promise<string> {
+  const accessToken = await getSFAccessToken();
+  const fixtureRow = {
+    Name: TICKET_PRICE_EVENT_NAME,
+    Filter_Category__c: 'Educational',
+    Display_Guest_Registration__c: false,
+    Display_Optional_Donation__c: false,
+    Event_Fee__c: ORIGINAL_TICKET_PRICE,
+  };
+
+  const existing = await checkSummitEventExists(TICKET_PRICE_EVENT_NAME);
+  if (!existing) {
+    const eventId = await createSummitEvent(fixtureRow);
+    await createSummitEventInstance(eventId, fixtureRow);
+    return eventId;
+  }
+
+  // Already exists from an earlier run — reset its price back to the
+  // original and make sure it's Active with a live, non-stale instance.
+  // Same check-then-heal shape ensureSummitEventReady uses for every other
+  // fixture in this suite, just composed by hand since this one has no
+  // Excel row to diff against.
+  await updateRecord('Summit_Events__c', existing.Id, { Event_Fee__c: ORIGINAL_TICKET_PRICE, Event_Status__c: 'Active' }, accessToken);
+
+  const existingInstance = await checkSummitEventInstanceExists(existing.Id);
+  if (!existingInstance) {
+    await createSummitEventInstance(existing.Id, fixtureRow);
+  } else {
+    await reconcileSummitEventInstanceFields(existing.Id, existingInstance.Id, fixtureRow);
+  }
+
+  return existing.Id;
+}
+
 test.describe('Payment', () => {
 
   test.afterAll(async () => {
@@ -42,6 +105,13 @@ test.describe('Payment', () => {
     await markSummitEventDraft(paidDonationData?.EventName);
     await markSummitEventDraft(freeData?.EventName);
     await markSummitEventDraft(currencyData?.EventName);
+  });
+
+  // [PAY-018] Separate afterAll for its own dedicated fixture — kept apart
+  // from the block above rather than added into it, since that one is scoped
+  // to the module-level xlsx-backed fixtures and this fixture has none.
+  test.afterAll(async () => {
+    await markSummitEventDraft(TICKET_PRICE_EVENT_NAME);
   });
 
   test('Summit Events need to be created', async () => {
@@ -683,6 +753,503 @@ test.describe('Payment', () => {
       expect(Number(result.donationTotal), 'Donation total').toBeCloseTo(parseFloat(paidDonationData.donationFeeToAdd), 2);
       expect(Number(result.amountDue), 'Overall amount due').toBeCloseTo(expectedTotal, 2);
       expect(Number(result.totalPaymentAmount), 'Total payment amount').toBeCloseTo(expectedTotal, 2);
+    });
+  });
+
+  // ── JIRA STORY: UEP-2427 (Sub-Task, Done) — Payment lookup field exists on
+  // Registration ──
+  // Validation points covered in this scenario:
+  //   1. zBU_Summit_Events_Payment__c exists on Summit_Events_Registration__c,
+  //      typed as a lookup/reference to Summit_Events_Payment__c.
+  //   2. It is not readable by any registrant-facing permission set/profile —
+  //      i.e. it's the backend-only field the Jira description (Marketing
+  //      Cloud Journey support) implies, not something exposed on the public
+  //      Experience Cloud site.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [PAY-015] UEP-2427's own text is purely a backend field-creation
+  // Sub-Task ("to support Marketing Cloud Journey") — no UI/page-layout
+  // expectation at all. zBU_Summit_Events_Payment__c is already the exact
+  // field PAY-007's own currency-gap step queries, so its existence here is
+  // reusing an already-proven field name, not a new guess. The "E" half
+  // (absent from any registrant-facing layout) is checked via FieldPermissions
+  // rather than a live UI scan — querying every Profile/PermissionSet's FLS
+  // for this field is the directly-testable backend equivalent of "never
+  // exposed to a registrant", and matches the FLS-by-permission-set pattern
+  // UEP-2396's own description confirms this org actually uses (naming
+  // "Summit_Events_Admin", "BU_Summit_Users" and "Summit_Events_Registrant" as
+  // its real permission sets). Matched case-insensitively against
+  // registrant/guest/community/experience rather than the one literal name,
+  // in case the exact registrant-facing permission set differs field-to-field.
+  test('[PAY-015] zBU_Summit_Events_Payment__c lookup field exists on Registration, targeting Summit Events Payment, and is not exposed to any registrant-facing permission set', async () => {
+    const accessToken = await getSFAccessToken();
+
+    await test.step('The lookup field exists, typed as a reference to Summit_Events_Payment__c', async () => {
+      const described = await describeObject('Summit_Events_Registration__c', accessToken);
+      const field = (described?.fields ?? []).find((f: any) => f.name === 'zBU_Summit_Events_Payment__c');
+      expect(field, 'zBU_Summit_Events_Payment__c should exist on Summit_Events_Registration__c').toBeTruthy();
+      expect(field.type, 'Field should be a lookup/reference type').toBe('reference');
+      expect(field.referenceTo, 'Field should reference Summit_Events_Payment__c').toContain('Summit_Events_Payment__c');
+    });
+
+    await test.step('The field is not readable by any registrant-facing permission set/profile', async () => {
+      const fieldPerms = await runSOQL(
+        `SELECT Id, Parent.Name, PermissionsRead
+         FROM FieldPermissions
+         WHERE SobjectType = 'Summit_Events_Registration__c'
+           AND Field = 'Summit_Events_Registration__c.zBU_Summit_Events_Payment__c'`,
+        accessToken
+      );
+
+      const registrantFacingGrant = fieldPerms.find(
+        (p: any) => p.PermissionsRead && /registrant|guest|community|experience/i.test(p.Parent?.Name ?? '')
+      );
+      expect(
+        registrantFacingGrant,
+        `zBU_Summit_Events_Payment__c should not be Read-granted to any registrant-facing permission set, found: ${JSON.stringify(registrantFacingGrant)}`
+      ).toBeFalsy();
+    });
+  });
+
+  // ── JIRA STORY: UEP-2428 (Sub-Task, Done) — Payment lookup auto-populates
+  // on Registration ──
+  // Validation points covered in this scenario:
+  //   1. Creating a Summit Events Payment (via a real completed paid
+  //      registration) auto-populates the related Registration's
+  //      zBU_Summit_Events_Payment__c with that same Payment's Id.
+  //   2. A registration that never reaches payment (a $0 free event) leaves
+  //      the lookup blank — no error, no stray value.
+  // ──────────────────────────────────────────────────────────────
+  test('[PAY-016] The payment lookup field auto-populates on a real paid Registration, and stays blank when no Payment is ever created', async ({ page }) => {
+    test.setTimeout(120000);
+
+    await test.step('A real paid registration auto-populates zBU_Summit_Events_Payment__c with the correct Payment Id', async () => {
+      await cancelExistingRegistrationIfPresent(paidData);
+      await reactivateSummitEvent(paidData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const register = new summitRegistrationPage(page, paidData);
+      await verifyEventAvailabilityAndDate(page, register, paidData);
+      await openRegistrationForm(page, register);
+      await register.firstName.fill(String(paidData.FirstName));
+      await register.lastName.fill(String(paidData.LastName));
+      await register.email.fill(String(paidData.Email));
+      await completeYourInformationStep(register, paidData);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      await register.otherDonation.click();
+      await register.nextButton.click();
+      await handleAlreadyRegisteredError(page, register, paidData);
+      await expect(register.paymentStep).toBeVisible();
+
+      await page.mouse.wheel(0, 300);
+      await register.cardNumber.scrollIntoViewIfNeeded();
+      await register.cardNumber.click();
+      await register.cardNumber.fill(paidData.cardNumber);
+      await register.expiryDate.fill(paidData.expiryDate);
+      await register.cvc.fill(String(paidData.cvc));
+      await clickPayButtonWithRetry(page, register);
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      expect(await verifyRegistration(paidData), 'Registration verification failed').toBe(true);
+
+      const accessToken = await getSFAccessToken();
+      const [reg] = await runSOQL(
+        `SELECT Id, zBU_Summit_Events_Payment__c
+         FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${paidData.Email.toLowerCase()}' AND Status__c = 'Registered'
+         ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      expect(reg?.zBU_Summit_Events_Payment__c, 'zBU_Summit_Events_Payment__c should auto-populate after a real payment').toBeTruthy();
+
+      const [payment] = await runSOQL(
+        `SELECT Id, Payment_Status__c FROM Summit_Events_Payment__c WHERE Event_Registration__c = '${reg.Id}'`,
+        accessToken
+      );
+      expect(payment?.Id, 'The linked Payment Id should resolve to a real Summit_Events_Payment__c record').toBeTruthy();
+      expect(reg.zBU_Summit_Events_Payment__c).toBe(payment.Id);
+    });
+
+    await test.step('A registration that never reaches payment (free, $0) leaves the lookup blank', async () => {
+      await cancelExistingRegistrationIfPresent(freeData);
+      await reactivateSummitEvent(freeData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const register = new summitRegistrationPage(page, freeData);
+      await verifyEventAvailabilityAndDate(page, register, freeData);
+      await openRegistrationForm(page, register);
+      await register.firstName.fill(String(freeData.FirstName));
+      await register.lastName.fill(String(freeData.LastName));
+      await register.email.fill(String(freeData.Email));
+      await completeYourInformationStep(register, freeData);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      await register.donationAmount.click();
+      await register.nextButton.click();
+      await handleAlreadyRegisteredError(page, register, freeData);
+      await expect(register.paymentStep, 'Billing should never appear at $0').not.toBeVisible();
+      await register.completeRegistrationButton.click();
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      expect(await verifyRegistration(freeData), 'Free registration verification failed').toBe(true);
+
+      const accessToken = await getSFAccessToken();
+      const [reg] = await runSOQL(
+        `SELECT zBU_Summit_Events_Payment__c
+         FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${freeData.Email.toLowerCase()}' AND Status__c = 'Registered'
+         ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      expect(reg?.zBU_Summit_Events_Payment__c, 'No Payment was ever created — lookup should stay blank, not error').toBeFalsy();
+    });
+  });
+
+  // ── JIRA STORY: UEP-2396 (Story, PPV) — Relate Summit Event Payment with
+  // Summit Event Fee ──
+  // Validation points covered in this scenario:
+  //   1. A single paid registration's Summit_Events_Fee__c row(s) link
+  //      (Summit_Events_Fee__c.Summit_Events_Payment__c) to that same
+  //      registration's own Payment.
+  //   2. Three independent paid registrations never cross-link — no fee row
+  //      from one points at another's Payment.
+  //   3. A zero-fee registration creates neither a Fee row nor a Payment row.
+  //   4. The linked fee total equals Payment_Amount__c, with donation fees
+  //      summing separately from non-donation fee types.
+  //   5. An already-Paid registration's Fee rows can't be deleted/rebuilt —
+  //      Salesforce rejects it, and the amounts are unchanged afterward.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [PAY-017] UEP-2396's own description gives the exact field under test —
+  // Summit_Events_Fee__c.Summit_Events_Payment__c (NOT
+  // zBU_Summit_Events_Payment__c, which is PAY-015/016's own, different
+  // Registration-level lookup) — and confirms Event_Registration__c is Fee's
+  // master-detail parent, and "many fees to one payment" (never the reverse)
+  // is the confirmed grain. The tracker's own "three-registration cart
+  // checkout" phrasing doesn't match anything this suite has ever found —
+  // every registration flow in this codebase is one registrant (plus
+  // optional non-paying guests) at a time, never a multi-registrant admin
+  // "cart". Reinterpreted as its underlying intent per UEP-2396's own AC
+  // (fees never cross-link to another registration's payment): 3 independent,
+  // separately-paid registrations (paidData/paidDonationData/currencyData,
+  // already proven flows elsewhere in this file), cross-checked so none of
+  // their Fee rows ever points at a sibling's Payment.
+  test('[PAY-017] Summit_Events_Fee__c.Summit_Events_Payment__c links each fee only to its own registration\'s Payment, sums correctly, is absent for a $0 registration, and is protected once Paid', async ({ page }) => {
+    test.setTimeout(240000);
+    const accessToken = await getSFAccessToken();
+
+    async function payAndGetRegistrationId(data: any, withDonation: boolean): Promise<string> {
+      await cancelExistingRegistrationIfPresent(data);
+      await reactivateSummitEvent(data?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openRegistrationForm(page, register);
+      await register.firstName.fill(String(data.FirstName));
+      await register.lastName.fill(String(data.LastName));
+      await register.email.fill(String(data.Email));
+      await completeYourInformationStep(register, data);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      // currencyData ("Currency Test Automation") has no Donation step
+      // configured at all (confirmed by PAY-007 above, whose own proven flow
+      // never touches donationCommunity/otherDonation and reaches Billing
+      // directly after Tickets) — only act on Donation when it's actually
+      // present, matching the live GUEST-001-style isVisible() guard rather
+      // than assuming every fixture has one.
+      const donationStepPresent = await register.otherDonation.isVisible().catch(() => false);
+      if (donationStepPresent) {
+        if (withDonation) {
+          await register.donationCommunity.click();
+          await register.donationAmount.click();
+        } else {
+          await register.otherDonation.click();
+        }
+        await register.nextButton.click();
+        await handleAlreadyRegisteredError(page, register, data);
+      }
+      await expect(register.paymentStep).toBeVisible();
+
+      await page.mouse.wheel(0, 300);
+      await register.cardNumber.scrollIntoViewIfNeeded();
+      await register.cardNumber.click();
+      await register.cardNumber.fill(data.cardNumber);
+      await register.expiryDate.fill(data.expiryDate);
+      await register.cvc.fill(String(data.cvc));
+      await clickPayButtonWithRetry(page, register);
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      expect(await verifyRegistration(data), `Registration verification failed for ${data.Email}`).toBe(true);
+
+      const [reg] = await runSOQL(
+        `SELECT Id FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${data.Email.toLowerCase()}' AND Status__c = 'Registered'
+         ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      expect(reg?.Id, `No Registered row found for ${data.Email}`).toBeTruthy();
+      return reg.Id;
+    }
+
+    let paidRegId = '';
+    let paidDonationRegId = '';
+    let currencyRegId = '';
+
+    await test.step('Three independent paid registrations, each with its own Fee(s) + Payment', async () => {
+      paidRegId = await payAndGetRegistrationId(paidData, false);
+      paidDonationRegId = await payAndGetRegistrationId(paidDonationData, true);
+      currencyRegId = await payAndGetRegistrationId(currencyData, false);
+    });
+
+    async function getFeesAndPayment(registrationId: string) {
+      const [reg] = await runSOQL(`SELECT zBU_Summit_Events_Payment__c FROM Summit_Events_Registration__c WHERE Id = '${registrationId}'`, accessToken);
+      const fees = await runSOQL(
+        `SELECT Id, Event_Fee_Type__c, Event_Fee__c, Summit_Events_Payment__c
+         FROM Summit_Events_Fee__c WHERE Event_Registration__c = '${registrationId}'`,
+        accessToken
+      );
+      return { paymentId: reg?.zBU_Summit_Events_Payment__c as string | null, fees };
+    }
+
+    await test.step('[H] Each registration\'s own fee(s) link to its own Payment', async () => {
+      for (const regId of [paidRegId, paidDonationRegId, currencyRegId]) {
+        const { paymentId, fees } = await getFeesAndPayment(regId);
+        expect(paymentId, `Registration ${regId} should have a Payment linked`).toBeTruthy();
+        expect(fees.length, `Registration ${regId} should have at least 1 Fee row`).toBeGreaterThan(0);
+        for (const fee of fees) {
+          expect(fee.Summit_Events_Payment__c, `Fee ${fee.Id} should link to registration ${regId}'s own Payment`).toBe(paymentId);
+        }
+      }
+    });
+
+    await test.step('[E] Independently-paid registrations never cross-link — no fee from one points at another\'s Payment', async () => {
+      const results = await Promise.all([paidRegId, paidDonationRegId, currencyRegId].map(getFeesAndPayment));
+      for (let i = 0; i < results.length; i++) {
+        for (let j = 0; j < results.length; j++) {
+          if (i === j) continue;
+          const otherPaymentId = results[j].paymentId;
+          const crossLinked = results[i].fees.find((f: any) => f.Summit_Events_Payment__c === otherPaymentId);
+          expect(crossLinked, `A fee on registration ${[paidRegId, paidDonationRegId, currencyRegId][i]} incorrectly links to registration ${[paidRegId, paidDonationRegId, currencyRegId][j]}'s Payment`).toBeFalsy();
+        }
+      }
+    });
+
+    await test.step('[H] Linked fee total equals Payment_Amount__c; donation fees sum separately from other fee types', async () => {
+      const { paymentId, fees } = await getFeesAndPayment(paidDonationRegId);
+      const [payment] = await runSOQL(`SELECT Payment_Amount__c FROM Summit_Events_Payment__c WHERE Id = '${paymentId}'`, accessToken);
+
+      const donationFees = fees.filter((f: any) => (f.Event_Fee_Type__c ?? '').toLowerCase().includes('donation'));
+      const otherFees = fees.filter((f: any) => !(f.Event_Fee_Type__c ?? '').toLowerCase().includes('donation'));
+      const donationTotal = donationFees.reduce((sum: number, f: any) => sum + Number(f.Event_Fee__c ?? 0), 0);
+      const otherTotal = otherFees.reduce((sum: number, f: any) => sum + Number(f.Event_Fee__c ?? 0), 0);
+
+      expect(donationTotal + otherTotal, 'Fee rows total should equal Payment_Amount__c').toBeCloseTo(Number(payment.Payment_Amount__c), 2);
+      expect(donationTotal, 'Donation portion should be > 0 for the Donation fixture').toBeGreaterThan(0);
+      expect(otherTotal, 'Non-donation portion (Event Fee + Additional Fee) should be > 0').toBeGreaterThan(0);
+    });
+
+    await test.step('[N] A zero-fee registration creates neither a Fee row nor a Payment row', async () => {
+      await cancelExistingRegistrationIfPresent(freeData);
+      await reactivateSummitEvent(freeData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const register = new summitRegistrationPage(page, freeData);
+      await verifyEventAvailabilityAndDate(page, register, freeData);
+      await openRegistrationForm(page, register);
+      await register.firstName.fill(String(freeData.FirstName));
+      await register.lastName.fill(String(freeData.LastName));
+      await register.email.fill(String(freeData.Email));
+      await completeYourInformationStep(register, freeData);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      await register.donationAmount.click();
+      await register.nextButton.click();
+      await handleAlreadyRegisteredError(page, register, freeData);
+      await register.completeRegistrationButton.click();
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      expect(await verifyRegistration(freeData), 'Free registration verification failed').toBe(true);
+
+      const [reg] = await runSOQL(
+        `SELECT Id FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${freeData.Email.toLowerCase()}' AND Status__c = 'Registered'
+         ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      const fees = await runSOQL(`SELECT Id FROM Summit_Events_Fee__c WHERE Event_Registration__c = '${reg.Id}'`, accessToken);
+      const payments = await runSOQL(`SELECT Id FROM Summit_Events_Payment__c WHERE Event_Registration__c = '${reg.Id}'`, accessToken);
+      expect(fees.length, 'A $0 registration should create no Summit_Events_Fee__c rows').toBe(0);
+      expect(payments.length, 'A $0 registration should create no Summit_Events_Payment__c rows').toBe(0);
+    });
+
+    await test.step('[N] An already-Paid registration\'s Fee cannot be deleted — rejected, amounts unchanged', async () => {
+      const { fees } = await getFeesAndPayment(paidRegId);
+      expect(fees.length, 'Need at least 1 existing fee row on the paid registration to attempt deleting').toBeGreaterThan(0);
+      const targetFee = fees[0];
+
+      let rejected = false;
+      let rejectionMessage = '';
+      try {
+        await deleteRecord('Summit_Events_Fee__c', targetFee.Id, accessToken);
+      } catch (e: any) {
+        rejected = true;
+        // Exact wording isn't confirmed anywhere in this suite yet — asserting
+        // only that SOME human-readable message came back (a plain-language
+        // rejection, not a raw stack trace/silent failure), per this
+        // scenario's own "plain-language message" wording. Tighten this to a
+        // specific toMatch(...) once the live error text is confirmed.
+        rejectionMessage = e.response?.data?.[0]?.message ?? e.message ?? '';
+      }
+
+      expect(rejected, 'Deleting a Fee on an already-Paid registration should be rejected by Salesforce, not silently allowed').toBe(true);
+      expect(rejectionMessage, 'Rejection should carry a human-readable message').toBeTruthy();
+
+      const [stillThere] = await runSOQL(`SELECT Id, Event_Fee__c FROM Summit_Events_Fee__c WHERE Id = '${targetFee.Id}'`, accessToken);
+      expect(stillThere, 'The Fee record should still exist after the rejected delete').toBeTruthy();
+      expect(Number(stillThere.Event_Fee__c)).toBe(Number(targetFee.Event_Fee__c));
+    });
+  });
+
+  // ── JIRA STORY: UEP-2820 (PPV) — Event Ticketing: Allow Ticket Price Edits
+  // After a Ticket Type Is Saved (the one scenario SETUP-010 deliberately left
+  // out — see its own "[SETUP-010 cont.]" skipped test) ──
+  // Validation points covered in this scenario:
+  //   1. A registration completed BEFORE a price edit keeps the price it was
+  //      actually charged, even after the edit and even after a second
+  //      registration has happened.
+  //   2. A registration completed AFTER the price edit is charged the NEW
+  //      price.
+  // ──────────────────────────────────────────────────────────────
+  //
+  // [PAY-018] As SETUP-010 already confirmed live (2026-12-08), there is no
+  // dedicated "Ticket Type" object in this org's schema — the price UEP-2820
+  // describes is this org's own Summit_Events__c.Event_Fee__c, the same field
+  // PAY-001/005/007/010/etc. already drive every paid flow from. "The stored
+  // ticket-line price" is read from Summit_Events_Fee__c.Event_Fee__c — the
+  // same fee-line record PAY-017 already established as the per-registration
+  // ticket charge (Summit_Events_Fee__c.Event_Registration__c -> one
+  // registration, many Fee rows -> one Payment). Run against its own
+  // dedicated "Ticket Price Edit Automation" fixture (see
+  // ensureTicketPriceEditEventReady above) rather than any of this file's
+  // shared paid fixtures, since bumping Event_Fee__c mid-test would otherwise
+  // corrupt every other PAY-0xx test's own expected totals.
+  test('[PAY-018] A new registration after a ticket price edit is charged the new price; a registration made before the edit keeps its old price', async ({ page }) => {
+    test.setTimeout(180000);
+    const accessToken = await getSFAccessToken();
+    const timestamp = Date.now();
+    const oldPriceData = {
+      EventName: TICKET_PRICE_EVENT_NAME,
+      FirstName: 'TicketPrice',
+      LastName: 'BeforeEdit',
+      Email: `ticketpricebeforeedit_${timestamp}@bu.edu`,
+      Phone: '6175550199',
+      cardNumber: '4242 4242 4242 4242',
+      expiryDate: '12/30',
+      cvc: 423,
+    };
+    const newPriceData = {
+      EventName: TICKET_PRICE_EVENT_NAME,
+      FirstName: 'TicketPrice',
+      LastName: 'AfterEdit',
+      Email: `ticketpriceafteredit_${timestamp}@bu.edu`,
+      Phone: '6175550200',
+      cardNumber: '4242 4242 4242 4242',
+      expiryDate: '12/30',
+      cvc: 423,
+    };
+
+    let eventId = '';
+    await test.step('Dedicated ticketed event fixture: create (or reset to the original price)', async () => {
+      eventId = await ensureTicketPriceEditEventReady();
+      expect(eventId, `Could not create/find "${TICKET_PRICE_EVENT_NAME}"`).toBeTruthy();
+    });
+
+    // Registers `data` against the live current price of TICKET_PRICE_EVENT_NAME
+    // and returns the single Summit_Events_Fee__c row's Event_Fee__c amount —
+    // this fixture's Display_Guest_Registration__c/Display_Optional_Donation__c
+    // are both false and it carries no Event_Fee_Additional__c (same proven
+    // no-Guest/no-Donation shape as PAY-007's "Currency Test Automation"), so
+    // there is exactly one Fee row per registration: the ticket price itself.
+    async function registerAndGetChargedTicketPrice(data: typeof oldPriceData): Promise<{ registrationId: string; chargedPrice: number }> {
+      await cancelExistingRegistrationIfPresent(data);
+      await reactivateSummitEvent(TICKET_PRICE_EVENT_NAME);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      const register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openRegistrationForm(page, register);
+      await register.firstName.fill(String(data.FirstName));
+      await register.lastName.fill(String(data.LastName));
+      await register.email.fill(String(data.Email));
+      await completeYourInformationStep(register, data);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      // No Guest or Donation step is configured for this fixture — Billing is
+      // reached directly after Tickets, same as PAY-007's own currencyData flow.
+      await expect(register.paymentStep).toBeVisible();
+
+      await page.mouse.wheel(0, 300);
+      await register.cardNumber.scrollIntoViewIfNeeded();
+      await register.cardNumber.click();
+      await register.cardNumber.fill(data.cardNumber);
+      await register.expiryDate.fill(data.expiryDate);
+      await register.cvc.fill(String(data.cvc));
+      await clickPayButtonWithRetry(page, register);
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      expect(await verifyRegistration(data), `Registration verification failed for ${data.Email}`).toBe(true);
+
+      const [reg] = await runSOQL(
+        `SELECT Id FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${data.Email.toLowerCase()}' AND Status__c = 'Registered'
+         ORDER BY CreatedDate DESC LIMIT 1`,
+        accessToken
+      );
+      expect(reg?.Id, `No Registered row found for ${data.Email}`).toBeTruthy();
+
+      const fees = await runSOQL(
+        `SELECT Id, Event_Fee__c FROM Summit_Events_Fee__c WHERE Event_Registration__c = '${reg.Id}'`,
+        accessToken
+      );
+      expect(fees.length, `Expected exactly 1 Summit_Events_Fee__c row for ${data.Email} (no Additional Fee/Donation configured on this fixture)`).toBe(1);
+
+      return { registrationId: reg.Id, chargedPrice: Number(fees[0].Event_Fee__c) };
+    }
+
+    let oldRegistrationId = '';
+    await test.step('Register once at the original ticket price and record what was actually charged', async () => {
+      const result = await registerAndGetChargedTicketPrice(oldPriceData);
+      oldRegistrationId = result.registrationId;
+      expect(result.chargedPrice, 'First registration should be charged the original ticket price').toBe(ORIGINAL_TICKET_PRICE);
+    });
+
+    await test.step('Edit the Ticket Type price via the API', async () => {
+      await updateRecord('Summit_Events__c', eventId, { Event_Fee__c: NEW_TICKET_PRICE }, accessToken);
+      const [afterEdit] = await runSOQL(`SELECT Event_Fee__c FROM Summit_Events__c WHERE Id = '${eventId}'`, accessToken);
+      expect(Number(afterEdit.Event_Fee__c), 'Price edit should save with no error').toBe(NEW_TICKET_PRICE);
+    });
+
+    await test.step('Register again — this new registration is charged the NEW price', async () => {
+      const result = await registerAndGetChargedTicketPrice(newPriceData);
+      expect(result.chargedPrice, 'Second registration (after the price edit) should be charged the new ticket price').toBe(NEW_TICKET_PRICE);
+    });
+
+    await test.step('The first (pre-edit) registration\'s stored ticket-line price is unchanged — not retroactively updated', async () => {
+      const [oldFeeAfterEverything] = await runSOQL(
+        `SELECT Event_Fee__c FROM Summit_Events_Fee__c WHERE Event_Registration__c = '${oldRegistrationId}'`,
+        accessToken
+      );
+      expect(
+        Number(oldFeeAfterEverything.Event_Fee__c),
+        'The pre-edit registration\'s own fee row must still reflect the OLD price it was actually charged, even after the price edit and a second registration'
+      ).toBe(ORIGINAL_TICKET_PRICE);
     });
   });
 

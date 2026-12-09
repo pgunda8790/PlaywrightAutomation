@@ -132,6 +132,15 @@ export class summitRegistrationPage
   schoolCollegeFilterButtonElement:Locator;
   schoolCollegeFilterBadge:Locator;
 
+  // Event Format filter (new UI only) — data-field="Location_Type__c" per
+  // FILTER-006's own confirmed mapping ("Event Format -> Location_Type__c"),
+  // but no locator for it existed anywhere in this suite before [FILTER-016]
+  // (UEP-2730) needed one. Whether it renders as a single-select button list
+  // (like Region) or a multi-select checkbox checklist (like Category/School)
+  // hasn't been confirmed live yet — eventFormatOption() below matches either
+  // markup so this works regardless of which the org actually uses.
+  eventFormatFilterButtonElement:Locator;
+
   // Unscoped — every event card currently rendered in the list, regardless of
   // name. Used to assert narrowing/resetting counts rather than one specific
   // event's visibility.
@@ -155,6 +164,13 @@ export class summitRegistrationPage
   multiLevelEmail: Locator;
   multiLevelContinueButton: Locator;
   multiLevelSelectEventsHeading: Locator;
+  // [REG-022] The Multi-Level "Select Events to Attend" screen renders the
+  // event's own Event_description__c directly under its <h1> heading —
+  // confirmed live 2026-12-08 via a full body-HTML dump: a single, unique
+  // `<div class="se-event-desc"><lightning-formatted-rich-text>...` block
+  // (a different container from the single-level Details page's
+  // detailAboutSection/section.se-details-body above).
+  multiLevelEventDescription: Locator;
 
 
  
@@ -280,6 +296,7 @@ export class summitRegistrationPage
     this.multiLevelEmail=page.getByRole('textbox', { name: 'Email Address' });
     this.multiLevelContinueButton=page.getByRole('button', { name: /^Register for \d+ Events?$/ });
     this.multiLevelSelectEventsHeading=page.getByRole('heading', { name: 'Select Events to Attend' });
+    this.multiLevelEventDescription=page.locator('div.se-event-desc');
 
     //Filter bar Locators - Category dropdown (new UI: ueptest/uepdevsum).
     //This checklist's options aren't exactly Filter_Category__c's active
@@ -304,6 +321,7 @@ export class summitRegistrationPage
     this.regionFilterButtonElement=page.locator("//button[@title='Region']");
     this.schoolCollegeFilterButtonElement=page.locator("//button[@title='School / College / Unit']");
     this.schoolCollegeFilterBadge=this.schoolCollegeFilterButtonElement.locator(".se-fdrop-badge");
+    this.eventFormatFilterButtonElement=page.locator("//button[@title='Event Format']");
 
     this.allEventCards=page.locator("div.summit-events-event-card");
 
@@ -469,6 +487,19 @@ export class summitRegistrationPage
   // checkbox directly for the same reason.
   schoolCollegeOption(label: string): Locator {
     return this.page.locator(`input[type="checkbox"][data-field="College__c"][value="${label}"]`);
+  }
+
+  // Event Format checklist option by its exact Location_Type__c value (e.g.
+  // "In Person", "Hybrid", "Online"). [FILTER-016] Matches BOTH the
+  // multi-select checkbox markup (data-field="Location_Type__c") and the
+  // single-select button markup (data-field="Location_Type__c"
+  // data-value="...") — this filter's real rendering wasn't confirmed live
+  // before this was needed (see eventFormatFilterButtonElement's own
+  // comment), so this covers either without guessing wrong.
+  eventFormatOption(label: string): Locator {
+    return this.page
+      .locator(`input[type="checkbox"][data-field="Location_Type__c"][value="${label}"]`)
+      .or(this.page.locator(`//button[@data-field='Location_Type__c' and @data-value='${label}']`));
   }
 
   // One checkbox per Summit_Events_Instance__c on a Multi-Level event's
