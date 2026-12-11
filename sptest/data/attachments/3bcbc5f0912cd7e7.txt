@@ -1,0 +1,9 @@
+Data saved: {
+  EventName: 'Orientation Test Automation Event',
+  Email: 'tst_1612@bu.edu'
+}
+Session not found or not clickable, skipping: Cinema & Media Studies
+Session not found or not clickable, skipping: History of Art & Architecture at BU
+Session not found or not clickable, skipping: Arts in Action
+Added session: BU Marine Program
+Congratulations text is visible

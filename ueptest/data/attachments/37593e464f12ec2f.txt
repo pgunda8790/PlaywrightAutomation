@@ -1,0 +1,9 @@
+Data saved: {
+  EventName: 'Orientation Test Automation Event',
+  Email: 'tst_1612@bu.edu'
+}
+Added session: Cinema & Media Studies
+Added session: History of Art & Architecture at BU
+Added session: Arts in Action
+Button not enabled, skipping: BU Marine Program
+Congratulations text is visible
