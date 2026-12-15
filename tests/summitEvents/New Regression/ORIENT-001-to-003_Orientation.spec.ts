@@ -4,7 +4,7 @@ import { tag, label } from 'allure-js-commons';
 import { loginSF } from '../../../utils/auth';
 import { getSFAccessToken } from '../../../utils/sfJwtAuth';
 import { createRecord, updateRecord, deleteRecord, runSOQL, describeObject } from '../../../utils/apiHelper';
-import { ensureSummitEventReady } from '../../../utils/summitHelpers/summitEventSetupHelper';
+import { ensureSummitEventReady, markSummitEventDraft } from '../../../utils/summitHelpers/summitEventSetupHelper';
 
 // Same helper as SETUP-001-003-004-005_EventSetup.spec.ts (not exported from
 // there, so copied rather than imported — see this task's own note that
@@ -40,6 +40,15 @@ async function expectSalesforceRejection(promise: Promise<any>, messagePattern: 
 const FIXTURE_EVENT_NAME = 'Event Setup Automation';
 
 test.describe('Orientation', () => {
+
+  // This file never activates FIXTURE_EVENT_NAME itself (ensureSummitEventReady
+  // below just self-heals it back to the FIXED_SUMMIT_EVENT_FIELDS baseline,
+  // which includes Event_Status__c: 'Active') — without parking it back to
+  // Draft here too, a standalone run of this file leaves it Active with no
+  // other spec's afterAll to catch it.
+  test.afterAll(async () => {
+    await markSummitEventDraft(FIXTURE_EVENT_NAME);
+  });
 
   test('Summit Event needs to be created', async () => {
     const eventId = await ensureSummitEventReady(FIXTURE_EVENT_NAME);
@@ -386,31 +395,35 @@ test.describe('Orientation', () => {
     const start = new Date(today.getTime() + 20 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const end = new Date(today.getTime() + 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-    const draftName = `ORIENT-003 Blank Dept Draft ${Date.now()}`;
-    let draftId: string | null = null;
-    try {
-      draftId = await createRecord('Summit_Events__c', {
-        Name: draftName, Event_Name__c: draftName, Event_Status__c: 'Draft',
-        Start_Date__c: start, End_Date__c: end,
-      }, accessToken);
-    } catch {
-      draftId = null; // the correct/expected behavior once UEP-2869's rule is actually enforced
-    }
-    expect(draftId, 'A Draft event with no Responsible Department should be rejected once UEP-2869\'s rule is enforced').toBeNull();
-    if (draftId) await deleteRecord('Summit_Events__c', draftId, accessToken);
+    await test.step('Known-broken: a blank-Department Draft event should be rejected', async () => {
+      const draftName = `ORIENT-003 Blank Dept Draft ${Date.now()}`;
+      let draftId: string | null = null;
+      try {
+        draftId = await createRecord('Summit_Events__c', {
+          Name: draftName, Event_Name__c: draftName, Event_Status__c: 'Draft',
+          Start_Date__c: start, End_Date__c: end,
+        }, accessToken);
+      } catch {
+        draftId = null; // the correct/expected behavior once UEP-2869's rule is actually enforced
+      }
+      expect(draftId, 'A Draft event with no Responsible Department should be rejected once UEP-2869\'s rule is enforced').toBeNull();
+      if (draftId) await deleteRecord('Summit_Events__c', draftId, accessToken);
+    });
 
-    const activeName = `ORIENT-003 Blank Dept Active ${Date.now()}`;
-    let activeId: string | null = null;
-    try {
-      activeId = await createRecord('Summit_Events__c', {
-        Name: activeName, Event_Name__c: activeName, Event_Status__c: 'Active',
-        Event_Fee__c: 0, Start_Date__c: start, End_Date__c: end,
-      }, accessToken);
-    } catch {
-      activeId = null;
-    }
-    expect(activeId, 'An Active event with no Responsible Department should be rejected once UEP-2869\'s rule is enforced').toBeNull();
-    if (activeId) await deleteRecord('Summit_Events__c', activeId, accessToken);
+    await test.step('Known-broken: a blank-Department Active event should be rejected', async () => {
+      const activeName = `ORIENT-003 Blank Dept Active ${Date.now()}`;
+      let activeId: string | null = null;
+      try {
+        activeId = await createRecord('Summit_Events__c', {
+          Name: activeName, Event_Name__c: activeName, Event_Status__c: 'Active',
+          Event_Fee__c: 0, Start_Date__c: start, End_Date__c: end,
+        }, accessToken);
+      } catch {
+        activeId = null;
+      }
+      expect(activeId, 'An Active event with no Responsible Department should be rejected once UEP-2869\'s rule is enforced').toBeNull();
+      if (activeId) await deleteRecord('Summit_Events__c', activeId, accessToken);
+    });
   });
 
 });

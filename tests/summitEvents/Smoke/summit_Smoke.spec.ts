@@ -15,7 +15,6 @@ import {
     verifyEventAvailabilityAndDate,
     cancelExistingRegistrationIfPresent,
     handleAlreadyRegisteredError,
-    clickRequiredEvent,
     clickPayButtonWithRetry,
     verifyGuestPersonAccountCreated,
     getSummitRegistrationRows,
@@ -28,6 +27,8 @@ import { ensureSummitEventReady, ensureEventAppointments, reactivateSummitEvent,
 import { createFlowState } from '../../../utils/flowStateManager';
 import { summitEventSF } from '../../../pages/summitEvents/summitEventPage';
 import { loginSF } from '../../../utils/auth';
+import { getSFAccessToken } from '../../../utils/sfJwtAuth';
+import { runSOQL } from '../../../utils/apiHelper';
 
 const testDataRows = getSummitRegistrationRows();
 const registerData = testDataRows.find(row => row.Type === 'allEventFeatures');
@@ -41,12 +42,15 @@ const freeEventData = testDataRows.find(row => row.Type?.trim() === 'FreeEvent')
 // other New Regression specs (PAY-014, RECAP-001, etc.) that each register
 // under a fresh makeUniqueEmail but never cancel afterward, so "Free Event
 // Automation" has accumulated dozens of uncancelled "Registered" rows under
-// that exact name. getEVRLinkByName matches by First+Last name on the SF
-// admin side (scrolling to the last "Registered" row in a long-lived related
-// list), so reusing that name makes the admin-side lookup ambiguous at scale
-// even though the email is unique — it can grab an older row instead of the
-// one this test just created. A name nobody else uses sidesteps that
-// entirely, regardless of how large the shared event's overall list grows.
+// that exact name. A dedicated name was meant to sidestep the ambiguity, but
+// confirmed live 2026-12-11 it wasn't enough on its own: this exact Smoke
+// scenario runs daily and had left ITS OWN "SmokeTest Cancellation" row stuck
+// "Registered" for 7 straight days (Dec 5-11) — the cancellation step below
+// was cancelling some other "SmokeTest Cancellation" row instead each time.
+// The actual fix (see the cancellation test below) is navigating straight to
+// the exact record by Id (SOQL lookup on this run's own unique Email) instead
+// of summitEventSF.getEVRLinkByName's name-based row lookup at all — removes
+// the ambiguity regardless of how many rows share this name.
 const freeEventSmokeData = freeEventData
   ? { ...freeEventData, FirstName: 'SmokeTest', LastName: 'Cancellation', Email: makeUniqueEmail(freeEventData.Email) }
   : freeEventData;
@@ -346,44 +350,40 @@ test.describe('Summit Smoke - Critical Path', () => {
 
     test('[Smoke] A registration can be cancelled and reflects Cancelled status', async ({ page, context }) => {
         test.skip(!flow.hasPassed('freeRegistrationDone'), 'Skipping: Free event registration did not pass');
+        // Same headroom bump as CANC-001-003 — verifyRegistrationCancelled's
+        // own dedicated poll budget (150s) plus the steps above it can exceed
+        // the default 120s project timeout.
+        test.setTimeout(300_000);
 
         const summitSF = new summitEventSF(page, freeEventSmokeData);
 
         await test.step('Log in to Salesforce as admin', async () => {
             await loginSF(page);
             await page.waitForLoadState('domcontentloaded');
-            await page.waitForTimeout(5000);
-            await expect(async () => {
-                await summitSF.appLauncher.click();
-                await expect(summitSF.appSearch).toBeVisible({ timeout: 3000 });
-            }).toPass({ timeout: 15000 });
-        });
-
-        await test.step('Navigate to the Summit Events tab', async () => {
-            await summitSF.appSearch.fill('Summit');
-            await summitSF.summitEvents.first().click();
-            await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
-            await summitSF.summitEventsTab.click();
-            await page.waitForTimeout(3000);
-            await summitSF.recentView.waitFor({ state: 'visible', timeout: 10000 });
-            await page.waitForTimeout(1000);
-            await summitSF.recentView.click();
-            await page.waitForLoadState('domcontentloaded');
-            await summitSF.all.click();
-            await summitSF.summitEventsAllHeading.waitFor({ state: 'visible', timeout: 10000 });
         });
 
         let newPage: import('@playwright/test').Page;
         let summitCancel: summitEventSF;
 
-        await test.step('Open the Experience Cancel Link and complete the cancellation', async () => {
-            await page.waitForLoadState('domcontentloaded');
-            await clickRequiredEvent(page, freeEventSmokeData);
-            await page.waitForLoadState('domcontentloaded');
-            await summitSF.summitEventRegistration.click({ timeout: 5000 });
-            const evrLink = await summitSF.getEVRLinkByName(freeEventSmokeData?.FirstName, freeEventSmokeData?.LastName);
-            await evrLink.click();
+        await test.step("Navigate directly to the attendee's own registration record", async () => {
+            const accessToken = await getSFAccessToken();
+            const email = freeEventSmokeData!.Email.trim().toLowerCase();
+            const [registration] = await runSOQL(
+                `SELECT Id FROM Summit_Events_Registration__c
+                 WHERE Registrant_Email__c = '${email}'
+                   AND Registrant_First_Name__c = '${freeEventSmokeData!.FirstName.trim()}'
+                   AND Registrant_Last_Name__c = '${freeEventSmokeData!.LastName.trim()}'
+                 ORDER BY CreatedDate DESC
+                 LIMIT 1`,
+                accessToken
+            );
+            expect(registration, `Could not find the Summit_Events_Registration__c record for ${email}`).toBeTruthy();
 
+            await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events_Registration__c/${registration.Id}/view`);
+            await page.waitForLoadState('domcontentloaded');
+        });
+
+        await test.step('Open the Experience Cancel Link and complete the cancellation', async () => {
             [newPage] = await Promise.all([
                 context.waitForEvent('page'),
                 summitSF.cancelRegistrationLink.click(),

@@ -73,8 +73,15 @@ test.describe('Sessions', () => {
   // of the same underlying behavior under its pre-rename name).
   test('[SESS-001] Sessions step is skipped automatically when no Sessions are configured for the event', async ({ page }) => {
     const data = { ...noSessionsBase, Email: makeUniqueEmail(noSessionsBase.Email) };
-    const register = await reachSessionsStep(page, data);
-    await expect(register.activeStepLabel, 'Should skip straight past Sessions to Tickets when none are configured').toHaveText('Tickets');
+    let register!: summitRegistrationPage;
+
+    await test.step('Reach the step after Sessions for an event with none configured', async () => {
+      register = await reachSessionsStep(page, data);
+    });
+
+    await test.step('Step indicator skips straight to Tickets', async () => {
+      await expect(register.activeStepLabel, 'Should skip straight past Sessions to Tickets when none are configured').toHaveText('Tickets');
+    });
   });
 
   // ── JIRA STORY: UEP-303 (Done) [SESS-002] + UEP-1492 (Done) [SESS-003] ──
@@ -131,11 +138,17 @@ test.describe('Sessions', () => {
   // date fall back to a "To be scheduled" group (confirmed live 2026-11-11).
   test('[SESS-004] Sessions are grouped by day, with a fallback group for unscheduled ones', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    const register = await reachSessionsStep(page, data);
+    let register!: summitRegistrationPage;
 
-    await expect(register.sessionDayGroupHeader('Friday, November 27, 2026')).toBeVisible();
-    await expect(register.sessionDayGroupHeader('Tuesday, December 1, 2026')).toBeVisible();
-    await expect(register.sessionDayGroupHeader('To be scheduled')).toBeVisible();
+    await test.step('Reach the Sessions step', async () => {
+      register = await reachSessionsStep(page, data);
+    });
+
+    await test.step('Scheduled days group separately, and unscheduled Sessions fall back to "To be scheduled"', async () => {
+      await expect(register.sessionDayGroupHeader('Friday, November 27, 2026')).toBeVisible();
+      await expect(register.sessionDayGroupHeader('Tuesday, December 1, 2026')).toBeVisible();
+      await expect(register.sessionDayGroupHeader('To be scheduled')).toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-1499 (Done) — Required Session Pre-Selection ──
@@ -153,15 +166,20 @@ test.describe('Sessions', () => {
   // genuinely cannot be removed, not just visually discouraged.
   test('[SESS-005] A Required Session is pre-selected and cannot be removed', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    await reachSessionsStep(page, data);
 
-    const card = page.locator('.se-appt-card_required');
-    const checkbox = page.getByRole('checkbox', { name: 'Required Session' });
+    await test.step('Reach the Sessions step', async () => {
+      await reachSessionsStep(page, data);
+    });
 
-    await expect(card).toHaveClass(/se-appt-card_selected/);
-    await expect(checkbox).toBeChecked();
-    await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
-    await expect(card.locator('.se-appt-badge')).toHaveText('Required');
+    await test.step('Required Session card is pre-selected, badged, and non-interactive', async () => {
+      const card = page.locator('.se-appt-card_required');
+      const checkbox = page.getByRole('checkbox', { name: 'Required Session' });
+
+      await expect(card).toHaveClass(/se-appt-card_selected/);
+      await expect(checkbox).toBeChecked();
+      await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+      await expect(card.locator('.se-appt-badge')).toHaveText('Required');
+    });
   });
 
   // ── JIRA STORY: UEP-1501 (Done) — Prevent Session Time Overlaps ──
@@ -180,20 +198,23 @@ test.describe('Sessions', () => {
   // day with a 30-minute overlapping window (10:00-11:00 vs 10:30-11:30).
   test('[SESS-006] Selecting overlapping Sessions is blocked when the event has that option enabled', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    await reachSessionsStep(page, data);
 
-    const checkboxA = page.getByRole('checkbox', { name: 'Overlap Session A' });
-    const checkboxB = page.getByRole('checkbox', { name: 'Overlap Session B' });
+    await test.step('Reach the Sessions step and select Overlap Session A', async () => {
+      await reachSessionsStep(page, data);
+      const checkboxA = page.getByRole('checkbox', { name: 'Overlap Session A' });
+      await checkboxA.check();
+      await expect(checkboxA).toBeChecked();
+    });
 
-    await checkboxA.check();
-    await expect(checkboxA).toBeChecked();
-
-    await checkboxB.click({ force: true }).catch(() => {});
-    await expect(checkboxB, 'Overlap Session B should not become checked once a conflicting Session is already selected').not.toBeChecked();
-    await expect(
-      page.getByText(/overlaps with a session you have already selected/i),
-      'Should show a clear message that the selection was blocked due to a time overlap'
-    ).toBeVisible();
+    await test.step('Selecting a time-overlapping Session (Overlap Session B) is blocked with a clear message', async () => {
+      const checkboxB = page.getByRole('checkbox', { name: 'Overlap Session B' });
+      await checkboxB.click({ force: true }).catch(() => {});
+      await expect(checkboxB, 'Overlap Session B should not become checked once a conflicting Session is already selected').not.toBeChecked();
+      await expect(
+        page.getByText(/overlaps with a session you have already selected/i),
+        'Should show a clear message that the selection was blocked due to a time overlap'
+      ).toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-1503 (Done) — Locked Sessions ──
@@ -207,14 +228,19 @@ test.describe('Sessions', () => {
   // out, same as a Required Session's non-removability.
   test('[SESS-007] A Locked Session cannot be added or removed by the registrant', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    await reachSessionsStep(page, data);
 
-    const card = page.locator('.se-appt-card_locked');
-    const checkbox = page.getByRole('checkbox', { name: 'Locked Session' });
+    await test.step('Reach the Sessions step', async () => {
+      await reachSessionsStep(page, data);
+    });
 
-    await expect(checkbox).not.toBeChecked();
-    await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
-    await expect(card.locator('.se-appt-badge_locked')).toHaveText('Locked');
+    await test.step('Locked Session card is unchecked, non-interactive, and badged "Locked"', async () => {
+      const card = page.locator('.se-appt-card_locked');
+      const checkbox = page.getByRole('checkbox', { name: 'Locked Session' });
+
+      await expect(checkbox).not.toBeChecked();
+      await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+      await expect(card.locator('.se-appt-badge_locked')).toHaveText('Locked');
+    });
   });
 
   // ── JIRA STORY: UEP-1504 (View Registration Details) + UEP-1505 (View
@@ -335,14 +361,19 @@ test.describe('Sessions', () => {
   // behavior is correct.)
   test('[SESS-009] A registrant cannot select a Session that is at capacity', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    await reachSessionsStep(page, data);
 
-    const checkbox = page.getByRole('checkbox', { name: 'Full Session' });
-    const card = page.locator('.se-appt-card').filter({ hasText: 'Full Session' });
+    await test.step('Reach the Sessions step', async () => {
+      await reachSessionsStep(page, data);
+    });
 
-    await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
-    await expect(checkbox).not.toBeChecked();
-    await expect(card.locator('.se-appt-full')).toHaveText('At Capacity');
+    await test.step('A Session at zero remaining capacity is non-interactive and badged "At Capacity"', async () => {
+      const checkbox = page.getByRole('checkbox', { name: 'Full Session' });
+      const card = page.locator('.se-appt-card').filter({ hasText: 'Full Session' });
+
+      await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+      await expect(checkbox).not.toBeChecked();
+      await expect(card.locator('.se-appt-full')).toHaveText('At Capacity');
+    });
   });
 
   // ── JIRA STORY: UEP-1509 (Done) — Spots Remaining Indicator ──
@@ -378,44 +409,50 @@ test.describe('Sessions', () => {
     const SESSION_TITLE = 'Limited Session';
     const CAPACITY = 2;
 
-    // Clean slate — a prior run (manual or automated) may have left real
-    // registrations against this session, which would invalidate the
-    // capacity math below from the very first assertion.
-    await cancelAllRegistrationsForSession(sessionsBase.EventName, SESSION_TITLE);
+    await test.step('Clear any existing registrations against this Session (clean slate)', async () => {
+      // A prior run (manual or automated) may have left real registrations
+      // against this session, which would invalidate the capacity math below
+      // from the very first assertion.
+      await cancelAllRegistrationsForSession(sessionsBase.EventName, SESSION_TITLE);
+    });
 
     try {
       for (let alreadyRegistered = 0; alreadyRegistered < CAPACITY; alreadyRegistered++) {
-        const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-        const register = await reachSessionsStep(page, data);
+        await test.step(`Spots-remaining count is correct before real registration #${alreadyRegistered + 1}, which then decrements it`, async () => {
+          const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
+          const register = await reachSessionsStep(page, data);
 
-        const card = page.locator('.se-appt-card').filter({ hasText: SESSION_TITLE });
-        const checkbox = page.getByRole('checkbox', { name: SESSION_TITLE });
-        const spotsLeft = CAPACITY - alreadyRegistered;
-        const expectedText = spotsLeft === 1 ? '1 spot left' : `${spotsLeft} spots left`;
-        await expect(card, `Before real registration #${alreadyRegistered + 1}, should show "${expectedText}"`).toContainText(expectedText);
+          const card = page.locator('.se-appt-card').filter({ hasText: SESSION_TITLE });
+          const checkbox = page.getByRole('checkbox', { name: SESSION_TITLE });
+          const spotsLeft = CAPACITY - alreadyRegistered;
+          const expectedText = spotsLeft === 1 ? '1 spot left' : `${spotsLeft} spots left`;
+          await expect(card, `Before real registration #${alreadyRegistered + 1}, should show "${expectedText}"`).toContainText(expectedText);
 
-        await checkbox.click();
-        await expect(checkbox).toBeChecked();
-        await register.nextButton.click();
-        await handleAlreadyRegisteredError(page, register, data);
-        if (await register.ticketsStepActive.isVisible().catch(() => false)) {
-          await passTicketsStep(register);
-        }
-        if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
-          await register.completeRegistrationButton.click();
-        }
-        await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+          await checkbox.click();
+          await expect(checkbox).toBeChecked();
+          await register.nextButton.click();
+          await handleAlreadyRegisteredError(page, register, data);
+          if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+            await passTicketsStep(register);
+          }
+          if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
+            await register.completeRegistrationButton.click();
+          }
+          await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+        });
       }
 
-      // Genuinely full now: CAPACITY real registrations against capacity=CAPACITY.
-      const overData = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-      await reachSessionsStep(page, overData);
-      const fullCard = page.locator('.se-appt-card').filter({ hasText: SESSION_TITLE });
-      const fullCheckbox = page.getByRole('checkbox', { name: SESSION_TITLE });
+      await test.step('Once genuinely at capacity, the Session is badged "At Capacity" and genuinely blocked', async () => {
+        // Genuinely full now: CAPACITY real registrations against capacity=CAPACITY.
+        const overData = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
+        await reachSessionsStep(page, overData);
+        const fullCard = page.locator('.se-appt-card').filter({ hasText: SESSION_TITLE });
+        const fullCheckbox = page.getByRole('checkbox', { name: SESSION_TITLE });
 
-      await expect(fullCard, 'Once genuinely full, the card should show "At Capacity"').toContainText('At Capacity');
-      await expect(fullCheckbox, 'Checkbox should be genuinely non-interactive once full').toHaveAttribute('aria-disabled', 'true');
-      await expect(fullCheckbox).not.toBeChecked();
+        await expect(fullCard, 'Once genuinely full, the card should show "At Capacity"').toContainText('At Capacity');
+        await expect(fullCheckbox, 'Checkbox should be genuinely non-interactive once full').toHaveAttribute('aria-disabled', 'true');
+        await expect(fullCheckbox).not.toBeChecked();
+      });
     } finally {
       // Don't permanently exhaust this capacity-limited fixture for the next run.
       await cancelAllRegistrationsForSession(sessionsBase.EventName, SESSION_TITLE);
@@ -433,9 +470,15 @@ test.describe('Sessions', () => {
   // entirely rather than shown disabled (confirmed live 2026-11-11).
   test('[SESS-011] A Session past its selection cutoff is no longer offered', async ({ page }) => {
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    const register = await reachSessionsStep(page, data);
+    let register!: summitRegistrationPage;
 
-    await expect(register.sessionCard('Cutoff Passed Session')).toHaveCount(0);
+    await test.step('Reach the Sessions step', async () => {
+      register = await reachSessionsStep(page, data);
+    });
+
+    await test.step('Session past its cutoff is filtered out of the list entirely', async () => {
+      await expect(register.sessionCard('Cutoff Passed Session')).toHaveCount(0);
+    });
   });
 
   // ── JIRA STORY: UEP-1511 (Done) — Session Speaker Display ──
@@ -461,12 +504,17 @@ test.describe('Sessions', () => {
     await label('knownIssue', 'SESS-012: Session card never displays the configured speaker name');
 
     const data = { ...sessionsBase, Email: makeUniqueEmail(sessionsBase.Email) };
-    await reachSessionsStep(page, data);
 
-    const speakerCard = page.locator('.se-appt-card').filter({ hasText: 'Speaker Session' });
-    await expect(
-      speakerCard,
-      'Session card should display the configured speaker name "Dr. Jane Smith" per UEP-1511\'s AC'
-    ).toContainText('Dr. Jane Smith');
+    await test.step('Reach the Sessions step', async () => {
+      await reachSessionsStep(page, data);
+    });
+
+    await test.step('Known-broken: Session card should display the configured speaker name', async () => {
+      const speakerCard = page.locator('.se-appt-card').filter({ hasText: 'Speaker Session' });
+      await expect(
+        speakerCard,
+        'Session card should display the configured speaker name "Dr. Jane Smith" per UEP-1511\'s AC'
+      ).toContainText('Dr. Jane Smith');
+    });
   });
 });

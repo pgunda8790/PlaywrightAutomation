@@ -28,11 +28,16 @@ Only give an AC its own separate scenario when it genuinely can't share a flow, 
 Do not force-merge ACs just to hit a low count — if merging would make a scenario's pass/fail ambiguous, split it instead and say why.
 
 ## Step 3 — Output format
+Assign each scenario a stable id: `TC-<STORY_KEY>-<NN>` (e.g. `TC-UEP-SUMMIT-123-01`),
+numbered in output order. This id is never reused or renumbered on a later re-run for
+the same story — a withdrawn scenario's id is retired, not reassigned.
+
 For each scenario:
 
 ```
-### Scenario <n>: <title>
+### TC-<STORY_KEY>-<NN>: <title>
 Priority: High | Medium | Low
+Category: positive | negative | edge | integration | ui
 Covers: AC<x>, AC<y>, ...
 Preconditions: ...
 Steps:
@@ -44,6 +49,26 @@ Expected Results:
 ```
 
 Then end with a **traceability table**: every AC number → which scenario covers it, so nothing silently drops during consolidation.
+
+## Step 4 — Offer to save (optional, off by default)
+Do not save a file unless asked — showing the scenarios in chat for review is the
+normal outcome of this command. Only after Step 3's output, ask once: **"Save these
+as a file for a later Jira push (via jira-push-bulk)?"** Yes / No.
+
+If yes, write `output/<STORY_KEY>_test_cases.md`, one row per scenario, matching the
+columns `jira-push-bulk` (QA Agent Updated) expects so it can create each one as a
+sub-task under the story without any reformatting:
+
+| Test Case Field | Value |
+|---|---|
+| `TC-<ID>` + Title | from Step 3 |
+| Category | from Step 3 |
+| Full TC table | preconditions, steps, expected results from Step 3 |
+| Priority | from Step 3 |
+| Story ID | `<STORY_KEY>` |
+
+If no, or if the user hasn't said yes, do nothing further — this step must never
+write a file silently.
 
 ## Constraints
 - Keep the scenario count as low as the "only split when necessary" rule above allows — state the final count and don't pad it back up.

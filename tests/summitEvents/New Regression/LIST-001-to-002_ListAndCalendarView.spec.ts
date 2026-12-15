@@ -64,22 +64,30 @@ test.describe('List & Calendar View', () => {
   // ──────────────────────────────────────────────────────────────
   test('[LIST-002] Previous/Next month navigation works correctly', async ({ page }) => {
     const register = new summitRegistrationPage(page, registerData);
-    await reactivateSummitEvent(registerData?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    await verifyEventAvailabilityAndDate(page, register, registerData);
+    let startingMonthYear!: string;
 
-    const startingMonthYear = (await register.monthYearHeading.innerText()).trim();
+    await test.step('Load the listing page and record the starting month/year heading', async () => {
+      await reactivateSummitEvent(registerData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, register, registerData);
 
-    await register.nextMonthButton.click();
-    await page.waitForTimeout(1000);
-    const afterNext = (await register.monthYearHeading.innerText()).trim();
-    expect(afterNext, 'Month heading should change after clicking Next month').not.toBe(startingMonthYear);
+      startingMonthYear = (await register.monthYearHeading.innerText()).trim();
+    });
 
-    await register.previousMonthButton.click();
-    await page.waitForTimeout(1000);
-    const afterPrevious = (await register.monthYearHeading.innerText()).trim();
-    expect(afterPrevious, 'Clicking Previous month should return to the original month').toBe(startingMonthYear);
+    await test.step('Next month changes the heading', async () => {
+      await register.nextMonthButton.click();
+      await page.waitForTimeout(1000);
+      const afterNext = (await register.monthYearHeading.innerText()).trim();
+      expect(afterNext, 'Month heading should change after clicking Next month').not.toBe(startingMonthYear);
+    });
+
+    await test.step('Previous month returns to the original heading', async () => {
+      await register.previousMonthButton.click();
+      await page.waitForTimeout(1000);
+      const afterPrevious = (await register.monthYearHeading.innerText()).trim();
+      expect(afterPrevious, 'Clicking Previous month should return to the original month').toBe(startingMonthYear);
+    });
   });
 
 });

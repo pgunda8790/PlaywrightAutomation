@@ -127,10 +127,12 @@ test.describe('Payment', () => {
   //      Salesforce.
   // ──────────────────────────────────────────────────────────────
   test('[PAY-001] Verify Stripe payment gateway configuration during Summit Event creation', async () => {
-    const accessToken = await getSFAccessToken();
-    const events = await runSOQL(`SELECT Id, Payment_Gateway__c FROM Summit_Events__c WHERE Event_Name__c = '${paidData.EventName}'`, accessToken);
-    expect(events.length, `Event "${paidData.EventName}" not found`).toBeGreaterThan(0);
-    expect(events[0].Payment_Gateway__c, 'Payment_Gateway__c should be configured').toBeTruthy();
+    await test.step('Event record has a configured Payment_Gateway__c value', async () => {
+      const accessToken = await getSFAccessToken();
+      const events = await runSOQL(`SELECT Id, Payment_Gateway__c FROM Summit_Events__c WHERE Event_Name__c = '${paidData.EventName}'`, accessToken);
+      expect(events.length, `Event "${paidData.EventName}" not found`).toBeGreaterThan(0);
+      expect(events[0].Payment_Gateway__c, 'Payment_Gateway__c should be configured').toBeTruthy();
+    });
   });
 
   // ── JIRA STORY: UEP-1018 (Done) — Build summitEventsStripePayment LWC (card validation) ──

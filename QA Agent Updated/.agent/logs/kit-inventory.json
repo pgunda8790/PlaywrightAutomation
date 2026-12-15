@@ -1,0 +1,329 @@
+{
+  "v": 1,
+  "generated_at": "2026-12-10T11:25:13.533Z",
+  "provider": "claude-code",
+  "roots": {
+    "skills": ".claude/skills/",
+    "hooks": ".claude/hooks/",
+    "agents": ".claude/agents/"
+  },
+  "skills": [
+    {
+      "id": "code-coverage",
+      "name": "Code Coverage Skill Type Script",
+      "path": ".claude/skills/code-coverage/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "code-reviewer",
+      "name": "Code Reviewer Skill",
+      "path": ".claude/skills/code-reviewer/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "documentation",
+      "name": "Documentation Skill",
+      "path": ".claude/skills/documentation/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "enhance-requirement",
+      "name": "Enhance Requirement",
+      "path": ".claude/skills/enhance-requirement/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "jira-push-bulk",
+      "name": "Jira Push (Bulk Stories + Test Cases)",
+      "path": ".claude/skills/jira-push-bulk/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "jira-ticket-manager",
+      "name": "Jira Ticket Manager Skill",
+      "path": ".claude/skills/jira-ticket-manager/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "pr-governance-gate",
+      "name": "PR Governance Gate Skill",
+      "path": ".claude/skills/pr-governance-gate/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "spec-driven-builder",
+      "name": "Spec-Driven Builder Skill",
+      "path": ".claude/skills/spec-driven-builder/SKILL.md",
+      "kind": "skill"
+    },
+    {
+      "id": "brownfield-onboarding",
+      "name": "Brownfield onboarding playbook",
+      "path": ".claude/skills/brownfield-onboarding/SKILL.md",
+      "kind": "skill"
+    }
+  ],
+  "hooks": [
+    {
+      "id": "evoke-trace",
+      "name": "Evoke audit trail (evoke_trace.py)",
+      "event": "PostToolUse|SessionStart|SessionEnd",
+      "kind": "observability",
+      "path": ".claude/hooks/evoke_trace.py"
+    },
+    {
+      "id": "evoke-trace-sh",
+      "name": "Evoke audit trail launcher",
+      "event": "PostToolUse|SessionStart|SessionEnd",
+      "kind": "observability",
+      "path": ".claude/hooks/evoke-trace.sh"
+    },
+    {
+      "id": "kit-inventory",
+      "name": "Kit inventory scanner",
+      "event": "SessionStart",
+      "kind": "observability",
+      "path": ".claude/hooks/kit_inventory.py"
+    },
+    {
+      "id": "block-destructive-folder-deletes",
+      "name": "Block destructive folder deletes",
+      "event": "PreToolUse",
+      "kind": "guardrail",
+      "path": ".claude/hooks/block-destructive-fs.sh"
+    },
+    {
+      "id": "block-dropping-truncating-tables",
+      "name": "Block dropping / truncating tables",
+      "event": "PreToolUse",
+      "kind": "guardrail",
+      "path": ".claude/hooks/block-destructive-sql.sh"
+    },
+    {
+      "id": "block-force-push-to-shared-history",
+      "name": "Block force-push to shared history",
+      "event": "PreToolUse",
+      "kind": "guardrail",
+      "path": ".claude/hooks/block-force-push.sh"
+    },
+    {
+      "id": "block-powershell-force-deletes",
+      "name": "Block PowerShell/cmd force deletes",
+      "event": "PreToolUse",
+      "kind": "guardrail",
+      "path": ".claude/hooks/block-powershell-deletes.sh"
+    }
+  ],
+  "rules": [
+    {
+      "id": "engineering-baseline",
+      "name": "Engineering baseline",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    },
+    {
+      "id": "exception-handling",
+      "name": "Exception handling",
+      "path": ".claude/rules/exception-handling-rules.md",
+      "kind": "rule"
+    },
+    {
+      "id": "iterative-execution-loop",
+      "name": "Iterative execution loop",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    },
+    {
+      "id": "orchestration-delegation",
+      "name": "Orchestration & delegation",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    },
+    {
+      "id": "playwright-testing",
+      "name": "Playwright testing",
+      "path": ".claude/rules/playwright-testing-rules.md",
+      "kind": "rule"
+    },
+    {
+      "id": "responsible-ai-guardrails",
+      "name": "Responsible-AI guardrails",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    },
+    {
+      "id": "secure-coding-guardrails",
+      "name": "Secure-coding guardrails",
+      "path": ".claude/rules/secure-coding-guardrails-rules.md",
+      "kind": "rule"
+    },
+    {
+      "id": "structured-logging",
+      "name": "Structured logging",
+      "path": ".claude/rules/structured-logging-rules.md",
+      "kind": "rule"
+    },
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "path": ".claude/rules/typescript-rules.md",
+      "kind": "rule"
+    },
+    {
+      "id": "project-type-brownfield",
+      "name": "Project type: Brownfield",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    },
+    {
+      "id": "project-profile",
+      "name": "Project profile",
+      "path": "CLAUDE.md",
+      "kind": "rule"
+    }
+  ],
+  "instructions": [
+    {
+      "id": "CLAUDE.md",
+      "name": "CLAUDE.md",
+      "path": "CLAUDE.md",
+      "kind": "instruction"
+    }
+  ],
+  "agents": [
+    {
+      "id": "code-reviewer",
+      "name": "code-reviewer",
+      "path": ".claude/agents/code-reviewer.md",
+      "kind": "agent"
+    },
+    {
+      "id": "discovery",
+      "name": "discovery",
+      "path": ".claude/agents/discovery.md",
+      "kind": "agent"
+    },
+    {
+      "id": "e2e-runner",
+      "name": "e2e-runner",
+      "path": ".claude/agents/e2e-runner.md",
+      "kind": "agent"
+    },
+    {
+      "id": "orchestrator",
+      "name": "orchestrator",
+      "path": ".claude/agents/orchestrator.md",
+      "kind": "agent"
+    },
+    {
+      "id": "planner",
+      "name": "planner",
+      "path": ".claude/agents/planner.md",
+      "kind": "agent"
+    },
+    {
+      "id": "playwright-test-author",
+      "name": "playwright-test-author",
+      "path": ".claude/agents/playwright-test-author.md",
+      "kind": "agent"
+    },
+    {
+      "id": "requirements-analyst",
+      "name": "requirements-analyst",
+      "path": ".claude/agents/requirements-analyst.md",
+      "kind": "agent"
+    },
+    {
+      "id": "test-author",
+      "name": "test-author",
+      "path": ".claude/agents/test-author.md",
+      "kind": "agent"
+    },
+    {
+      "id": "validator",
+      "name": "validator",
+      "path": ".claude/agents/validator.md",
+      "kind": "agent"
+    }
+  ],
+  "commands": [
+    {
+      "id": "pr-generation",
+      "name": "pr-generation",
+      "path": ".claude/commands/pr-generation.md",
+      "kind": "command"
+    },
+    {
+      "id": "commit-message",
+      "name": "commit-message",
+      "path": ".claude/commands/commit-message.md",
+      "kind": "command"
+    },
+    {
+      "id": "continue",
+      "name": "continue",
+      "path": ".claude/commands/continue.md",
+      "kind": "command"
+    }
+  ],
+  "summary": {
+    "skills_count": 9,
+    "hooks_count": 7,
+    "rules_count": 11,
+    "instructions_count": 1,
+    "agents_count": 9,
+    "commands_count": 3,
+    "skill_ids": [
+      "code-coverage",
+      "code-reviewer",
+      "documentation",
+      "enhance-requirement",
+      "jira-push-bulk",
+      "jira-ticket-manager",
+      "pr-governance-gate",
+      "spec-driven-builder",
+      "brownfield-onboarding"
+    ],
+    "hook_ids": [
+      "evoke-trace",
+      "evoke-trace-sh",
+      "kit-inventory",
+      "block-destructive-folder-deletes",
+      "block-dropping-truncating-tables",
+      "block-force-push-to-shared-history",
+      "block-powershell-force-deletes"
+    ],
+    "rule_ids": [
+      "engineering-baseline",
+      "exception-handling",
+      "iterative-execution-loop",
+      "orchestration-delegation",
+      "playwright-testing",
+      "responsible-ai-guardrails",
+      "secure-coding-guardrails",
+      "structured-logging",
+      "typescript",
+      "project-type-brownfield",
+      "project-profile"
+    ],
+    "instruction_ids": [
+      "CLAUDE.md"
+    ],
+    "agent_ids": [
+      "code-reviewer",
+      "discovery",
+      "e2e-runner",
+      "orchestrator",
+      "planner",
+      "playwright-test-author",
+      "requirements-analyst",
+      "test-author",
+      "validator"
+    ],
+    "command_ids": [
+      "pr-generation",
+      "commit-message",
+      "continue"
+    ]
+  }
+}

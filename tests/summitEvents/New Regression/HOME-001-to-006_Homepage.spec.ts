@@ -37,18 +37,23 @@ test.describe('Homepage', () => {
   test('[HOME-001][HOME-002] The public events homepage is reachable without authentication and renders event listing cards with accurate preview information', async ({ browser }) => {
     const context = await browser.newContext(); // fresh, no auth/session state
     const page = await context.newPage();
+    let register!: summitRegistrationPage;
 
-    await reactivateSummitEvent(registerData?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    await test.step('[HOME-002] Homepage loads in a fresh, unauthenticated browser context', async () => {
+      await reactivateSummitEvent(registerData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    const register = new summitRegistrationPage(page, registerData);
-    await verifyEventAvailabilityAndDate(page, register, registerData);
+      register = new summitRegistrationPage(page, registerData);
+      await verifyEventAvailabilityAndDate(page, register, registerData);
+    });
 
-    await expect(register.eventCard, 'Event card should render on the homepage').toBeVisible();
-    await expect(register.eventDate, 'Event card should show its date').toBeVisible();
-    await expect(register.eventMonth, 'Event card should show its month').toBeVisible();
-    await expect(register.eventYear, 'Event card should show its year').toBeVisible();
+    await test.step('[HOME-001] Event listing card renders with its date/month/year preview information', async () => {
+      await expect(register.eventCard, 'Event card should render on the homepage').toBeVisible();
+      await expect(register.eventDate, 'Event card should show its date').toBeVisible();
+      await expect(register.eventMonth, 'Event card should show its month').toBeVisible();
+      await expect(register.eventYear, 'Event card should show its year').toBeVisible();
+    });
 
     await context.close();
   });
@@ -68,15 +73,21 @@ test.describe('Homepage', () => {
   // responsive on mobile/tablet/desktop" is covered by MOBILE-001's own
   // breakpoint checks rather than duplicated here.
   test('[HOME-003] The Event Home Page hero image banner can be configured and renders correctly across devices', async ({ page }) => {
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    const register = new summitRegistrationPage(page, registerData);
+    let register!: summitRegistrationPage;
 
-    await expect(register.heroBannerImage, 'Hero banner image should render on the Home Page').toBeVisible();
-    const alt = await register.heroBannerImage.getAttribute('alt');
-    expect(alt, 'Hero banner image should have non-empty alt text (UEP-184 AC: required for accessibility)').toBeTruthy();
-    const src = await register.heroBannerImage.getAttribute('src');
-    expect(src, 'Hero banner image should have a real src').toBeTruthy();
+    await test.step('Load the Home Page', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      register = new summitRegistrationPage(page, registerData);
+    });
+
+    await test.step('Hero banner image renders with accessible alt text and a real src', async () => {
+      await expect(register.heroBannerImage, 'Hero banner image should render on the Home Page').toBeVisible();
+      const alt = await register.heroBannerImage.getAttribute('alt');
+      expect(alt, 'Hero banner image should have non-empty alt text (UEP-184 AC: required for accessibility)').toBeTruthy();
+      const src = await register.heroBannerImage.getAttribute('src');
+      expect(src, 'Hero banner image should have a real src').toBeTruthy();
+    });
   });
 
   // ── JIRA STORY: UEP-2032 (Done) — Homepage: Event Home Page Description ──
@@ -98,18 +109,26 @@ test.describe('Homepage', () => {
   // QA comment that the content is admin-configured, not this suite's to
   // edit.
   test('[HOME-004] The Event Home Page description section renders the configured content for visitors', async ({ page }) => {
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    const register = new summitRegistrationPage(page, registerData);
+    let register!: summitRegistrationPage;
 
-    await expect(register.homeDescriptionParagraph, 'Home Page description paragraph should be visible').toBeVisible();
-    await expect(register.homeDescriptionParagraph, 'Description should contain UEP-2032\'s configured welcome text').toContainText('Welcome back, Terriers');
+    await test.step('Load the Home Page', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      register = new summitRegistrationPage(page, registerData);
+    });
 
-    await expect(register.terrierDispatchLink, '"Terrier Dispatch" hyperlink should be visible').toBeVisible();
-    await expect(register.terrierDispatchLink, 'Terrier Dispatch should link to the alumni blog').toHaveAttribute('href', /bu\.edu\/alumni\/news\/blog/);
+    await test.step('Description paragraph shows the configured welcome copy', async () => {
+      await expect(register.homeDescriptionParagraph, 'Home Page description paragraph should be visible').toBeVisible();
+      await expect(register.homeDescriptionParagraph, 'Description should contain UEP-2032\'s configured welcome text').toContainText('Welcome back, Terriers');
+    });
 
-    const mailtoLink = page.locator("a[href^='mailto:alumni@bu.edu']");
-    await expect(mailtoLink.first(), 'A mailto:alumni@bu.edu contact link should be present').toBeAttached();
+    await test.step('"Terrier Dispatch" link and mailto contact link are present', async () => {
+      await expect(register.terrierDispatchLink, '"Terrier Dispatch" hyperlink should be visible').toBeVisible();
+      await expect(register.terrierDispatchLink, 'Terrier Dispatch should link to the alumni blog').toHaveAttribute('href', /bu\.edu\/alumni\/news\/blog/);
+
+      const mailtoLink = page.locator("a[href^='mailto:alumni@bu.edu']");
+      await expect(mailtoLink.first(), 'A mailto:alumni@bu.edu contact link should be present').toBeAttached();
+    });
   });
 
   // ── JIRA STORY: UEP-2048 / UEP-2049 / UEP-2050 / UEP-2052 (all Done) ──
@@ -141,16 +160,22 @@ test.describe('Homepage', () => {
   // negative-space audit of every page this anonymous session can reach,
   // out of scope for this one scenario.
   test('[HOME-005] The site is live under the correct name, with consistent branding (header nav) for unauthenticated visitors', async ({ page }) => {
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    await test.step('Load the Home Page unauthenticated', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+    });
 
-    await expect(page.getByText('Boston University', { exact: false }).first(), 'Site header should show the Advancement site name').toBeVisible();
-    await expect(page.getByText('Alumni & Friends', { exact: false }).first(), 'Site header should show the Advancement site name').toBeVisible();
+    await test.step('Site header shows the Advancement site name', async () => {
+      await expect(page.getByText('Boston University', { exact: false }).first(), 'Site header should show the Advancement site name').toBeVisible();
+      await expect(page.getByText('Alumni & Friends', { exact: false }).first(), 'Site header should show the Advancement site name').toBeVisible();
+    });
 
-    const expectedNavLabels = ['Giving', 'Alumni services', 'Get involved', 'Events', 'Career resources', 'News & media', 'About', 'Give now'];
-    for (const label of expectedNavLabels) {
-      await expect(page.getByRole('link', { name: label, exact: true }).first(), `Header nav should show "${label}" (UEP-2050 AC)`).toBeVisible();
-    }
+    await test.step('Header nav shows the exact 8-item set (UEP-2050)', async () => {
+      const expectedNavLabels = ['Giving', 'Alumni services', 'Get involved', 'Events', 'Career resources', 'News & media', 'About', 'Give now'];
+      for (const label of expectedNavLabels) {
+        await expect(page.getByRole('link', { name: label, exact: true }).first(), `Header nav should show "${label}" (UEP-2050 AC)`).toBeVisible();
+      }
+    });
   });
 
   // ── JIRA STORY: UEP-1877 (Done) + UEP-1880 (Done) ──

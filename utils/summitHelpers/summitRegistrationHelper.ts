@@ -614,6 +614,18 @@ export async function selectGuestCount(page: Page, guestCount: string | number) 
   await page.waitForSelector("//h4[text()='Guest 1']");
 }
 
+// Case-insensitive label match (XPath 1.0 has no case-insensitive text(), so
+// translate() is the standard idiom) — confirmed live 2026-12-11 (CUSTQ-003/
+// CUSTQ-004) that a Guest card carrying custom Guest-type questions renders
+// these two standard field labels as "First name"/"Last name" (sentence
+// case), while every other Guest-registration fixture in this suite renders
+// them "First Name"/"Last Name" (title case). An exact-case match broke the
+// moment this suite's first Guest-type-custom-question scenario exercised it.
+const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LOWER = 'abcdefghijklmnopqrstuvwxyz';
+const GUEST_FIRST_NAME_LABEL_XPATH = `//label[translate(normalize-space(text()), '${UPPER}', '${LOWER}')='first name']/following-sibling::div//input`;
+const GUEST_LAST_NAME_LABEL_XPATH = `//label[translate(normalize-space(text()), '${UPPER}', '${LOWER}')='last name']/following-sibling::div//input`;
+
 export async function addGuests(page: Page, registerData: any) {
   if (!registerData?.GuestCount && !registerData?.GuestDetails) {
     console.log("No guest data provided, skipping...");
@@ -637,12 +649,12 @@ export async function addGuests(page: Page, registerData: any) {
     const guestCard = page.locator(`//h4[text()='Guest ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
 
     if (firstName) {
-      await guestCard.locator(`//label[normalize-space(text())='First Name']/following-sibling::div//input`).fill(firstName);
+      await guestCard.locator(GUEST_FIRST_NAME_LABEL_XPATH).fill(firstName);
       console.log(`Guest ${guestNumber} FirstName: ${firstName}`);
     }
 
     if (lastName) {
-      await guestCard.locator(`//label[normalize-space(text())='Last Name']/following-sibling::div//input`).fill(lastName);
+      await guestCard.locator(GUEST_LAST_NAME_LABEL_XPATH).fill(lastName);
       console.log(`Guest ${guestNumber} LastName: ${lastName}`);
     }
 
@@ -748,14 +760,14 @@ export async function addGuestsWithEmail(page: Page, registerData: any) {
     const guestCard = page.locator(`//*[normalize-space(text())='GUEST ${guestNumber}']/ancestor::div[@class='se-guest-card']`);
 
     if (firstName) {
-      await guestCard.locator(`//label[normalize-space(text())='First Name']/following-sibling::div//input`).fill(firstName);
+      await guestCard.locator(GUEST_FIRST_NAME_LABEL_XPATH).fill(firstName);
       console.log(`Guest ${guestNumber} FirstName: ${firstName}`);
     } else {
       console.log(`First name not provided for Guest ${guestNumber}, skipping...`);
     }
 
     if (lastName) {
-      await guestCard.locator(`//label[normalize-space(text())='Last Name']/following-sibling::div//input`).fill(lastName);
+      await guestCard.locator(GUEST_LAST_NAME_LABEL_XPATH).fill(lastName);
       console.log(`Guest ${guestNumber} LastName: ${lastName}`);
     } else {
       console.log(`Last name not provided for Guest ${guestNumber}, skipping...`);
@@ -1709,6 +1721,20 @@ export async function verifyNoPaymentCreatedOnFailedPayment(registerData: any) {
   return true;
 }
 
+// Dedicated (longer) retry budget for verifyRegistrationCancelled only — kept
+// separate from the shared MAX_ATTEMPTS/POLL_INTERVAL_MS above rather than
+// bumping those, since that constant is reused by ~10 other polling
+// functions (Person Account linkage checks, etc.) whose own timeout was
+// already deliberately tuned/accepted elsewhere (see
+// summit_personaccount_propagation_delay memory) — widening it here would
+// silently slow down every one of those unrelated call sites too.
+// Confirmed live 2026-12-11: manually cancelling via the Experience Cancel
+// Link DOES flip Status__c to "Cancelled" correctly — it just lands after the
+// shared 60s budget (4 x 15s) had already given up, which is what made
+// CANC-003 flake/fail even though there's no real product bug here.
+const CANCELLATION_POLL_INTERVAL_MS = 15_000;
+const CANCELLATION_MAX_ATTEMPTS = 10; // 10 x 15s = 150s
+
 // [UEP-SUMMIT-56] Confirms the Registration record's Status__c is explicitly
 // "Cancelled" (not just "no longer Registered") once a cancellation has been saved.
 export async function verifyRegistrationCancelled(registerData: any) {
@@ -1734,7 +1760,7 @@ export async function verifyRegistrationCancelled(registerData: any) {
   const accessToken = await getSFAccessToken();
 
   let result: any[] = [];
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= CANCELLATION_MAX_ATTEMPTS; attempt++) {
     result = await runSOQL(query, accessToken);
 
     if (result.length > 0 && result[0].Status__c === 'Cancelled') {
@@ -1742,13 +1768,13 @@ export async function verifyRegistrationCancelled(registerData: any) {
       break;
     }
 
-    if (attempt < MAX_ATTEMPTS) {
-      await new Promise(res => setTimeout(res, POLL_INTERVAL_MS));
+    if (attempt < CANCELLATION_MAX_ATTEMPTS) {
+      await new Promise(res => setTimeout(res, CANCELLATION_POLL_INTERVAL_MS));
     }
   }
 
   if (result.length === 0) {
-    console.error(`No registration found for ${firstName} ${lastName} (${email}) after ${(MAX_ATTEMPTS * POLL_INTERVAL_MS) / 1000}s`);
+    console.error(`No registration found for ${firstName} ${lastName} (${email}) after ${(CANCELLATION_MAX_ATTEMPTS * CANCELLATION_POLL_INTERVAL_MS) / 1000}s`);
     return false;
   }
 

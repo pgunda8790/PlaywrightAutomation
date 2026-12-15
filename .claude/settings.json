@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "bu-test-automation-local": {
+      "source": {
+        "source": "directory",
+        "path": "./.claude-plugins"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "qa-agent-updated@bu-test-automation-local": true
+  }
+}
