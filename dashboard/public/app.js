@@ -36,6 +36,24 @@ function formatTimestamp(stamp) {
   return `${ist} IST  ·  ${et} ET`;
 }
 
+// The Recruitment Manager "Data Entry Form" wizard the Ugrad suite drives
+// is only reachable in apstage today (sptest/ueptest land on a different
+// app with no Recruitment Manager) — mirrors the server-side guard in
+// /api/run. When every selected file lives under tests/ugrad/, the env
+// dropdown is locked to apstage; any other selection (including mixed-in
+// with non-Ugrad files) leaves every environment available as normal.
+const UGRAD_ONLY_ENV = 'apstage';
+function isUgradOnlySelection() {
+  return selected.size > 0 && [...selected].every((p) => p.startsWith('tests/ugrad/'));
+}
+function applyUgradEnvRestriction() {
+  const restricted = isUgradOnlySelection();
+  for (const opt of envSelect.options) {
+    opt.disabled = restricted && opt.value !== UGRAD_ONLY_ENV;
+  }
+  if (restricted) envSelect.value = UGRAD_ONLY_ENV;
+}
+
 function updateRunSelectedState() {
   if (isRunning) {
     runSelectedBtn.textContent = '⏹ Stop';
@@ -229,6 +247,7 @@ function renderTree(nodes, container) {
       checkbox.onchange = () => {
         if (checkbox.checked) selected.add(node.path);
         else selected.delete(node.path);
+        applyUgradEnvRestriction();
         updateRunSelectedState();
         debouncedUpdatePreview();
       };
@@ -423,6 +442,7 @@ async function init() {
   });
 
   renderTreeFromState();
+  applyUgradEnvRestriction();
   applyStatus(status);
   renderHistory(history);
   connectStream();

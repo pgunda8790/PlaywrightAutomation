@@ -161,13 +161,18 @@ test.describe('Discovery & Filters', () => {
   // ────────────────────────────────────────────────────────
   test('[FILTER-001] No filters are applied on initial load', async ({ page }) => {
     const register = new summitRegistrationPage(page, freeEventData);
-    await reactivateSummitEvent(freeEventData?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    await verifyEventAvailabilityAndDate(page, register, freeEventData);
 
-    await expect(register.clearFilterButton, 'Clear filter control should not be visible with no filter applied').not.toBeVisible();
-    await expect(register.eventCard, `${freeEventData.EventName} should be visible on initial, unfiltered load`).toBeVisible();
+    await test.step('Load the event listing page with no filters applied', async () => {
+      await reactivateSummitEvent(freeEventData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await verifyEventAvailabilityAndDate(page, register, freeEventData);
+    });
+
+    await test.step('No Clear filter control shows, and the unfiltered event list renders', async () => {
+      await expect(register.clearFilterButton, 'Clear filter control should not be visible with no filter applied').not.toBeVisible();
+      await expect(register.eventCard, `${freeEventData.EventName} should be visible on initial, unfiltered load`).toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-1011 (Done) — Build summitEventsFilterBar LWC ──
@@ -183,16 +188,21 @@ test.describe('Discovery & Filters', () => {
     test.skip(!usesNewFilterUI(), "Category checklist is only on the new Filter UI.");
 
     const register = new summitRegistrationPage(page, freeEventData);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    await reactivateSummitEvent(freeEventData?.EventName);
-    await verifyEventAvailabilityAndDate(page, register, freeEventData);
 
-    await register.categoryFilterButton.click();
-    for (const { category } of categoryScenarios) {
-      await expect(register.categoryOption(category), `"${category}" should be visible in the checklist`).toBeVisible();
-    }
-    await register.categoryFilterButton.click();
+    await test.step('Load the event listing page', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await reactivateSummitEvent(freeEventData?.EventName);
+      await verifyEventAvailabilityAndDate(page, register, freeEventData);
+    });
+
+    await test.step('Every configured Category option is listed in the checklist', async () => {
+      await register.categoryFilterButton.click();
+      for (const { category } of categoryScenarios) {
+        await expect(register.categoryOption(category), `"${category}" should be visible in the checklist`).toBeVisible();
+      }
+      await register.categoryFilterButton.click();
+    });
   });
 
   // ── JIRA STORY: UEP-1011 (Done) + UEP-190 (Done) — Filter Bar / Category Filter ──
@@ -222,25 +232,34 @@ test.describe('Discovery & Filters', () => {
   // actually broke after UEP-SUMMIT-34/62/75 confirmed it working.
   test('[FILTER-001][FILTER-002][FILTER-004] Selecting a category filter option registers as applied (badge, active state, Clear control, narrowed results)', async ({ page }) => {
     const register = new summitRegistrationPage(page, freeEventData);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    await reactivateSummitEvent(freeEventData?.EventName);
-    await verifyEventAvailabilityAndDate(page, register, freeEventData);
 
-    await expect(register.categoryFilterButtonElement, 'Category button should not carry the active class before any selection').not.toHaveClass(/se-fdrop-btn_active/);
-    await expect(register.categoryFilterBadge, 'No count badge should be visible before any selection').not.toBeVisible();
+    await test.step('Load the event listing page with no filters applied', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await reactivateSummitEvent(freeEventData?.EventName);
+      await verifyEventAvailabilityAndDate(page, register, freeEventData);
+    });
 
-    await applyCategoryFilter(register, 'Educational');
-    await expect(register.clearFilterButton, '[FILTER-001] Clear filter control should appear once a filter is applied').toBeVisible();
-    await expect(register.categoryFilterButtonElement, '[FILTER-002] Category button should carry the active class once a category is selected').toHaveClass(/se-fdrop-btn_active/);
-    await expect(register.categoryFilterBadge, '[FILTER-002] Count badge should show 1 after selecting one category').toHaveText('1');
+    await test.step('[FILTER-002] Category button carries no active class or badge before any selection', async () => {
+      await expect(register.categoryFilterButtonElement, 'Category button should not carry the active class before any selection').not.toHaveClass(/se-fdrop-btn_active/);
+      await expect(register.categoryFilterBadge, 'No count badge should be visible before any selection').not.toBeVisible();
+    });
 
-    const otherScenarios = categoryScenarios.filter(s => s.category !== 'Educational');
-    const otherRegisters = otherScenarios.map(s => new summitRegistrationPage(page, s.eventData));
-    await expect(register.eventCard, '[FILTER-004] Matching event should still be visible').toBeVisible();
-    for (let i = 0; i < otherRegisters.length; i++) {
-      await expect(otherRegisters[i].eventCard, `[FILTER-004] ${otherScenarios[i].eventData?.EventName} should be hidden`).not.toBeVisible();
-    }
+    await test.step('[FILTER-001][FILTER-002] Selecting a category applies it: Clear control appears, button goes active, badge shows 1', async () => {
+      await applyCategoryFilter(register, 'Educational');
+      await expect(register.clearFilterButton, '[FILTER-001] Clear filter control should appear once a filter is applied').toBeVisible();
+      await expect(register.categoryFilterButtonElement, '[FILTER-002] Category button should carry the active class once a category is selected').toHaveClass(/se-fdrop-btn_active/);
+      await expect(register.categoryFilterBadge, '[FILTER-002] Count badge should show 1 after selecting one category').toHaveText('1');
+    });
+
+    await test.step('[FILTER-004] Matching event stays visible; non-matching events are hidden', async () => {
+      const otherScenarios = categoryScenarios.filter(s => s.category !== 'Educational');
+      const otherRegisters = otherScenarios.map(s => new summitRegistrationPage(page, s.eventData));
+      await expect(register.eventCard, '[FILTER-004] Matching event should still be visible').toBeVisible();
+      for (let i = 0; i < otherRegisters.length; i++) {
+        await expect(otherRegisters[i].eventCard, `[FILTER-004] ${otherScenarios[i].eventData?.EventName} should be hidden`).not.toBeVisible();
+      }
+    });
   });
 
   // ── JIRA STORY: UEP-1011 (Done) — Build summitEventsFilterBar LWC (keyword search) ──
@@ -305,13 +324,15 @@ test.describe('Discovery & Filters', () => {
     await tag('known-issue');
     await label('knownIssue', 'FILTER-005: no Calendar-view toggle reachable on summitEventUrl despite a built and actively-maintained Calendar LWC');
 
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    await test.step('Known-broken: no Calendar-view toggle is reachable on the event listing page', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    const calendarToggle = page.getByRole('button', { name: /calendar/i })
-      .or(page.getByRole('tab', { name: /calendar/i }))
-      .or(page.getByText(/calendar view/i));
-    await expect(calendarToggle, 'A Calendar-view toggle should exist per UEP-1011\'s AC').toBeVisible();
+      const calendarToggle = page.getByRole('button', { name: /calendar/i })
+        .or(page.getByRole('tab', { name: /calendar/i }))
+        .or(page.getByText(/calendar view/i));
+      await expect(calendarToggle, 'A Calendar-view toggle should exist per UEP-1011\'s AC').toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-1316 (Done) — Admin-Defined Discovery Filter Fields ──
@@ -337,18 +358,26 @@ test.describe('Discovery & Filters', () => {
     test.skip(!usesNewFilterUI(), 'New-UI-only filter checklist (School/College/Unit) not present on sptest\'s old pill+Apply UI.');
 
     const data = testDataRows.find(row => row.Type?.trim() === 'allEventFeatures')!;
-    await reactivateSummitEvent(data.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    const register = new summitRegistrationPage(page, data);
-    await verifyEventAvailabilityAndDate(page, register, data);
+    let register!: summitRegistrationPage;
 
-    await register.schoolCollegeFilterButtonElement.click();
-    await expect(register.schoolCollegeOption('College of General Studies'), 'The College__c value configured on this event via the admin Event Setup screen should appear automatically as a filter option, with no code change').toBeVisible();
+    await test.step('Load the event listing page', async () => {
+      await reactivateSummitEvent(data.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+    });
 
-    await register.schoolCollegeOption('College of General Studies').click();
-    await page.waitForTimeout(1500);
-    await expect(register.eventCard, 'Selecting the matching School/College/Unit option should surface this event').toBeVisible();
+    await test.step('The event\'s configured College__c value appears automatically as a School/College/Unit filter option', async () => {
+      await register.schoolCollegeFilterButtonElement.click();
+      await expect(register.schoolCollegeOption('College of General Studies'), 'The College__c value configured on this event via the admin Event Setup screen should appear automatically as a filter option, with no code change').toBeVisible();
+    });
+
+    await test.step('Selecting that option narrows the list to the matching event', async () => {
+      await register.schoolCollegeOption('College of General Studies').click();
+      await page.waitForTimeout(1500);
+      await expect(register.eventCard, 'Selecting the matching School/College/Unit option should surface this event').toBeVisible();
+    });
 
     await markSummitEventDraft(data.EventName);
   });
@@ -513,23 +542,31 @@ test.describe('Discovery & Filters', () => {
   test('[FILTER-010] Selecting a filter applies it immediately (accepted as-built, no separate Apply step), and Clear Filters resets everything to default', async ({ page }) => {
     test.skip(!usesNewFilterUI(), 'New-UI-only filter checklists not present on sptest\'s old pill+Apply UI.');
 
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
     const register = new summitRegistrationPage(page, { EventName: '' });
-    const baselineCount = await register.allEventCards.count();
+    let baselineCount!: number;
 
-    await register.regionFilterButtonElement.click();
-    await register.regionOption('New England').click();
-    // No Apply click anywhere above - per UEP-908's accepted as-built behavior.
-    await page.waitForTimeout(1500);
-    await expect(register.allEventCards, 'Selecting Region should narrow the list immediately with no separate Apply step').not.toHaveCount(baselineCount);
-    await expect(register.clearFilterButton, 'Clear control should appear once a filter is applied').toBeVisible();
+    await test.step('Load the event listing page and record the unfiltered baseline count', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+      await page.waitForTimeout(1500);
+      baselineCount = await register.allEventCards.count();
+    });
 
-    await register.clearFilterButton.click();
-    await page.waitForTimeout(1500);
-    await expect(register.allEventCards, 'Clear Filters should restore the full unfiltered list').toHaveCount(baselineCount);
-    await expect(register.regionFilterButtonElement, 'Region should read back to ALL after Clear Filters').toHaveText(/REGION:\s*ALL/i);
+    await test.step('Selecting a Region filters the list immediately, with no separate Apply step', async () => {
+      await register.regionFilterButtonElement.click();
+      await register.regionOption('New England').click();
+      // No Apply click anywhere above - per UEP-908's accepted as-built behavior.
+      await page.waitForTimeout(1500);
+      await expect(register.allEventCards, 'Selecting Region should narrow the list immediately with no separate Apply step').not.toHaveCount(baselineCount);
+      await expect(register.clearFilterButton, 'Clear control should appear once a filter is applied').toBeVisible();
+    });
+
+    await test.step('Clear Filters restores the full unfiltered list and resets Region to ALL', async () => {
+      await register.clearFilterButton.click();
+      await page.waitForTimeout(1500);
+      await expect(register.allEventCards, 'Clear Filters should restore the full unfiltered list').toHaveCount(baselineCount);
+      await expect(register.regionFilterButtonElement, 'Region should read back to ALL after Clear Filters').toHaveText(/REGION:\s*ALL/i);
+    });
   });
 
   // ── JIRA STORY: UEP-2263 (Done) — Expand and Collapse Filter Panel ──
@@ -875,12 +912,14 @@ test.describe('Discovery & Filters', () => {
   // (only Region, School/College/Unit, Category, Event Format) — consistent
   // with Area having been intentionally dropped, not simply unbuilt.
   test('[FILTER-014] The Area filter no longer appears on the public event registration page', async ({ page }) => {
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    await test.step('No Area filter button renders anywhere on the event listing page', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    const areaFilterButton = page.locator("//button[@title='Area']")
-      .or(page.getByRole('button', { name: /^area\s*:/i }));
-    await expect(areaFilterButton, 'Area filter should not appear on the public event registration page (still-open gap per UEP-2426)').toHaveCount(0);
+      const areaFilterButton = page.locator("//button[@title='Area']")
+        .or(page.getByRole('button', { name: /^area\s*:/i }));
+      await expect(areaFilterButton, 'Area filter should not appear on the public event registration page (still-open gap per UEP-2426)').toHaveCount(0);
+    });
   });
 
   // ── JIRA STORY: UEP-2576 (Done) — "Event Record Category - Advancement" ──
@@ -899,25 +938,33 @@ test.describe('Discovery & Filters', () => {
   test('[FILTER-015] Selecting multiple Category options returns events matching ANY of the selected categories', async ({ page }) => {
     test.skip(!usesNewFilterUI(), 'New-UI-only Category checklist not present on sptest\'s old pill+Apply UI.');
 
-    await reactivateSummitEvent(freeEventData?.EventName);
-    await reactivateSummitEvent(paidEventData?.EventName);
-    await reactivateSummitEvent(alumniEventData?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let educationalRegister!: summitRegistrationPage;
+    let socialRegister!: summitRegistrationPage;
+    let alumniRegister!: summitRegistrationPage;
 
-    const educationalRegister = new summitRegistrationPage(page, freeEventData); // Educational
-    const socialRegister = new summitRegistrationPage(page, paidEventData); // Social
-    const alumniRegister = new summitRegistrationPage(page, alumniEventData); // Young Alumni - NOT selected
-    await verifyEventAvailabilityAndDate(page, educationalRegister, freeEventData);
+    await test.step('Load the event listing page with the Educational/Social/Young Alumni fixtures active', async () => {
+      await reactivateSummitEvent(freeEventData?.EventName);
+      await reactivateSummitEvent(paidEventData?.EventName);
+      await reactivateSummitEvent(alumniEventData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    await educationalRegister.categoryFilterButton.click();
-    await educationalRegister.categoryOption('Educational').click();
-    await educationalRegister.categoryOption('Social').click();
-    await page.waitForTimeout(1500);
+      educationalRegister = new summitRegistrationPage(page, freeEventData); // Educational
+      socialRegister = new summitRegistrationPage(page, paidEventData); // Social
+      alumniRegister = new summitRegistrationPage(page, alumniEventData); // Young Alumni - NOT selected
+      await verifyEventAvailabilityAndDate(page, educationalRegister, freeEventData);
+    });
 
-    await expect(educationalRegister.eventCard, 'Event matching the first selected category should be visible').toBeVisible();
-    await expect(socialRegister.eventCard, 'Event matching the second selected category should ALSO be visible (OR, not AND, within Category)').toBeVisible();
-    await expect(alumniRegister.eventCard, 'Event matching NEITHER selected category should remain hidden').not.toBeVisible();
+    await test.step('Selecting Educational + Social returns events matching EITHER category (OR, not AND)', async () => {
+      await educationalRegister.categoryFilterButton.click();
+      await educationalRegister.categoryOption('Educational').click();
+      await educationalRegister.categoryOption('Social').click();
+      await page.waitForTimeout(1500);
+
+      await expect(educationalRegister.eventCard, 'Event matching the first selected category should be visible').toBeVisible();
+      await expect(socialRegister.eventCard, 'Event matching the second selected category should ALSO be visible (OR, not AND, within Category)').toBeVisible();
+      await expect(alumniRegister.eventCard, 'Event matching NEITHER selected category should remain hidden').not.toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-2730 (Done) — "Instance Location Type Override
@@ -946,21 +993,27 @@ test.describe('Discovery & Filters', () => {
   test('[FILTER-016] Event Format filter correctly returns a migrated instance (Location Type Override = In Person) under its new value', async ({ page }) => {
     test.skip(!usesNewFilterUI(), 'New-UI-only filter checklists not present on sptest\'s old pill+Apply UI.');
 
-    await reactivateSummitEvent(EVENT_FORMAT_MIGRATION_EVENT_NAME);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
-    await verifyEventAvailabilityAndDate(page, register, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
+    await test.step('Load the event listing page with the migrated (In Person) instance active', async () => {
+      await reactivateSummitEvent(EVENT_FORMAT_MIGRATION_EVENT_NAME);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    await register.eventFormatFilterButtonElement.click();
-    await register.eventFormatOption('In Person').click();
-    await page.waitForTimeout(1500);
+      register = new summitRegistrationPage(page, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
+      await verifyEventAvailabilityAndDate(page, register, { EventName: EVENT_FORMAT_MIGRATION_EVENT_NAME });
+    });
 
-    await expect(
-      register.eventCard,
-      'A migrated instance (Location Type Override = In Person) should be returned by the Event Format filter under its new value'
-    ).toBeVisible();
+    await test.step('Filtering by Event Format = In Person returns the migrated instance', async () => {
+      await register.eventFormatFilterButtonElement.click();
+      await register.eventFormatOption('In Person').click();
+      await page.waitForTimeout(1500);
+
+      await expect(
+        register.eventCard,
+        'A migrated instance (Location Type Override = In Person) should be returned by the Event Format filter under its new value'
+      ).toBeVisible();
+    });
   });
 
 });

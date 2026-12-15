@@ -205,19 +205,25 @@ test.describe('Donation', () => {
   test('[DON-005] A linked donation campaign is displayed prominently on the public event listing page', async ({ page }) => {
     test.fail(true, 'Org-side: donation campaign name does not appear on the event listing card, only inside the registration form\'s Donation step (confirmed live 2026-11-03, UEP-481)');
 
-    await reactivateSummitEvent(freeDonationData?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, freeDonationData);
-    await verifyEventAvailabilityAndDate(page, register, freeDonationData);
+    await test.step('Open the public event listing', async () => {
+      await reactivateSummitEvent(freeDonationData?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    const accessToken = await getSFAccessToken();
-    const allocation = await checkSummitEventFeeAllocationExists('Child Support');
-    const campaignName = allocation?.Name ?? 'Child Support';
+      register = new summitRegistrationPage(page, freeDonationData);
+      await verifyEventAvailabilityAndDate(page, register, freeDonationData);
+    });
 
-    const cardText = await register.eventCard.innerText();
-    expect(cardText, `Event listing card should show the linked donation campaign ("${campaignName}")`).toContain(campaignName);
+    await test.step('Known-broken: the linked donation campaign name should render on the listing card', async () => {
+      const accessToken = await getSFAccessToken();
+      const allocation = await checkSummitEventFeeAllocationExists('Child Support');
+      const campaignName = allocation?.Name ?? 'Child Support';
+
+      const cardText = await register.eventCard.innerText();
+      expect(cardText, `Event listing card should show the linked donation campaign ("${campaignName}")`).toContain(campaignName);
+    });
   });
 
   // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount ──
@@ -316,6 +322,8 @@ test.describe('Donation', () => {
       await expect(register.paymentEventFee).toBeVisible();
       await expect(register.paymentoptionalDonation, 'No donation line item should appear when $0 was selected').not.toBeVisible();
     });
+
+    await markSummitEventDraft(data?.EventName);
   });
 
   // ── JIRA STORY: UEP-1016 (Done) — Custom Donation Amount (large-value handling) ──
@@ -420,19 +428,26 @@ test.describe('Donation', () => {
   // testable assertion.
   test('[DON-011] Adding an inactive Designation Fund to an event is rejected', async () => {
     const accessToken = await getSFAccessToken();
-    const inactiveFundName = `Inactive Test Fund ${Date.now()}`;
-    const inactiveFundId = await createRecord('Summit_Events_Fee_Allocation__c', { Name: inactiveFundName, zBU_Active__c: false }, accessToken);
+    let inactiveFundId!: string;
+    let eventId!: string;
 
-    const events = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Name__c = '${freeDonationData.EventName}'`, accessToken);
-    const eventId = events[0].Id;
+    await test.step('Create an inactive Fee Allocation fund', async () => {
+      const inactiveFundName = `Inactive Test Fund ${Date.now()}`;
+      inactiveFundId = await createRecord('Summit_Events_Fee_Allocation__c', { Name: inactiveFundName, zBU_Active__c: false }, accessToken);
 
-    let rejected = false;
-    try {
-      await updateRecord('Summit_Events__c', eventId, { Donation_Allocation_2__c: inactiveFundId }, accessToken);
-    } catch (e: any) {
-      rejected = true;
-    }
-    expect(rejected, 'Linking an inactive Fee Allocation should be rejected by the Donation_Allocation_Active validation rule').toBe(true);
+      const events = await runSOQL(`SELECT Id FROM Summit_Events__c WHERE Event_Name__c = '${freeDonationData.EventName}'`, accessToken);
+      eventId = events[0].Id;
+    });
+
+    await test.step('Linking the inactive fund to the event is rejected', async () => {
+      let rejected = false;
+      try {
+        await updateRecord('Summit_Events__c', eventId, { Donation_Allocation_2__c: inactiveFundId }, accessToken);
+      } catch (e: any) {
+        rejected = true;
+      }
+      expect(rejected, 'Linking an inactive Fee Allocation should be rejected by the Donation_Allocation_Active validation rule').toBe(true);
+    });
   });
 
   // ── JIRA STORY: UEP-179 (Done) — Fund Designation Records ──
@@ -445,10 +460,12 @@ test.describe('Donation', () => {
   // ensureSummitEventFeeAllocation() relies on expose sane, correct values.
   test('[DON-012] Loaded Fund Designation records expose correct read-only field values', async () => {
     for (const name of ['Child Support', 'Scholarship Fund']) {
-      const fund = await checkSummitEventFeeAllocationExists(name);
-      expect(fund, `Fund "${name}" should exist`).toBeTruthy();
-      expect(fund!.Name).toBe(name);
-      expect(fund!.zBU_Active__c, `Fund "${name}" should be Active`).toBe(true);
+      await test.step(`"${name}" fund exists and is Active`, async () => {
+        const fund = await checkSummitEventFeeAllocationExists(name);
+        expect(fund, `Fund "${name}" should exist`).toBeTruthy();
+        expect(fund!.Name).toBe(name);
+        expect(fund!.zBU_Active__c, `Fund "${name}" should be Active`).toBe(true);
+      });
     }
   });
 

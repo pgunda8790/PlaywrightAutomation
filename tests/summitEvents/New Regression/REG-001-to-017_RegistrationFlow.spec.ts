@@ -185,6 +185,16 @@ test.describe('Registration Flow', () => {
   test.afterAll(async () => {
     await markSummitEventDraft(freeBase?.EventName);
     await markSummitEventDraft(paidBase?.EventName);
+    // Ad-hoc fixtures created on-demand via ensureAdHocSummitEvent() (which
+    // always sets Event_Status__c: 'Active') — these never go through
+    // ensureSummitEventReady/reactivateSummitEvent, so without draining them
+    // here too they're left Active in the org indefinitely once their test
+    // block runs.
+    await markSummitEventDraft(ASK_FIELDS_EVENT_NAME);
+    await markSummitEventDraft(CAPACITY_EVENT_NAME);
+    await markSummitEventDraft(ZERO_GUEST_QUESTIONS_EVENT_NAME);
+    await markSummitEventDraft(TICKETED_EVENT_NAME);
+    await markSummitEventDraft(TICKETED_GUEST_EVENT_NAME);
   });
 
   test('Summit Events need to be created', async () => {
@@ -685,32 +695,38 @@ test.describe('Registration Flow', () => {
     await label('knownIssue', 'REG-014: Confirmation page has no email-sent notice and no Return to Portal link');
 
     const data = { ...freeBase, Email: makeUniqueEmail(freeBase.Email) };
-    await cancelExistingRegistrationIfPresent(data);
-    await reactivateSummitEvent(data?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, data);
-    await verifyEventAvailabilityAndDate(page, register, data);
-    await openRegistrationForm(page, register);
+    await test.step('Complete registration through to Confirmation', async () => {
+      await cancelExistingRegistrationIfPresent(data);
+      await reactivateSummitEvent(data?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    await register.firstName.fill(String(data.FirstName));
-    await register.lastName.fill(String(data.LastName));
-    await register.email.fill(String(data.Email));
-    await completeYourInformationStep(register, data);
-    if (await register.ticketsStepActive.isVisible().catch(() => false)) {
-      await passTicketsStep(register);
-    }
-    await register.donationAmount.click();
-    await register.nextButton.click();
-    await handleAlreadyRegisteredError(page, register, data);
-    if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
-      await register.completeRegistrationButton.click();
-    }
-    await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+      register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openRegistrationForm(page, register);
 
-    await expect.soft(page.getByText(/email.*(sent|confirmation)|we('|’)?ve sent/i), 'Confirmation page should notify the user a confirmation email was sent').toBeVisible();
-    await expect.soft(page.getByRole('link', { name: /return to portal/i }).or(page.getByRole('button', { name: /return to portal/i })), 'Confirmation page should provide a "Return to Portal" link').toBeVisible();
+      await register.firstName.fill(String(data.FirstName));
+      await register.lastName.fill(String(data.LastName));
+      await register.email.fill(String(data.Email));
+      await completeYourInformationStep(register, data);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      await register.donationAmount.click();
+      await register.nextButton.click();
+      await handleAlreadyRegisteredError(page, register, data);
+      if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
+        await register.completeRegistrationButton.click();
+      }
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 15000 });
+    });
+
+    await test.step('Known-broken: Confirmation page should show an email-sent notice and a Return to Portal link', async () => {
+      await expect.soft(page.getByText(/email.*(sent|confirmation)|we('|’)?ve sent/i), 'Confirmation page should notify the user a confirmation email was sent').toBeVisible();
+      await expect.soft(page.getByRole('link', { name: /return to portal/i }).or(page.getByRole('button', { name: /return to portal/i })), 'Confirmation page should provide a "Return to Portal" link').toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-1575 (Done) — WCAG 2.1 AA Event Registration Page ──
@@ -1143,21 +1159,25 @@ test.describe('Registration Flow', () => {
     const event = events[0];
     const originalDescription = event.Event_description__c;
 
-    await updateRecord('Summit_Events__c', event.Id, { Event_description__c: RICH_DESCRIPTION_HTML }, accessToken);
-    await reactivateSummitEvent(freeBase?.EventName);
-
     try {
-      const data = { ...freeBase };
-      await page.goto(process.env.summitEventUrl!);
-      await page.waitForLoadState('domcontentloaded');
+      await test.step('Set a rich-text description (embedded image, bold, list) on the event', async () => {
+        await updateRecord('Summit_Events__c', event.Id, { Event_description__c: RICH_DESCRIPTION_HTML }, accessToken);
+        await reactivateSummitEvent(freeBase?.EventName);
+      });
 
-      const register = new summitRegistrationPage(page, data);
-      await verifyEventAvailabilityAndDate(page, register, data);
-      await openEventDetailsPage(page, register);
+      await test.step('Details page renders the embedded image and rich-text formatting', async () => {
+        const data = { ...freeBase };
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('domcontentloaded');
 
-      await expect(register.detailAboutSection.locator('img'), 'The embedded image should render on the Details page').toBeVisible({ timeout: 15000 });
-      await expect(register.detailAboutSection.locator('b, strong'), 'Bold formatting should render').toBeVisible();
-      await expect(register.detailAboutSection.locator('ul li').first(), 'List formatting should render').toBeVisible();
+        const register = new summitRegistrationPage(page, data);
+        await verifyEventAvailabilityAndDate(page, register, data);
+        await openEventDetailsPage(page, register);
+
+        await expect(register.detailAboutSection.locator('img'), 'The embedded image should render on the Details page').toBeVisible({ timeout: 15000 });
+        await expect(register.detailAboutSection.locator('b, strong'), 'Bold formatting should render').toBeVisible();
+        await expect(register.detailAboutSection.locator('ul li').first(), 'List formatting should render').toBeVisible();
+      });
     } finally {
       await updateRecord('Summit_Events__c', event.Id, { Event_description__c: originalDescription }, accessToken);
     }
@@ -1194,20 +1214,24 @@ test.describe('Registration Flow', () => {
     const event = events[0];
     const originalDescription = event.Event_description__c;
 
-    await updateRecord('Summit_Events__c', event.Id, { Event_description__c: RICH_DESCRIPTION_HTML }, accessToken);
-    await reactivateSummitEvent(MULTI_LEVEL_EVENT);
-
     try {
-      const data = { EventName: MULTI_LEVEL_EVENT, FirstName: 'Mina', LastName: 'Hayes', Email: makeUniqueEmail('mina.hayes.multilevel.desc@bu.edu') };
-      await page.goto(process.env.summitEventUrl!);
-      await page.waitForLoadState('domcontentloaded');
+      await test.step('Set a rich-text description (embedded image, bold) on the Multi-Level event', async () => {
+        await updateRecord('Summit_Events__c', event.Id, { Event_description__c: RICH_DESCRIPTION_HTML }, accessToken);
+        await reactivateSummitEvent(MULTI_LEVEL_EVENT);
+      });
 
-      const register = new summitRegistrationPage(page, data);
-      await verifyEventAvailabilityAndDate(page, register, data);
-      await openMultiLevelRegistrationForm(page, register);
+      await test.step('"Select Events to Attend" page renders the embedded image and bold formatting', async () => {
+        const data = { EventName: MULTI_LEVEL_EVENT, FirstName: 'Mina', LastName: 'Hayes', Email: makeUniqueEmail('mina.hayes.multilevel.desc@bu.edu') };
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('domcontentloaded');
 
-      await expect(register.multiLevelEventDescription.locator('img'), 'The embedded image should render on the Multi-Level registration page').toBeVisible({ timeout: 15000 });
-      await expect(register.multiLevelEventDescription.locator('b, strong'), 'Bold formatting should render').toBeVisible();
+        const register = new summitRegistrationPage(page, data);
+        await verifyEventAvailabilityAndDate(page, register, data);
+        await openMultiLevelRegistrationForm(page, register);
+
+        await expect(register.multiLevelEventDescription.locator('img'), 'The embedded image should render on the Multi-Level registration page').toBeVisible({ timeout: 15000 });
+        await expect(register.multiLevelEventDescription.locator('b, strong'), 'Bold formatting should render').toBeVisible();
+      });
     } finally {
       await updateRecord('Summit_Events__c', event.Id, { Event_description__c: originalDescription }, accessToken);
     }
@@ -1238,43 +1262,50 @@ test.describe('Registration Flow', () => {
   // mechanism.
   test('[REG-023] A guest\'s own "Hosted Registrant" registration record is created, even with a Picklist-type guest question configured', async ({ page }) => {
     test.setTimeout(120000);
-    await ensureSummitEventReady(guestBase?.EventName);
-
     const data = { ...guestBase, Email: makeUniqueEmail(guestBase.Email) };
-    await cancelExistingRegistrationIfPresent(data);
-    await reactivateSummitEvent(data?.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, data);
-    await verifyEventAvailabilityAndDate(page, register, data);
-    await openRegistrationForm(page, register);
+    await test.step('Open the registration page and fill in attendee details', async () => {
+      await ensureSummitEventReady(guestBase?.EventName);
+      await cancelExistingRegistrationIfPresent(data);
+      await reactivateSummitEvent(data?.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    await register.firstName.fill(String(data.FirstName));
-    await register.lastName.fill(String(data.LastName));
-    await register.email.fill(String(data.Email));
-    await completeYourInformationStep(register, data);
-    await handleAlreadyRegisteredError(page, register, data);
+      register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openRegistrationForm(page, register);
 
-    await expect(register.guestStep).toBeVisible();
-    await addGuests(page, data);
-    await register.nextButton.click();
-    if (await register.ticketsStepActive.isVisible().catch(() => false)) {
-      await passTicketsStep(register);
-    }
+      await register.firstName.fill(String(data.FirstName));
+      await register.lastName.fill(String(data.LastName));
+      await register.email.fill(String(data.Email));
+      await completeYourInformationStep(register, data);
+      await handleAlreadyRegisteredError(page, register, data);
+    });
 
-    while (!(await register.eventConfirmationMessage.isVisible())) {
-      const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
-      if (!nextStillThere) break;
+    await test.step('Add a guest (with a Picklist-type question answered) and complete registration', async () => {
+      await expect(register.guestStep).toBeVisible();
+      await addGuests(page, data);
       await register.nextButton.click();
-    }
-    if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
-      await register.completeRegistrationButton.click();
-    }
-    await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 30000 });
-    expect(await verifyRegistration(data), 'Main registrant verification failed').toBe(true);
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
 
-    expect(await verifyGuestRegistration(data), 'Guest\'s own "Hosted Registrant" registration record was not created correctly (or its Picklist-type Relationship answer did not persist)').toBe(true);
+      while (!(await register.eventConfirmationMessage.isVisible())) {
+        const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
+        if (!nextStillThere) break;
+        await register.nextButton.click();
+      }
+      if (!(await register.eventConfirmationMessage.isVisible().catch(() => false))) {
+        await register.completeRegistrationButton.click();
+      }
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 30000 });
+      expect(await verifyRegistration(data), 'Main registrant verification failed').toBe(true);
+    });
+
+    await test.step('Guest\'s own "Hosted Registrant" registration record was created correctly', async () => {
+      expect(await verifyGuestRegistration(data), 'Guest\'s own "Hosted Registrant" registration record was not created correctly (or its Picklist-type Relationship answer did not persist)').toBe(true);
+    });
   });
 
   // ── JIRA STORY: UEP-1014 (Done) — Hosted Registration Records Created (no guest questions configured) ──
@@ -1785,18 +1816,9 @@ test.describe('Registration Flow', () => {
   // ──────────────────────────────────────────────────────────────
   test('[REG-029] Switching Capacity Control to "Individual Registrants" makes each registration consume exactly one seat regardless of party size', async ({ page }) => {
     test.setTimeout(120000);
-    const eventId = await ensureAdHocSummitEvent(CAPACITY_EVENT_NAME, {
-      Event_Fee__c: 0,
-      Display_Guest_Registration__c: 'TRUE',
-      Guest_Max_Amount__c: 5,
-      Display_Optional_Donation__c: 'FALSE',
-    }, { Capacity__c: 5, Capacity_Control__c: 'Individual Registrants' });
-    await ensureGuestQuestions(eventId);
-    await resetEventCapacity(CAPACITY_EVENT_NAME);
     const accessToken = await getSFAccessToken();
-    const instance = await checkSummitEventInstanceExists(eventId);
-
-    const [before] = await runSOQL(`SELECT Current_Available_Capacity__c FROM Summit_Events_Instance__c WHERE Id = '${instance!.Id}'`, accessToken);
+    let instance: { Id: string; Active_Status__c: string; Instance_Start_Date__c: string } | null = null;
+    let before!: { Current_Available_Capacity__c: number };
 
     const data = {
       EventName: CAPACITY_EVENT_NAME,
@@ -1804,38 +1826,58 @@ test.describe('Registration Flow', () => {
       GuestCount: 3,
       GuestDetails: 'Gx,One,,Friend|Gx,Two,,Friend|Gx,Three,,Friend',
     };
-    await page.goto(`${process.env.summitEventUrl}events/register?instanceId=${instance!.Id}`);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, data);
-    await register.firstName.fill(data.FirstName);
-    await register.lastName.fill(data.LastName);
-    await register.email.fill(data.Email);
-    const phoneVisible = await register.phone.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
-    if (phoneVisible) await register.phone.fill('6175551234');
-    await register.nextButton.click();
-    await register.yourInformationStepActive.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    await test.step('Set up an event in "Individual Registrants" capacity-control mode and record its baseline capacity', async () => {
+      const eventId = await ensureAdHocSummitEvent(CAPACITY_EVENT_NAME, {
+        Event_Fee__c: 0,
+        Display_Guest_Registration__c: 'TRUE',
+        Guest_Max_Amount__c: 5,
+        Display_Optional_Donation__c: 'FALSE',
+      }, { Capacity__c: 5, Capacity_Control__c: 'Individual Registrants' });
+      await ensureGuestQuestions(eventId);
+      await resetEventCapacity(CAPACITY_EVENT_NAME);
+      instance = await checkSummitEventInstanceExists(eventId);
 
-    await expect(register.guestStep).toBeVisible();
-    await addGuests(page, data);
-    await register.nextButton.click();
-    if (await register.ticketsStepActive.isVisible().catch(() => false)) {
-      await passTicketsStep(register);
-    }
-    for (let i = 0; i < 10; i++) {
-      if (await register.eventConfirmationMessage.isVisible().catch(() => false)) break;
-      const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
-      if (nextStillThere) { await register.nextButton.click(); continue; }
-      const completeStillThere = await register.completeRegistrationButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
-      if (completeStillThere) { await register.completeRegistrationButton.click(); continue; }
-      break;
-    }
-    await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 20000 });
-    expect(await verifyRegistration(data), 'Registration verification failed').toBe(true);
+      [before] = await runSOQL(`SELECT Current_Available_Capacity__c FROM Summit_Events_Instance__c WHERE Id = '${instance!.Id}'`, accessToken);
+    });
 
-    const [after] = await runSOQL(`SELECT Current_Available_Capacity__c FROM Summit_Events_Instance__c WHERE Id = '${instance!.Id}'`, accessToken);
-    const consumed = Number(before.Current_Available_Capacity__c) - Number(after.Current_Available_Capacity__c);
-    expect(consumed, '"Individual Registrants" mode should consume exactly 1 seat for this registration, regardless of its 4-person party size (1 registrant + 3 guests)').toBe(1);
+    await test.step('Register with a registrant + 3 guests (4-person party)', async () => {
+      await page.goto(`${process.env.summitEventUrl}events/register?instanceId=${instance!.Id}`);
+      await page.waitForLoadState('domcontentloaded');
+
+      register = new summitRegistrationPage(page, data);
+      await register.firstName.fill(data.FirstName);
+      await register.lastName.fill(data.LastName);
+      await register.email.fill(data.Email);
+      const phoneVisible = await register.phone.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
+      if (phoneVisible) await register.phone.fill('6175551234');
+      await register.nextButton.click();
+      await register.yourInformationStepActive.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+
+      await expect(register.guestStep).toBeVisible();
+      await addGuests(page, data);
+      await register.nextButton.click();
+      if (await register.ticketsStepActive.isVisible().catch(() => false)) {
+        await passTicketsStep(register);
+      }
+      for (let i = 0; i < 10; i++) {
+        if (await register.eventConfirmationMessage.isVisible().catch(() => false)) break;
+        const nextStillThere = await register.nextButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
+        if (nextStillThere) { await register.nextButton.click(); continue; }
+        const completeStillThere = await register.completeRegistrationButton.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false);
+        if (completeStillThere) { await register.completeRegistrationButton.click(); continue; }
+        break;
+      }
+      await expect(register.eventConfirmationMessage).toBeVisible({ timeout: 20000 });
+      expect(await verifyRegistration(data), 'Registration verification failed').toBe(true);
+    });
+
+    await test.step('Exactly 1 seat was consumed, regardless of the 4-person party size', async () => {
+      const [after] = await runSOQL(`SELECT Current_Available_Capacity__c FROM Summit_Events_Instance__c WHERE Id = '${instance!.Id}'`, accessToken);
+      const consumed = Number(before.Current_Available_Capacity__c) - Number(after.Current_Available_Capacity__c);
+      expect(consumed, '"Individual Registrants" mode should consume exactly 1 seat for this registration, regardless of its 4-person party size (1 registrant + 3 guests)').toBe(1);
+    });
   });
 
   // ── JIRA STORY: UEP-1014 (PPV) — Ticket Quantity vs Party Size ──

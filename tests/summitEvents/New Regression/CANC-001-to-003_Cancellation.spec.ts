@@ -12,7 +12,6 @@ import {
   verifyEventAvailabilityAndDate,
   cancelExistingRegistrationIfPresent,
   handleAlreadyRegisteredError,
-  clickRequiredEvent,
   getSummitRegistrationRows,
   makeUniqueEmail,
   matchSummitEventByName,
@@ -99,6 +98,14 @@ test.describe('Cancellation', () => {
   //      Salesforce after cancellation.
   // ────────────────────────────────────────────────────────────
   test('[CANC-001][CANC-002][CANC-003] Cancel Review Page renders the configured Title/Description, the attendee can complete cancellation, and the Registration status reflects Cancelled', async ({ page, context }) => {
+    // The default 120s project timeout left no room for
+    // verifyRegistrationCancelled's own (now-longer) poll budget on top of
+    // the SF-admin UI steps above it — confirmed live 2026-12-11 this was a
+    // pure propagation-delay flake, not a product bug (manually cancelling
+    // via the same Experience Cancel Link does flip Status__c to "Cancelled",
+    // just later than the old 60s poll window covered).
+    test.setTimeout(300_000);
+
     const summitSF = new summitEventSF(page, registerData);
     let newPage: import('@playwright/test').Page;
     let summitCancel: summitEventSF;
@@ -106,38 +113,42 @@ test.describe('Cancellation', () => {
     await test.step('Log in to Salesforce as admin', async () => {
       await loginSF(page);
       await page.waitForLoadState('domcontentloaded');
-      await page.waitForTimeout(5000);
-      await expect(async () => {
-        await summitSF.appLauncher.click();
-        await expect(summitSF.appSearch).toBeVisible({ timeout: 3000 });
-      }).toPass({ timeout: 15000 });
     });
 
-    await test.step('Navigate to the Summit Events tab', async () => {
-      await summitSF.appSearch.fill('Summit');
-      await summitSF.summitEvents.first().click();
-      await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
-      await summitSF.summitEventsTab.click();
-      await page.waitForTimeout(3000);
-      await summitSF.recentView.waitFor({ state: 'visible', timeout: 10000 });
-      await page.waitForTimeout(1000);
-      await summitSF.recentView.click();
-      await page.waitForLoadState('domcontentloaded');
-      await summitSF.all.click();
-      await summitSF.summitEventsAllHeading.waitFor({ state: 'visible', timeout: 10000 });
-    });
+    await test.step("Navigate directly to the attendee's own registration record", async () => {
+      // getEVRLinkByName's First+Last-Name row lookup in the Summit Events
+      // Registrations related list is unreliable once that list accumulates
+      // many rows sharing this fixture's static First/Last Name (only Email
+      // varies per run, by design — see registerData above) — confirmed live
+      // 2026-12-11: across several runs today, its .last() pick landed on a
+      // different STALE "Registered" row each time (some dating back to
+      // 2026-11-04), which got cancelled instead of the row created above.
+      // This run's own registration was then silently left "Registered"
+      // forever, which is exactly what made CANC-003 fail/flake even though
+      // the cancellation flow itself works. Looking the exact record up by
+      // this run's own unique Email (same query verifyRegistrationCancelled
+      // uses below) and navigating straight to its record page by Id removes
+      // the ambiguity entirely — same proven
+      // page.goto(`${orgURL}/lightning/r/Summit_Events_Registration__c/...`)
+      // pattern REG-017/ORIENT-001 already use.
+      const accessToken = await getSFAccessToken();
+      const email = registerData.Email.trim().toLowerCase();
+      const [registration] = await runSOQL(
+        `SELECT Id FROM Summit_Events_Registration__c
+         WHERE Registrant_Email__c = '${email}'
+           AND Registrant_First_Name__c = '${registerData.FirstName.trim()}'
+           AND Registrant_Last_Name__c = '${registerData.LastName.trim()}'
+         ORDER BY CreatedDate DESC
+         LIMIT 1`,
+        accessToken
+      );
+      expect(registration, `Could not find the Summit_Events_Registration__c record for ${email}`).toBeTruthy();
 
-    await test.step("Open the event and locate the attendee's registration", async () => {
+      await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events_Registration__c/${registration.Id}/view`);
       await page.waitForLoadState('domcontentloaded');
-      await clickRequiredEvent(page, registerData);
-      await page.waitForLoadState('domcontentloaded');
-      await summitSF.summitEventRegistration.click({ timeout: 5000 });
     });
 
     await test.step('Open the Experience Cancel Link (the public cancellation page)', async () => {
-      const evrLink = await summitSF.getEVRLinkByName(registerData.FirstName, registerData.LastName);
-      await evrLink.click();
-
       [newPage] = await Promise.all([
         context.waitForEvent('page'),
         summitSF.cancelRegistrationLink.click(),
@@ -161,6 +172,12 @@ test.describe('Cancellation', () => {
         .replace(/<[^>]*>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+
+      // The Cancel Review LWC finishes its async render after
+      // domcontentloaded fires (a prior run caught the page mid-"Loading..."
+      // because of this) — cancelRegistrationButton is the one stable,
+      // already-proven locator on this page, so wait for it first.
+      await summitCancel.cancelRegistrationButton.waitFor({ state: 'visible', timeout: 15000 });
 
       const pageText = await newPage.locator('body').innerText();
       expect(pageText, `Cancel Review page should display the configured Title ("${expectedTitle}")`).toContain(expectedTitle);

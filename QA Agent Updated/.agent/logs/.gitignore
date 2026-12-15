@@ -1,0 +1,11 @@
+# Audit JSONL is local/sensitive — keep inventory, ignore traces
+agent-audit-*.jsonl
+.python
+.runtime
+.spool.jsonl*
+.rules-seen.json
+.session-id
+.subagent-names.json
+
+!kit-inventory.json
+!.gitignore

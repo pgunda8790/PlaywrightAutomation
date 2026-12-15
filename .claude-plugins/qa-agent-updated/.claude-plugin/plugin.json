@@ -1,0 +1,16 @@
+{
+  "name": "bu-test-automation",
+  "version": "0.1.0",
+  "description": "AI development kit for BU Test Automation (TypeScript, Jira, Playwright, Postman/Newman) — packaged as a Claude plugin.",
+  "author": {
+    "name": "Evoke Technologies"
+  },
+  "keywords": [
+    "qa",
+    "typescript",
+    "jira",
+    "playwright",
+    "postman/newman",
+    "github actions"
+  ]
+}

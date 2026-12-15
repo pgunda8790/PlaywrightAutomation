@@ -1,0 +1,13 @@
+{
+  "name": "bu-test-automation-local",
+  "owner": {
+    "name": "Evoke Technologies"
+  },
+  "plugins": [
+    {
+      "name": "qa-agent-updated",
+      "source": "./qa-agent-updated",
+      "description": "AI development kit for BU Test Automation (TypeScript, Jira, Playwright, Postman/Newman)"
+    }
+  ]
+}

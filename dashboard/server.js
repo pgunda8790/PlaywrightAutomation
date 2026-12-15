@@ -40,6 +40,17 @@ const CASE_CREATION_PARALLEL_FILES = new Set([
 ]);
 const CASE_CREATION_WORKERS = 4;
 
+// The Recruitment Manager "Data Entry Form" wizard this whole Ugrad suite
+// drives is only reachable in apstage today — sptest/ueptest land on a
+// different app (Events/Planner) with no Recruitment Manager, confirmed
+// live (see data/ugrad_test_data.xlsx's Notes tab). A selection of only
+// Ugrad files is restricted to apstage; mixed-in selections (e.g. alongside
+// a Summit file) aren't, since those other suites run fine elsewhere.
+const UGRAD_ONLY_ENV = 'apstage';
+function isUgradOnlySelection(resolvedFiles) {
+  return resolvedFiles.length > 0 && resolvedFiles.every(f => f.startsWith('tests/ugrad/'));
+}
+
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -501,6 +512,9 @@ app.post('/api/run', async (req, res) => {
   }
   if (project && !PROJECTS.includes(project)) {
     return res.status(400).json({ error: `Unknown project: ${project}` });
+  }
+  if (isUgradOnlySelection(resolved) && env && env !== UGRAD_ONLY_ENV) {
+    return res.status(400).json({ error: `Ugrad scenarios only run against ${UGRAD_ONLY_ENV} today (sptest/ueptest don't have the Recruitment Manager app) — got env="${env}"` });
   }
 
   // Re-derive the count server-side rather than trusting whatever the UI's

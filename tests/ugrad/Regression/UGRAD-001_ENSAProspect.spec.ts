@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { loginSF } from '../../utils/auth';
+import { loginSF } from '../../../utils/auth';
 import {
   getContactCreationRows,
   navigateToDataEntryForm,
@@ -10,32 +10,39 @@ import {
   verifyContactFields,
   verifyInquiryRecord,
   verifyRelatedListQuickLinks,
-} from '../../utils/UgradHelpers/contactCreationHelper';
+  verifyEnrollmentHistoryRecord,
+  verifyInteractionRecord,
+  verifyContactLifecycleMirrorsOpportunity,
+  verifyAffiliatedAccountRecord,
+} from '../../../utils/UgradHelpers/contactCreationHelper';
 
-// Data-driven UGRAD Contact Creation smoke scenario: fills the Recruitment
-// Manager "Data Entry Form" wizard from data/ugrad_test_data.xlsx, verifies
-// the resulting Contact (UI confirmation, backend SOQL, record field
-// values), then walks every related-list quick link (Inquiries, Contact
-// Lifecycles, Affiliated Accounts, AI Engagement Profiles, Opportunities,
-// Interactions, Enrollment History) confirming each opens the right record.
-// Ends on page.pause() so further steps can be recorded in the Inspector.
-for (const row of getContactCreationRows()) {
-  test(`${row.TestCaseId}: Open Salesforce for manual recording`, async ({ page }) => {
-    test.setTimeout(0); // no timeout — stays open until you close the Inspector
+// Data-driven UGRAD ENSA Prospect Contact Creation scenario: fills the
+// Recruitment Manager "Data Entry Form" wizard (Type of Contact = "ENSA
+// Prospect") from data/ugrad_test_data.xlsx, verifies the resulting Contact
+// (UI confirmation, backend SOQL, record field values), then walks every
+// related-list quick link (Inquiries, Contact Lifecycles, Affiliated
+// Accounts, AI Engagement Profiles, Opportunities, Interactions, Enrollment
+// History) confirming each opens the right record.
+test.describe('UGRAD ENSA Prospect Contact Creation', () => {
+  for (const row of getContactCreationRows()) {
+    test(`${row.TestCaseId}: ENSA Prospect contact is created and every related record is populated correctly`, async ({ page }) => {
+      test.setTimeout(300_000);
+      await loginSF(page);
 
-    await loginSF(page);
+      const form = await navigateToDataEntryForm(page);
+      const identity = await fillContactCreationForm(page, form, row);
 
-    const form = await navigateToDataEntryForm(page);
-    const identity = await fillContactCreationForm(page, form, row);
+      await verifyContactCreatedSuccessMessage(form);
+      await verifyContactPersistedInSalesforce(identity);
 
-    await verifyContactCreatedSuccessMessage(form);
-    await verifyContactPersistedInSalesforce(row, identity);
-
-    const { contactsPage, contactRecord } = await openContactRecordFromConfirmation(page, form, identity);
-    await verifyContactFields(contactRecord, row, identity);
-    await verifyInquiryRecord(contactsPage, contactRecord, row, identity);
-    await verifyRelatedListQuickLinks(contactRecord, row, identity);
-
-    await page.pause();
-  });
-}
+      const { contactsPage, contactRecord } = await openContactRecordFromConfirmation(page, form, identity);
+      await verifyContactFields(contactRecord, row, identity);
+      await verifyInquiryRecord(contactsPage, contactRecord, row, identity);
+      await verifyRelatedListQuickLinks(contactRecord, row, identity);
+      await verifyContactLifecycleMirrorsOpportunity(contactRecord, row, identity);
+      await verifyAffiliatedAccountRecord(contactRecord, row, identity);
+      await verifyInteractionRecord(contactRecord, row, identity);
+      await verifyEnrollmentHistoryRecord(contactRecord, row, identity);
+    });
+  }
+});

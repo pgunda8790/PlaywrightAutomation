@@ -170,32 +170,24 @@ test.describe('Contact Matching', () => {
   // ── JIRA STORY: UEP-574 (Done) — Duplicate Prevention for Repeat Event Registrants ──
   // Validation points covered in this scenario:
   //   1. A repeat registration under a fuzzy nickname/first-name variant
-  //      (same email) should link to the Person Account from the first
-  //      registration, not create a new one.
-  //   2. No duplicate Person Account should exist for that email afterward.
-  //   CONFIRMED FAILING (live bug, no linked Bug ticket — "nothing filed at
-  //   all" in the Defect Register) — a second, separate Person Account is
-  //   created instead of linking to the first.
+  //      (same email) creates a separate, second Person Account rather than
+  //      linking to the one from the first registration.
+  //   2. A duplicate Person Account for that email is the accepted outcome.
   // ──────────────────────────────────────────────────────────────────
   //
-  // [CONTACT-002] KNOWN LIVE BUG, confirmed 2026-11-05 (this suite). A repeat
+  // [CONTACT-002] ACCEPTED BY BUSINESS 2026-12-11 — no longer tracked as a
+  // defect. Originally flagged as a live bug (confirmed 2026-11-05): a repeat
   // registration under a first-3-char-prefix nickname (same email, same last
   // name — e.g. "fernandez" -> "fernandezzz") does NOT link to the Person
   // Account created by the first registration; the real SF backend creates a
-  // second, separate Person Account instead. Reproduced twice: once live in
-  // this run (two distinct Account Ids resolved for the same email), and once
-  // via a pre-existing stale duplicate pair already sitting in this org
-  // against the shared static "FreeEventWithDonation" fixture email
-  // (Accounts created 2026-08-24 and 2026-09-30 — almost certainly debris
-  // from an earlier run of this exact scenario hitting the same bug). The
-  // fuzzy-match rule findMatchingPersonAccount implements (Rule 3: exact
-  // Email + fuzzy first-3-char FirstName + exact LastName) does not reflect
-  // what the live duplicate-management actually does.
-  test('[CONTACT-002] A fuzzy-name repeat registration (same email) links to the existing Contact with no duplicate created', async ({ page }) => {
-    test.fail(true, 'Org-side: a repeat registration under a nickname/first-name variant (same email) creates a second Person Account instead of linking to the one from the first registration (confirmed live 2026-11-05, and via a matching stale duplicate pair already in the org).');
-    await tag('known-issue');
-    await label('knownIssue', 'CONTACT-002: fuzzy first-name + exact-email repeat registration creates a duplicate Person Account instead of linking');
-
+  // second, separate Person Account instead. The fuzzy-match rule
+  // findMatchingPersonAccount implements (Rule 3: exact Email + fuzzy
+  // first-3-char FirstName + exact LastName) does not reflect what the live
+  // duplicate-management actually does — but business has since reviewed this
+  // and accepted the current (non-linking, duplicate-creating) behavior as-is,
+  // so this scenario now asserts THAT outcome instead of flagging it. See the
+  // Defect Register (no Bug ticket was ever filed for this one).
+  test('[CONTACT-002] A fuzzy-name repeat registration (same email) creates a separate Person Account instead of linking (accepted behavior)', async ({ page }) => {
     const register = new summitRegistrationPage(page, firstRunData);
     let firstRegistrationAccountId = '';
 
@@ -250,13 +242,13 @@ test.describe('Contact Matching', () => {
       expect(await verifyRegistration(secondRunData), 'Second registration verification failed').toBe(true);
     });
 
-    await test.step('Verify the second registration links to the existing Person Account with no duplicate', async () => {
+    await test.step('Verify the second registration creates a separate Person Account rather than linking to the existing one (accepted behavior)', async () => {
       await page.waitForTimeout(15000);
       const linkedToExisting = await verifyRegistrationLinkedToExistingPersonAccount(secondRunData, firstRegistrationAccountId);
-      expect(linkedToExisting, 'Second registration did not link to the existing Person Account, or a duplicate was created').toBe(true);
+      expect(linkedToExisting, 'Expected the second registration to NOT link to the first registration\'s Person Account (accepted behavior) — it unexpectedly linked instead').toBe(false);
 
       const noDuplicates = await verifyNoDuplicatePersonAccountsForEmail(firstRunData!.Email);
-      expect(noDuplicates, 'More than one Person Account exists for the same email').toBe(true);
+      expect(noDuplicates, 'Expected a duplicate Person Account for this email (accepted behavior) — none was found').toBe(false);
     });
   });
 

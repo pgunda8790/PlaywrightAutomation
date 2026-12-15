@@ -1,0 +1,238 @@
+{
+  "manifestVersion": 2,
+  "generator": "evoke-sdlc-kit-builder",
+  "generatedAt": "2026-12-10T11:25:13.534Z",
+  "provider": "claude-code",
+  "technologies": [
+    "typescript",
+    "jira",
+    "playwright",
+    "postman-newman",
+    "github-actions"
+  ],
+  "agents": [
+    {
+      "assetId": "ff40bd43-6e07-427a-b6ff-f00112b039f3",
+      "slug": "code-reviewer",
+      "version": "1.0.2"
+    },
+    {
+      "assetId": "8f146fb1-f7e9-4519-b548-3466ce467452",
+      "slug": "discovery",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "92b73270-69dc-4693-86da-164a4cbefe40",
+      "slug": "e2e-runner",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "99397986-6d77-4149-b308-7c697ba0d640",
+      "slug": "orchestrator",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "d5bf17e7-f3c7-40de-9172-88cf40a1a2d9",
+      "slug": "planner",
+      "version": "1.0.1"
+    },
+    {
+      "assetId": "46d95f3a-67ef-4c9f-ad67-e0a4537586dd",
+      "slug": "playwright-test-author",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "35dc77c2-08b7-43fc-a9ad-d5fb1d4e4002",
+      "slug": "requirements-analyst",
+      "version": "1.0.1"
+    },
+    {
+      "assetId": "daf879db-f2f6-4e0c-a348-675ab977831f",
+      "slug": "test-author",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "9554ca39-f762-4b28-9b6d-1327dcaedd23",
+      "slug": "validator",
+      "version": "1.0.0"
+    }
+  ],
+  "rules": [
+    {
+      "assetId": "537e71be-d372-4abf-8b95-5876844dc2ca",
+      "slug": "engineering-baseline",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "61351bd1-c8a2-43ed-8514-ad23327cb50c",
+      "slug": "exception-handling",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "ad11559a-ca07-4893-b3a5-863e0c9b7498",
+      "slug": "iterative-execution-loop",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "890603d9-2265-4d24-9109-0861664ab99b",
+      "slug": "orchestration-delegation",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "2f50c581-f3f8-4599-a9ff-3e5211ee6f2f",
+      "slug": "playwright-testing",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "77a8ef24-2852-4721-a0f5-8bbe5e3c36c5",
+      "slug": "responsible-ai-guardrails",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "949cbc2d-1b1a-4af1-b8a5-5ac798fc8938",
+      "slug": "secure-coding-guardrails",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "5e759a0e-9fbb-430d-aaec-7f4fece6dda0",
+      "slug": "structured-logging",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "d9e12a35-6d50-4c35-b1fe-6981189e2f9a",
+      "slug": "typescript",
+      "version": "1.0.0"
+    },
+    {
+      "slug": "project-type-brownfield",
+      "version": "1.0.0"
+    },
+    {
+      "slug": "project-profile",
+      "version": "1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "assetId": "cc966b18-cb68-4507-bc06-01cfcdc5a223",
+      "slug": "code-coverage-skill-type-script",
+      "version": "1.0.1"
+    },
+    {
+      "assetId": "08ec43dd-a7e5-4c84-b1dd-adb3a995f935",
+      "slug": "code-reviewer-skill",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "bf68c7a1-153d-4497-8e93-bfd9243fbc66",
+      "slug": "documentation-skill",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "c25fadfe-2261-40be-b476-7fe7ba304a02",
+      "slug": "enhance-requirement",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "2d928818-c7b2-42c4-a59b-b14c22cdfcf7",
+      "slug": "jira-push-bulk-stories-test-cases",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "9216c954-43a6-4704-8925-688e103acebb",
+      "slug": "jira-ticket-manager-skill",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "767c3e82-8fd2-42fe-ab72-0b8102b95a1e",
+      "slug": "pr-governance-gate-skill",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "c2b1ef8b-c91f-47c7-8785-4d6ff703b22f",
+      "slug": "spec-driven-builder-skill",
+      "version": "1.0.0"
+    },
+    {
+      "slug": "type:brownfield-onboarding",
+      "version": "1.0.0"
+    }
+  ],
+  "commands": [
+    "pr-generation",
+    "commit-message",
+    "continue"
+  ],
+  "hooks": [
+    {
+      "assetId": "3d00c80a-df11-4810-9c55-5e5e27ee54ff",
+      "slug": "block-destructive-folder-deletes",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "c5959220-dd12-4b82-8346-1bb5eec6eabb",
+      "slug": "block-dropping-truncating-tables",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "e1969ce9-9bcf-46e1-8d14-f5f054f3bfd4",
+      "slug": "block-force-push-to-shared-history",
+      "version": "1.0.0"
+    },
+    {
+      "slug": "block-powershell-force-deletes",
+      "version": "1.0.0"
+    }
+  ],
+  "observability": {
+    "monitoring": false,
+    "logDir": ".agent/logs",
+    "inventory": ".agent/logs/kit-inventory.json",
+    "scripts": [
+      ".claude/hooks/evoke_trace.py",
+      ".claude/hooks/kit_inventory.py"
+    ]
+  },
+  "mcpServers": [
+    {
+      "assetId": "f1befef4-dec7-4e64-98a2-a73329ed613e",
+      "slug": "github-mcp",
+      "serverName": "github",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "67766922-44ce-4477-86c1-d883fb3ddf52",
+      "slug": "jira-mcp",
+      "serverName": "jira",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "88f406bc-c1d0-4660-9f52-5e389c46152c",
+      "slug": "playwright-mcp-browser-automation",
+      "serverName": "playwright",
+      "version": "1.0.0"
+    }
+  ],
+  "orgGuidelines": [
+    {
+      "assetId": "3da046ef-9853-48e7-89f2-6d60fb1c923f",
+      "slug": "accessibility-baseline",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "7153eb66-bd07-49a0-8edb-d76ce0dd9454",
+      "slug": "ai-usage-accountability",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "91d6ced6-b1e5-471c-8cac-fdd8462025df",
+      "slug": "security-policy-baseline",
+      "version": "1.0.0"
+    },
+    {
+      "assetId": "4a51f9c5-f001-4743-815a-5203cc379780",
+      "slug": "separation-of-duties",
+      "version": "1.0.0"
+    }
+  ]
+}

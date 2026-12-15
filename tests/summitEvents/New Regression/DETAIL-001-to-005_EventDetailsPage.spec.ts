@@ -45,20 +45,27 @@ test.describe('Event Details Page', () => {
   test('[DETAIL-001] Clicking an event listing card lands on a distinct Event Details page without requiring login, with correct BU branding', async ({ page }) => {
     const data = { ...overrideBase };
     await reactivateSummitEvent(data.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
 
-    const register = new summitRegistrationPage(page, data);
-    await verifyEventAvailabilityAndDate(page, register, data);
-    await openEventDetailsPage(page, register);
+    let register!: summitRegistrationPage;
 
-    expect(page.url(), 'Should be on the standalone /engage/events/detail page').toContain('/engage/events/detail');
-    await expect(page.getByRole('heading', { name: data.EventName, level: 1 })).toBeVisible();
-    // No login prompt anywhere — the standard public header (nav + Login-less
-    // top bar) renders exactly as on the events list.
-    await expect(page.getByText('Boston University', { exact: false }).first()).toBeVisible();
-    await expect(page.getByText('© 2026 TRUSTEES OF BOSTON UNIVERSITY', { exact: false })).toBeVisible();
-    await expect(register.detailPageRegisterButton).toBeVisible();
+    await test.step('Open the event\'s Details page from the listing card', async () => {
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
+
+      register = new summitRegistrationPage(page, data);
+      await verifyEventAvailabilityAndDate(page, register, data);
+      await openEventDetailsPage(page, register);
+    });
+
+    await test.step('Details page is a distinct URL, unauthenticated, with standard BU branding and a Register control', async () => {
+      expect(page.url(), 'Should be on the standalone /engage/events/detail page').toContain('/engage/events/detail');
+      await expect(page.getByRole('heading', { name: data.EventName, level: 1 })).toBeVisible();
+      // No login prompt anywhere — the standard public header (nav + Login-less
+      // top bar) renders exactly as on the events list.
+      await expect(page.getByText('Boston University', { exact: false }).first()).toBeVisible();
+      await expect(page.getByText('© 2026 TRUSTEES OF BOSTON UNIVERSITY', { exact: false })).toBeVisible();
+      await expect(register.detailPageRegisterButton).toBeVisible();
+    });
   });
 
   // ── JIRA STORY: UEP-185 (Done) — Event Details Page: Event Summary Info ──
@@ -186,17 +193,22 @@ test.describe('Event Details Page', () => {
 
     const token = await getSFAccessToken();
     const marker = `INSTANCE_LONG_DESC_${Date.now()}`;
-    await updateRecord('Summit_Events_Instance__c', INSTANCE_ID, { Instance_Long_Description__c: marker }, token);
 
     try {
-      await page.goto(process.env.summitEventUrl!);
-      await page.waitForLoadState('domcontentloaded');
-      const register = new summitRegistrationPage(page, data);
-      await verifyEventAvailabilityAndDate(page, register, data);
-      await openEventDetailsPage(page, register);
+      await test.step('Set Instance_Long_Description__c on the Instance record', async () => {
+        await updateRecord('Summit_Events_Instance__c', INSTANCE_ID, { Instance_Long_Description__c: marker }, token);
+      });
 
-      await expect(register.detailAboutSection, 'Instance_Long_Description__c should override the parent Event_description__c').toContainText(marker);
-      await expect(register.detailAboutSection).not.toContainText('collaborative gathering');
+      await test.step('Details page shows the instance-level description, overriding the parent Event\'s own description', async () => {
+        await page.goto(process.env.summitEventUrl!);
+        await page.waitForLoadState('domcontentloaded');
+        const register = new summitRegistrationPage(page, data);
+        await verifyEventAvailabilityAndDate(page, register, data);
+        await openEventDetailsPage(page, register);
+
+        await expect(register.detailAboutSection, 'Instance_Long_Description__c should override the parent Event_description__c').toContainText(marker);
+        await expect(register.detailAboutSection).not.toContainText('collaborative gathering');
+      });
     } finally {
       // Revert so this fixture's description stays what every other DETAIL
       // test (and REG-016, which also uses this event) expects.
@@ -231,21 +243,27 @@ test.describe('Event Details Page', () => {
   // in this org currently uses; not confirmed broken, just not exercisable
   // without BA/dev providing or confirming such a fixture exists at all.
   test('[DETAIL-005] A Multi-Level event is presented and registered via the shopping-cart-style instance picker', async ({ page }) => {
-    await reactivateSummitEvent('Multi-Level Event Automation');
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, { EventName: 'Multi-Level Event Automation' });
-    await verifyEventAvailabilityAndDate(page, register, { EventName: 'Multi-Level Event Automation' });
+    await test.step('Load the Multi-Level event\'s listing card', async () => {
+      await reactivateSummitEvent('Multi-Level Event Automation');
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    // Confirmed live: a Multi-Level event's card has no separate "More Info"
-    // step — its single CTA (same summit-events-register-btn class
-    // moreInfoLink already targets elsewhere in this suite) already reads
-    // "Register" and routes directly to the multi-level (shopping-cart-
-    // style) registration page, unlike a single-level event's card (More
-    // Info -> this Details page -> Register).
-    await expect(register.moreInfoLink).toHaveText('Register');
-    await expect(register.moreInfoLink).toHaveAttribute('href', /multi-level-event-registration/);
+      register = new summitRegistrationPage(page, { EventName: 'Multi-Level Event Automation' });
+      await verifyEventAvailabilityAndDate(page, register, { EventName: 'Multi-Level Event Automation' });
+    });
+
+    await test.step('Card CTA already reads "Register" and routes straight to the shopping-cart-style instance picker, skipping the standalone Details page', async () => {
+      // Confirmed live: a Multi-Level event's card has no separate "More Info"
+      // step — its single CTA (same summit-events-register-btn class
+      // moreInfoLink already targets elsewhere in this suite) already reads
+      // "Register" and routes directly to the multi-level (shopping-cart-
+      // style) registration page, unlike a single-level event's card (More
+      // Info -> this Details page -> Register).
+      await expect(register.moreInfoLink).toHaveText('Register');
+      await expect(register.moreInfoLink).toHaveAttribute('href', /multi-level-event-registration/);
+    });
 
     await markSummitEventDraft('Multi-Level Event Automation');
   });

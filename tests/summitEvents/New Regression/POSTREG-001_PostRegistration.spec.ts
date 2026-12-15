@@ -12,7 +12,6 @@ import {
   handleAlreadyRegisteredError,
   verifyRegistration,
   verifyRegistrationCancelled,
-  clickRequiredEvent,
   addGuests,
   getSummitRegistrationRows,
   makeUniqueEmail,
@@ -107,38 +106,37 @@ async function completeFreeEventRegistration(page: Page, data: any) {
 
 // [POSTREG-002] Reuses the exact SF-admin -> Registration -> Experience
 // Cancel Link -> public Cancel Review page flow CANC-001-003 already proved
-// out (summitEventSF.getEVRLinkByName/cancelRegistrationLink), just against
-// this file's own fixture/registrant instead of CANC's.
+// out, just against this file's own fixture/registrant instead of CANC's.
+// Navigates straight to the registration record by Id (SOQL lookup on this
+// run's own unique Email) rather than summitEventSF.getEVRLinkByName's
+// First+Last-Name row lookup in the Summit Events Registrations related
+// list — confirmed live 2026-12-11 (CANC-001-003) that lookup's .last() pick
+// is unreliable once that list accumulates many rows sharing a fixture's
+// static First/Last Name (only Email varies per run): it can grab a stale
+// leftover "Registered" row from a past run instead of the one just created,
+// cancelling the wrong registration while leaving this run's own silently
+// stuck "Registered" forever.
 async function openCancelReviewPage(page: Page, context: BrowserContext, data: any) {
   const summitSF = new summitEventSF(page, data);
 
   await loginSF(page);
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(5000);
-  await expect(async () => {
-    await summitSF.appLauncher.click();
-    await expect(summitSF.appSearch).toBeVisible({ timeout: 3000 });
-  }).toPass({ timeout: 15000 });
 
-  await summitSF.appSearch.fill('Summit');
-  await summitSF.summitEvents.first().click();
-  await summitSF.summitEventsTab.waitFor({ state: 'visible', timeout: 30000 });
-  await summitSF.summitEventsTab.click();
-  await page.waitForTimeout(3000);
-  await summitSF.recentView.waitFor({ state: 'visible', timeout: 10000 });
-  await page.waitForTimeout(1000);
-  await summitSF.recentView.click();
-  await page.waitForLoadState('domcontentloaded');
-  await summitSF.all.click();
-  await summitSF.summitEventsAllHeading.waitFor({ state: 'visible', timeout: 10000 });
+  const accessToken = await getSFAccessToken();
+  const email = data.Email.trim().toLowerCase();
+  const [registration] = await runSOQL(
+    `SELECT Id FROM Summit_Events_Registration__c
+     WHERE Registrant_Email__c = '${email}'
+       AND Registrant_First_Name__c = '${data.FirstName.trim()}'
+       AND Registrant_Last_Name__c = '${data.LastName.trim()}'
+     ORDER BY CreatedDate DESC
+     LIMIT 1`,
+    accessToken
+  );
+  expect(registration, `Could not find the Summit_Events_Registration__c record for ${email}`).toBeTruthy();
 
+  await page.goto(`${process.env.orgURL}/lightning/r/Summit_Events_Registration__c/${registration.Id}/view`);
   await page.waitForLoadState('domcontentloaded');
-  await clickRequiredEvent(page, data);
-  await page.waitForLoadState('domcontentloaded');
-  await summitSF.summitEventRegistration.click({ timeout: 5000 });
-
-  const evrLink = await summitSF.getEVRLinkByName(data.FirstName, data.LastName);
-  await evrLink.click();
 
   const [newPage] = await Promise.all([
     context.waitForEvent('page'),

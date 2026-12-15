@@ -109,19 +109,25 @@ test.describe('Event Questions', () => {
   //      event has no custom questions configured.
   // ──────────────────────────────────────────────────────────────
   test('[QUES-005] The additional-questions step is skipped automatically when no questions are configured', async ({ page }) => {
-    await cancelExistingRegistrationIfPresent(noQuestionsData);
-    await reactivateSummitEvent(noQuestionsData.EventName);
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, noQuestionsData);
-    await verifyEventAvailabilityAndDate(page, register, noQuestionsData);
-    await openRegistrationForm(page, register);
-    await register.stepLabels.first().waitFor({ state: 'visible', timeout: 15000 });
+    await test.step('Open the registration form for an event with no questions configured', async () => {
+      await cancelExistingRegistrationIfPresent(noQuestionsData);
+      await reactivateSummitEvent(noQuestionsData.EventName);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    const labels = await register.stepLabels.allInnerTexts();
-    const questionsStep = labels.find((label) => /question/i.test(label));
-    expect(questionsStep, `No "Questions" step should appear when none are configured — full step list: ${JSON.stringify(labels)}`).toBeUndefined();
+      register = new summitRegistrationPage(page, noQuestionsData);
+      await verifyEventAvailabilityAndDate(page, register, noQuestionsData);
+      await openRegistrationForm(page, register);
+      await register.stepLabels.first().waitFor({ state: 'visible', timeout: 15000 });
+    });
+
+    await test.step('No "Questions" step appears in the step indicator', async () => {
+      const labels = await register.stepLabels.allInnerTexts();
+      const questionsStep = labels.find((label) => /question/i.test(label));
+      expect(questionsStep, `No "Questions" step should appear when none are configured — full step list: ${JSON.stringify(labels)}`).toBeUndefined();
+    });
   });
 
   // ── JIRA STORY: UEP-1013 (Done) — Build summitEventsAdditionalQuestions LWC (invalid data) ──

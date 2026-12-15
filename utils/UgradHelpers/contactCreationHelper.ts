@@ -52,13 +52,23 @@ export interface ContactIdentity {
   fullName: string;
 }
 
+// The subset of a data-sheet row makeContactIdentity needs — every
+// Ugrad Contact Creation flow's row (ENSA Prospect, Counselor,
+// Parent/Guardian, ...) carries these same four columns.
+export interface IdentitySourceRow {
+  FirstNamePrefix: string;
+  LastNamePrefix: string;
+  EmailPrefix: string;
+  EmailDomain: string;
+}
+
 // Default env-filtered (execute === 'yes' && Org === TARGET_ENV), so this
 // yields the one row for whichever org this is run against.
 export function getContactCreationRows(): ContactCreationRow[] {
   return readExcelData('ugrad_test_data.xlsx', 'Contact Creation') as ContactCreationRow[];
 }
 
-export function makeContactIdentity(row: ContactCreationRow): ContactIdentity {
+export function makeContactIdentity(row: IdentitySourceRow): ContactIdentity {
   const runStamp = Date.now();
   const firstName = `${row.FirstNamePrefix}${runStamp}`;
   const lastName = `${row.LastNamePrefix}${runStamp}`;
@@ -164,16 +174,17 @@ export async function fillContactCreationForm(
   return identity;
 }
 
-// Validation 1: success message shown after submission.
+// Validation 1: success message shown after submission. Given a generous
+// timeout — the confirmation screen can occasionally take longer than the
+// default 10s to render after the final submit.
 export async function verifyContactCreatedSuccessMessage(form: DataEntryFormPage): Promise<void> {
-  await expect(form.successMessage).toBeVisible();
+  await expect(form.successMessage).toBeVisible({ timeout: 30_000 });
 }
 
 // Validation 2: the Contact was actually persisted in Salesforce with the
 // details submitted above. Polled — the record can lag a few seconds behind
 // the UI confirmation.
 export async function verifyContactPersistedInSalesforce(
-  row: ContactCreationRow,
   identity: ContactIdentity
 ): Promise<any> {
   const accessToken = await getSFAccessToken();
@@ -296,32 +307,132 @@ export async function verifyRelatedListQuickLinks(
   row: ContactCreationRow,
   identity: ContactIdentity
 ): Promise<void> {
-  await test.step('Verify Contact Lifecycles quick link', async () => {
-    await contactRecord.openQuickLink(identity.fullName, 'Contact Lifecycles', /Department_Prospects__r/, /^CL-\d+$/);
-  });
-  await test.step('Verify Affiliated Accounts quick link', async () => {
-    await contactRecord.openQuickLink(identity.fullName, 'Affiliated Accounts', /hed__Affl_Accounts__r/, /^AF-\d+$/);
-  });
   await test.step('Verify AI Engagement Profiles quick link', async () => {
     await contactRecord.openQuickLink(identity.fullName, 'AI Engagement Profiles', /AI_Engagement_Profiles__r/, /^AIEP-\d+$/);
   });
-  await test.step('Verify Opportunities quick link', async () => {
-    await contactRecord.openQuickLink(identity.fullName, 'Opportunities', /\/related\/Opportunities\/view/, /^CL-\d+$/);
-  });
-  await test.step('Verify Interactions quick link', async () => {
-    await contactRecord.openQuickLink(identity.fullName, 'Interactions', /Interactions__r/, /^I-\d+$/);
-  });
+}
 
-  await test.step('Verify Enrollment History quick link', async () => {
-    const enrollmentText = await contactRecord.openEnrollmentHistoryList();
+// Validation 5f: opens the one Affiliated Account record and validates its
+// Organization (the school selected during creation) and Primary checkbox
+// (checked). Affiliated Account and Enrollment History are mirror records
+// generated together for the same school — each is independently required
+// to exist (opening either one's quick link requires a matching record to
+// click into, which verifyEnrollmentHistoryRecord already does for its
+// side), so together they confirm if one exists, the other has to be there
+// too.
+export async function verifyAffiliatedAccountRecord(
+  contactRecord: ContactRecordPage,
+  row: ContactCreationRow,
+  identity: ContactIdentity
+): Promise<void> {
+  await test.step('Verify Affiliated Account record (mirrors Enrollment History)', async () => {
+    await contactRecord.openQuickLinkRecord('Affiliated Accounts', /hed__Affl_Accounts__r/, /^AF-\d+$/);
+    await contactRecord.clickTab('Details');
+
+    const recordText = await contactRecord.getBodyText();
+    const schoolDisplayName = row.HighSchoolName.split(' (')[0];
+    expect(getFieldValue(recordText, 'Organization'), 'Affiliated Account Organization should match the school selected during creation').toBe(schoolDisplayName);
+    expect(getFieldValue(recordText, 'Primary'), 'Affiliated Account Primary should be checked').toBe('True');
+
+    await contactRecord.returnToContactFromRelatedList(identity.fullName, 2);
+  });
+}
+
+// Validation 5e: Contact Lifecycles and Opportunities are mirror records —
+// confirmed live, the Opportunity created alongside a Contact Lifecycle is
+// literally named with the same "CL-..." number, which is itself the
+// existence + identity check (if the Contact Lifecycle exists, the matching
+// Opportunity has to be there too). Its "Details" tab (Activity is selected
+// by default, so this switches tabs first) then carries its own copy of the
+// same Student Type/Term/Year/Source/Major/College data as the Inquiry and
+// Interaction — this object only goes up to Major 2/College 2, no Major
+// 3/College 3.
+export async function verifyContactLifecycleMirrorsOpportunity(
+  contactRecord: ContactRecordPage,
+  row: ContactCreationRow,
+  identity: ContactIdentity
+): Promise<void> {
+  await test.step('Verify Contact Lifecycle and Opportunity are the same mirrored record', async () => {
+    const contactLifecycleNumber = await contactRecord.openQuickLinkRecord('Contact Lifecycles', /Department_Prospects__r/, /^CL-\d+$/);
+    await contactRecord.returnToContactFromRelatedList(identity.fullName, 2);
+
+    const opportunityNumber = await contactRecord.openQuickLinkRecord('Opportunities', /\/related\/Opportunities\/view/, /^CL-\d+$/);
+    expect(opportunityNumber, 'An Opportunity record should exist mirroring the Contact Lifecycle').toBe(contactLifecycleNumber);
+
+    await contactRecord.clickTab('Details');
+    const recordText = await contactRecord.getBodyText();
+    expect(getFieldValue(recordText, 'Student Type'), 'Opportunity Student Type should mirror the Inquiry').toBe(row.ExpectedStudentType);
+    expect(getFieldValue(recordText, 'Term'), 'Opportunity Term should mirror the Inquiry').toBe(row.ExpectedAnticipatedStartTerm);
+    expect(getFieldValue(recordText, 'Year').replace(/,/g, ''), 'Opportunity Year should mirror the Inquiry').toBe(String(row.ExpectedAnticipatedStartYear));
+    expect(getFieldValue(recordText, 'First Lead Source'), 'Opportunity First Lead Source should match the source selected during creation').toBe(row.Source);
+    expect(getFieldValue(recordText, 'Major 1'), 'Opportunity Major 1 should mirror the Inquiry').toBe(row.FirstMajor);
+    expect(getFieldValue(recordText, 'College 1'), 'Opportunity College 1 should mirror the Inquiry').toBe(row.ExpectedCollege1);
+    expect(getFieldValue(recordText, 'Major 2'), 'Opportunity Major 2 should mirror the Inquiry').toBe(row.SecondMajor);
+    expect(getFieldValue(recordText, 'College 2'), 'Opportunity College 2 should mirror the Inquiry').toBe(row.ExpectedCollege2);
+
+    await contactRecord.returnToContactFromRelatedList(identity.fullName, 2);
+  });
+}
+
+// Validation 5d: opens the one Interaction record and validates the same
+// fields as the Inquiry (Student Type/Term/Year/Major/College 1-3), plus
+// Source from the data sheet. Interactions and Inquiries are mirror records
+// generated together from the same submission — successfully opening this
+// record (the click requires a matching "I-..." record to exist) is itself
+// the existence check; the field assertions confirm the mirror actually
+// carries the same data, not just that a record happens to exist.
+export async function verifyInteractionRecord(
+  contactRecord: ContactRecordPage,
+  row: ContactCreationRow,
+  identity: ContactIdentity
+): Promise<void> {
+  await test.step('Verify Interaction record (mirrors the Inquiry)', async () => {
+    await contactRecord.openQuickLinkRecord('Interactions', /Interactions__r/, /^I-\d+$/);
+
+    const recordText = await contactRecord.getBodyText();
+    expect(getFieldValue(recordText, 'Student Type'), 'Interaction Student Type should mirror the Inquiry').toBe(row.ExpectedStudentType);
+    expect(getFieldValue(recordText, 'Term'), 'Interaction Term should mirror the Inquiry').toBe(row.ExpectedAnticipatedStartTerm);
+    expect(getFieldValue(recordText, 'Year').replace(/,/g, ''), 'Interaction Year should mirror the Inquiry').toBe(String(row.ExpectedAnticipatedStartYear));
+    expect(getFieldValue(recordText, 'Source'), 'Interaction Source should match the source selected during creation').toBe(row.Source);
+    expect(getFieldValue(recordText, 'Major'), 'Interaction Major should mirror the Inquiry').toBe(row.FirstMajor);
+    expect(getFieldValue(recordText, 'College 1'), 'Interaction College 1 should mirror the Inquiry').toBe(row.ExpectedCollege1);
+    expect(getFieldValue(recordText, 'Major 2'), 'Interaction Major 2 should mirror the Inquiry').toBe(row.SecondMajor);
+    expect(getFieldValue(recordText, 'College 2'), 'Interaction College 2 should mirror the Inquiry').toBe(row.ExpectedCollege2);
+    expect(getFieldValue(recordText, 'Major 3'), 'Interaction Major 3 should mirror the Inquiry').toBe(row.ThirdMajor);
+    expect(getFieldValue(recordText, 'College 3'), 'Interaction College 3 should mirror the Inquiry').toBe(row.ExpectedCollege3);
+
+    await contactRecord.returnToContactFromRelatedList(identity.fullName, 2);
+  });
+}
+
+// Validation 5c: opens the one Enrollment History record (rather than just
+// checking the related list shows it) and validates its own fields against
+// the school selected during creation: School (lookup), the composite
+// Enrollment History Key, Ceeb Code (populated), and Self-Reported
+// Graduation Year.
+export async function verifyEnrollmentHistoryRecord(
+  contactRecord: ContactRecordPage,
+  row: ContactCreationRow,
+  identity: ContactIdentity
+): Promise<void> {
+  await test.step('Verify Enrollment History record', async () => {
+    const schoolDisplayName = row.HighSchoolName.split(' (')[0];
+    await contactRecord.openEnrollmentHistoryRecord(schoolDisplayName);
+
+    const recordText = await contactRecord.getBodyText();
+
+    expect(getFieldValue(recordText, 'School'), 'Enrollment History School should match the school selected during creation').toBe(schoolDisplayName);
 
     // The composite Enrollment History Key ends with the school's CEEB code
     // (lowercased) — e.g. "...D02454" in HighSchoolName becomes "...d02454"
     // here.
     const ceebCode = row.HighSchoolName.trim().split(/\s+/).pop()!.toLowerCase();
-    expect(enrollmentText, 'Enrollment History should show the selected school').toContain(row.HighSchoolName.split(' (')[0]);
-    expect(enrollmentText, 'Enrollment History should show the composite Enrollment History Key').toContain(`${identity.firstName}:${identity.lastName}:${identity.uniqueEmail}:${ceebCode}`);
+    expect(getFieldValue(recordText, 'Enrollment History Key'), 'Enrollment History Key should follow firstname:lastname:email:ceebcode').toBe(`${identity.firstName}:${identity.lastName}:${identity.uniqueEmail}:${ceebCode}`);
 
-    await contactRecord.returnToContactFromRelatedList(identity.fullName);
+    expect(getFieldValue(recordText, 'Ceeb Code'), 'Ceeb Code should be populated').not.toBe('');
+
+    expect(getFieldValue(recordText, 'Self-Reported Graduation Year').replace(/,/g, ''), 'Self-Reported Graduation Year should match the HS Graduation Year from the data sheet').toBe(String(row.HSGraduationYear));
+
+    await contactRecord.returnToContactFromRelatedList(identity.fullName, 2);
   });
 }

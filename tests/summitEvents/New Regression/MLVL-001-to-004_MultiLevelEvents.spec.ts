@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Locator } from '@playwright/test';
 import { tag, label } from 'allure-js-commons';
 import '../../../utils/Screenshothooks';
 import { summitRegistrationPage } from '../../../pages/summitEvents/summitRegistrationPage';
@@ -270,29 +270,35 @@ test.describe('Multi-Level Events', () => {
     await label('knownIssue', 'UEP-SUMMIT-64: Billing step fee breakdown does not name which event each fee is for');
 
     const SELECTED_INSTANCES = ['Future Leaders Networking Session', 'Executive Leadership Workshop'];
-    await reactivateSummitEvent(EVENT_NAME);
     const registerData = { EventName: EVENT_NAME, FirstName: 'Priya', LastName: 'Nair', Email: makeUniqueEmail('priyanair_summit64@bu.edu') };
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
 
-    const register = new summitRegistrationPage(page, registerData);
-    await verifyEventAvailabilityAndDate(page, register, registerData);
-    await openMultiLevelRegistrationForm(page, register);
+    await test.step('Select both instances and complete the Your Information step', async () => {
+      await reactivateSummitEvent(EVENT_NAME);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    await selectMultiLevelInstances(register, SELECTED_INSTANCES);
-    await completeMultiLevelYourInformationStep(register, registerData);
+      register = new summitRegistrationPage(page, registerData);
+      await verifyEventAvailabilityAndDate(page, register, registerData);
+      await openMultiLevelRegistrationForm(page, register);
 
-    // Tickets step: Next -> Billing.
-    await register.nextButton.click();
-    await register.paymentDue.waitFor({ state: 'visible', timeout: 20000 });
+      await selectMultiLevelInstances(register, SELECTED_INSTANCES);
+      await completeMultiLevelYourInformationStep(register, registerData);
+    });
 
-    const billingText = await page.locator('main').innerText();
-    for (const instanceTitle of SELECTED_INSTANCES) {
-      expect(
-        billingText,
-        `Billing step's fee breakdown does not mention "${instanceTitle}" anywhere:\n${billingText}`
-      ).toContain(instanceTitle);
-    }
+    await test.step('Known-broken: Billing\'s fee breakdown should name which instance each fee line belongs to', async () => {
+      // Tickets step: Next -> Billing.
+      await register.nextButton.click();
+      await register.paymentDue.waitFor({ state: 'visible', timeout: 20000 });
+
+      const billingText = await page.locator('main').innerText();
+      for (const instanceTitle of SELECTED_INSTANCES) {
+        expect(
+          billingText,
+          `Billing step's fee breakdown does not mention "${instanceTitle}" anywhere:\n${billingText}`
+        ).toContain(instanceTitle);
+      }
+    });
   });
 
   // ── JIRA STORY: UEP-1004 (Done) — Instance Date/Time Consistency Across Steps (ported from old Regression folder) ──
@@ -308,51 +314,60 @@ test.describe('Multi-Level Events', () => {
   // KNOWN ISSUE, confirmed live 2026-10-28.
   test('[UEP-SUMMIT-87] Verify event date/time stay visible on every registration step', async ({ page }) => {
     const SELECTED_INSTANCE = 'Future Leaders Networking Session';
-    await reactivateSummitEvent(EVENT_NAME);
     const registerData = { EventName: EVENT_NAME, FirstName: 'Priya', LastName: 'Nair', Email: makeUniqueEmail('priyanair_summit87@bu.edu') };
-    await page.goto(process.env.summitEventUrl!);
-    await page.waitForLoadState('domcontentloaded');
+    let register!: summitRegistrationPage;
+    let breadcrumb!: Locator;
+    let displayedDate!: string;
 
-    const register = new summitRegistrationPage(page, registerData);
-    await verifyEventAvailabilityAndDate(page, register, registerData);
-    await openMultiLevelRegistrationForm(page, register);
+    await test.step('Event name persists in the breadcrumb on step 1, and the instance\'s date/time is captured from its checkbox', async () => {
+      await reactivateSummitEvent(EVENT_NAME);
+      await page.goto(process.env.summitEventUrl!);
+      await page.waitForLoadState('domcontentloaded');
 
-    // The event name persists in the "Event breadcrumb" navigation on every
-    // step (confirmed live 2026-10-28) — that part is correct, assert it
-    // normally (not a known issue).
-    const breadcrumb = page.getByRole('navigation', { name: 'Event breadcrumb' });
-    await expect(breadcrumb, 'Event name missing from breadcrumb on step 1 (Your Information)').toContainText(EVENT_NAME);
+      register = new summitRegistrationPage(page, registerData);
+      await verifyEventAvailabilityAndDate(page, register, registerData);
+      await openMultiLevelRegistrationForm(page, register);
 
-    // Pull the real rendered date straight from the instance checkbox's own
-    // text — avoids hand-computing the UI's date format and ties the
-    // assertion to backend truth, same spirit as verifyEventAvailabilityAndDate.
-    const checkboxText = await register.multiLevelInstanceCheckbox(SELECTED_INSTANCE).innerText();
-    const dateMatch = checkboxText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
-    expect(dateMatch, `Could not find a date in instance checkbox text: "${checkboxText}"`).toBeTruthy();
-    const displayedDate = dateMatch![0];
+      // The event name persists in the "Event breadcrumb" navigation on every
+      // step (confirmed live 2026-10-28) — that part is correct, assert it
+      // normally (not a known issue).
+      breadcrumb = page.getByRole('navigation', { name: 'Event breadcrumb' });
+      await expect(breadcrumb, 'Event name missing from breadcrumb on step 1 (Your Information)').toContainText(EVENT_NAME);
 
-    await selectMultiLevelInstances(register, [SELECTED_INSTANCE]);
-    await completeMultiLevelYourInformationStep(register, registerData);
+      // Pull the real rendered date straight from the instance checkbox's own
+      // text — avoids hand-computing the UI's date format and ties the
+      // assertion to backend truth, same spirit as verifyEventAvailabilityAndDate.
+      const checkboxText = await register.multiLevelInstanceCheckbox(SELECTED_INSTANCE).innerText();
+      const dateMatch = checkboxText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
+      expect(dateMatch, `Could not find a date in instance checkbox text: "${checkboxText}"`).toBeTruthy();
+      displayedDate = dateMatch![0];
+    });
 
-    // Tickets step.
-    await expect(breadcrumb, 'Event name missing from breadcrumb on Tickets step').toContainText(EVENT_NAME);
+    await test.step('Event name still persists in the breadcrumb on the Tickets step', async () => {
+      await selectMultiLevelInstances(register, [SELECTED_INSTANCE]);
+      await completeMultiLevelYourInformationStep(register, registerData);
 
-    // KNOWN ISSUE: the instance's date/time, shown clearly on step 1's own
-    // instance checkbox, is not repeated anywhere on the Tickets step (or
-    // Billing after it) — only the instance NAME survives (as a heading), the
-    // date/time does not. Matches the QA sheet's finding for this ticket
-    // ("Event Details are not displayed as expected during the process of
-    // Registration", UEP-1004). Remove test.fail() once the Tickets/Billing
-    // steps repeat the instance date/time.
-    test.fail(true, 'Org-side: instance date/time shown on step 1 is not repeated on the Tickets/Billing steps (QA-confirmed, UEP-1004)');
-    await tag('known-issue');
-    await label('knownIssue', 'UEP-SUMMIT-87: instance date/time not shown consistently across registration steps');
+      await expect(breadcrumb, 'Event name missing from breadcrumb on Tickets step').toContainText(EVENT_NAME);
+    });
 
-    const ticketsText = await page.locator('main').innerText();
-    expect(
-      ticketsText,
-      `Tickets step does not show the instance date (${displayedDate}) that was shown on step 1:\n${ticketsText}`
-    ).toContain(displayedDate);
+    await test.step('Known-broken: the instance\'s date/time shown on step 1 should also repeat on the Tickets step', async () => {
+      // KNOWN ISSUE: the instance's date/time, shown clearly on step 1's own
+      // instance checkbox, is not repeated anywhere on the Tickets step (or
+      // Billing after it) — only the instance NAME survives (as a heading), the
+      // date/time does not. Matches the QA sheet's finding for this ticket
+      // ("Event Details are not displayed as expected during the process of
+      // Registration", UEP-1004). Remove test.fail() once the Tickets/Billing
+      // steps repeat the instance date/time.
+      test.fail(true, 'Org-side: instance date/time shown on step 1 is not repeated on the Tickets/Billing steps (QA-confirmed, UEP-1004)');
+      await tag('known-issue');
+      await label('knownIssue', 'UEP-SUMMIT-87: instance date/time not shown consistently across registration steps');
+
+      const ticketsText = await page.locator('main').innerText();
+      expect(
+        ticketsText,
+        `Tickets step does not show the instance date (${displayedDate}) that was shown on step 1:\n${ticketsText}`
+      ).toContain(displayedDate);
+    });
   });
 
   // ── JIRA STORY: UEP-1617 (Bug, PPV) — Issues with Multi-Level Event

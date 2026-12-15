@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      }
+    },
+    "jira": {
+      "command": "cmd",
+      "args": [
+        "/d",
+        "/c",
+        ".claude\\mcp\\jira.cmd",
+        ".env.local"
+      ]
+    },
+    "playwright": {
+      "command": "node",
+      "args": [
+        ".claude/mcp/playwright.js",
+        ".env.local"
+      ]
+    }
+  }
+}
