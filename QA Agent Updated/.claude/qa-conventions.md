@@ -38,6 +38,40 @@ on update..."). The Releasewise tracker's usage is the inconsistent one —
 don't follow it as a model for new `QA Purpose` values, even though it's a
 real file.
 
+## Document generation hook (Word report)
+
+**Every new spec file must import `Screenshothooks` immediately after its
+`@playwright/test` import, before any other import** —
+`import '../../../utils/Screenshothooks';` (adjust the relative depth to
+wherever `utils/Screenshothooks` sits from that file's actual folder) — e.g.:
+
+```ts
+import { test } from '@playwright/test';
+import '../../../utils/Screenshothooks';
+import { loginSF } from '../../../utils/auth';
+```
+
+This applies to every `test()` written by `/automate-testcase` or
+`/record-flow`, in every module, with no "it's just a quick spec" exception —
+add it as the very last line of writing/placing the spec, right alongside
+wrapping the test in its `test('[TC-ID] ...', ...)` block.
+
+**Why:** this one import is what wires a spec into the project's automatic
+Word-report generation (`utils/Screenshothooks.ts` +
+`utils/wordReportBuilder.ts` + `utils/WordreportReporter.ts`) — it captures a
+screenshot after every `test.step()`, every locator action, and every
+`expect()` assertion, and attaches a per-test `.docx` summary via Allure. A
+spec missing this import still runs and passes/fails completely normally —
+nothing about test *behavior* changes — so the gap is easy to miss and only
+shows up later as a missing documentation artifact.
+
+**Real example:** `tests/ugrad/Regression/UGRAD-001_ENSAProspect.spec.ts`,
+`UGRAD-002_Counselor.spec.ts`, and `UGRAD-003_ParentGuardian.spec.ts` were all
+missing this import (caught and fixed 2026-12-16) even though every other
+module's specs (Summit Events, Case Management, License Assignment,
+Orientation) already carry it. Always check for this on any new spec file
+being written, not only ones in modules previously known to use it.
+
 ## Known automation blockers
 
 Reuse these automatically when the exact same gap applies — don't

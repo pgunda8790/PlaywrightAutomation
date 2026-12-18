@@ -113,6 +113,13 @@ story's file and prepend each id to the title's bracket list
 judgment the merged regression files already use for this, just scoped to
 one story's file for now instead of one feature area's file.
 
+Every new spec file gets the document-generation hook: `import
+'<relative-path-to>/utils/Screenshothooks';` immediately after the
+`@playwright/test` import, before any other import — see
+`QA Agent Updated/.claude/qa-conventions.md`'s "Document generation hook"
+entry. Non-negotiable for every module, including a brand-new spec file that
+has no sibling to copy the pattern from.
+
 Follow `playwright-testing-rules` (role-based locators, web-first
 auto-waiting assertions, no fixed sleeps, one user-visible behavior per
 test). The test's steps and assertions come from the tracker row's

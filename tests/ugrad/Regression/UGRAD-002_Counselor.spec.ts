@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import '../../../utils/Screenshothooks';
 import { loginSF } from '../../../utils/auth';
 import {
   navigateToDataEntryForm,

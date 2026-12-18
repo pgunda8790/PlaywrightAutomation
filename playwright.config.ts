@@ -21,6 +21,7 @@ process.env.LoginURL        = envConfig.LoginURL;
 process.env.orgURL          = envConfig.orgURL;
 process.env.MY_BU_PORTAL    = envConfig.MY_BU_PORTAL;
 process.env.summitEventUrl  = envConfig.summitEventUrl;
+process.env.ugradInquiryUrl  = envConfig.ugradInquiryUrl;
 process.env.TARGET_ENV      = TARGET_ENV;
 
 // PW_HEADLESS lets callers (e.g. the dashboard) force headed/headless explicitly;

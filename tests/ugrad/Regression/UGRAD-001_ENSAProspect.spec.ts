@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import '../../../utils/Screenshothooks';
 import { loginSF } from '../../../utils/auth';
 import {
   getContactCreationRows,
@@ -28,11 +29,12 @@ test.describe('UGRAD ENSA Prospect Contact Creation', () => {
     test(`${row.TestCaseId}: ENSA Prospect contact is created and every related record is populated correctly`, async ({ page }) => {
       test.setTimeout(300_000);
       await loginSF(page);
-
+      
       const form = await navigateToDataEntryForm(page);
       const identity = await fillContactCreationForm(page, form, row);
 
       await verifyContactCreatedSuccessMessage(form);
+      
       await verifyContactPersistedInSalesforce(identity);
 
       const { contactsPage, contactRecord } = await openContactRecordFromConfirmation(page, form, identity);

@@ -33,3 +33,6 @@ server.crt
 
 # QA Agent (local tool/training material, not part of the test suite)
 /QA Agent/
+
+.archify
+.claude/skills/archify/
