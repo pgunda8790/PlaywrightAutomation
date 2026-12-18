@@ -115,7 +115,7 @@ Output folder: docs/license assignment/
 ```
 → generates `docs/license assignment/License Assignment Functional Coverage.docx`
 
-Note: as of 2026-11-27 each module's coverage doc lives in its own subfolder under `docs/` (`docs/Summit/`, `docs/Case Management/`, `docs/Orientation/`, `docs/license assignment/`), not flat in `docs/` — set the Output folder line to match the target module's subfolder.
+Note: as of 2026-11-27 each module's coverage doc lives in its own subfolder under `docs/` (`docs/Summit/`, `docs/Case Management/`, `docs/Orientation/`, `docs/license assignment/`, `docs/Ugrad/`), not flat in `docs/` — set the Output folder line to match the target module's subfolder.
 
 ## Rolling this out to teammates
 - Keep this file in a shared location (repo `/docs` folder or wiki) so it doesn't drift into separate copies.

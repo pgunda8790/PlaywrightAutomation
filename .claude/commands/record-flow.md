@@ -120,7 +120,15 @@ of `QA Agent Updated/.claude/qa-conventions.md`):
    (role-based locators, web-first assertions, no fixed sleeps) — the
    recorder's raw output rarely matches this on its own (CSS selectors
    instead of role locators, no assertions at all, just actions).
-5. **Place it:**
+5. **Confirm the document-generation hook is present** in whichever file the
+   cleaned-up code ends up in — `import '<relative-path-to>/utils/Screenshothooks';`
+   immediately after the `@playwright/test` import, before any other import
+   (see `QA Agent Updated/.claude/qa-conventions.md`'s "Document generation
+   hook" entry). For Cases 1-2 landing in a brand-new file, add it; for all
+   cases landing in an existing real spec file, check it's already there
+   before assuming so — don't skip this just because the file predates the
+   convention.
+6. **Place it:**
    - **Cases 1-2 (scratch file source):** never inside the scratch file
      itself. Ask where the cleaned-up code belongs (an existing feature-area
      spec file, or a `scripts/<module-slug>/` staging file, same as

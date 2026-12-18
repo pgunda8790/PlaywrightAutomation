@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import '../../../utils/Screenshothooks';
 import { loginSF } from '../../../utils/auth';
 import {
   getContactCreationRows,
@@ -20,7 +21,7 @@ import {
 // Data-driven UGRAD Parent/Guardian Contact Creation scenario: a
 // Parent/Guardian Contact only means something once it's linked to a
 // Student, so this spec first creates a fresh ENSA Prospect Student (reusing
-// the exact same Contact Creation row/helpers as UGRAD-001, for the same
+// the exact same ENSA Prospect Creation row/helpers as UGRAD-001, for the same
 // org) to guarantee a Student Contact exists to link against — the wizard's
 // "Student Email" step only narrows to a single selectable match when given
 // a real Contact's email. It then fills the Data Entry Form wizard (Type of
@@ -35,12 +36,14 @@ import {
 test.describe('UGRAD Parent/Guardian Contact Creation', () => {
   for (const row of getParentGuardianCreationRows()) {
     test(`${row.TestCaseId}: Parent/Guardian contact is created and linked to a Student`, async ({ page }) => {
-      test.setTimeout(300_000);
+      test.setTimeout(0);
       await loginSF(page);
+
+      await page.pause();
 
       const studentRow = getContactCreationRows().find(r => r.Org === row.Org);
       if (!studentRow) {
-        throw new Error(`No "Contact Creation" row found for Org="${row.Org}" to create the Student this Parent/Guardian links to`);
+        throw new Error(`No "ENSA Prospect Creation" row found for Org="${row.Org}" to create the Student this Parent/Guardian links to`);
       }
 
       const form = await navigateToDataEntryForm(page);

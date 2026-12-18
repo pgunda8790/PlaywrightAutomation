@@ -65,7 +65,7 @@ export interface IdentitySourceRow {
 // Default env-filtered (execute === 'yes' && Org === TARGET_ENV), so this
 // yields the one row for whichever org this is run against.
 export function getContactCreationRows(): ContactCreationRow[] {
-  return readExcelData('ugrad_test_data.xlsx', 'Contact Creation') as ContactCreationRow[];
+  return readExcelData('ugrad_test_data.xlsx', 'ENSA Prospect Creation') as ContactCreationRow[];
 }
 
 export function makeContactIdentity(row: IdentitySourceRow): ContactIdentity {
